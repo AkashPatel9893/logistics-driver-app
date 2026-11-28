@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { fetch } from 'react-native-nitro-fetch';
 
 import { env } from '@/env';
 import type { GeoPoint } from './models';

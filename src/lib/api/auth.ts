@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { fetch } from 'react-native-nitro-fetch';
 
 import { deviceInfo } from '@/lib/device';
 
