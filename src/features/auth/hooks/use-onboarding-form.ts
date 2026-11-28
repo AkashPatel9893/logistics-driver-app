@@ -7,6 +7,7 @@ import { Alert } from 'react-native';
 
 import { getErrorMessage } from '@/lib/api/api-error';
 import { authApi } from '@/lib/api/auth';
+import { normalizePhoneInput } from '@/lib/format';
 
 import { driverProfileSchema } from '../schema';
 import { useAuthStore } from '../use-auth-store';
@@ -22,7 +23,7 @@ function localDigits(phone: string | null | undefined): string {
 
 export function useOnboardingForm() {
   const router = useRouter();
-  const user = useAuthStore.use.user();
+  const user = useAuthStore((s) => s.user);
 
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(localDigits(user?.phone));
@@ -54,7 +55,7 @@ export function useOnboardingForm() {
 
   const handlePhoneChange = (text: string) => {
     clearError('phone');
-    setPhone(text.replace(/\D/g, '').slice(0, 10));
+    setPhone(normalizePhoneInput(text));
   };
 
   const handleSubmit = () => {

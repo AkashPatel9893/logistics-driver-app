@@ -58,7 +58,7 @@ function DriverSession({ userId }: { userId: string }) {
 
   const router = useRouter();
   const pathname = usePathname();
-  const dashboardRole = useFleetStore.use.dashboardRole();
+  const dashboardRole = useFleetStore((s) => s.dashboardRole);
 
   // Cold-launch resume: if the driver already has an active trip, jump straight to its current
   // screen once on launch (keeping Home in the back stack so Back still works).
@@ -123,7 +123,7 @@ export default function TabsLayout() {
   const userId = useAuthStore((state) => state.user?.id);
   const lastSegment = segments.at(-1);
   const awaitingApproval = useAuthStore((state) => isAwaitingApproval(state.user));
-  const dashboardRole = useFleetStore.use.dashboardRole();
+  const dashboardRole = useFleetStore((s) => s.dashboardRole);
   const activeTab: TabName = isTabName(lastSegment) ? lastSegment : 'home';
 
   if (!isSignedIn) return <Redirect href="/" />;

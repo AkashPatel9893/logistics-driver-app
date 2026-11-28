@@ -3,9 +3,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import {
-  AppKeyboardAvoidingView,
+  AppKeyboardAwareScrollView,
   AppPressable,
-  AppScrollView,
   AppText,
   AppView,
   TextField,
@@ -20,8 +19,8 @@ import {
   StepStatusIcon,
   StickyFooter,
   SubmittedPhotos,
+  DocumentPreview,
 } from '../components';
-import { DocumentPreview } from '../document-preview';
 import { documentState, findDocument } from '../registration-steps';
 import { useDriverDocuments, useSubmitDriverDocument } from '../use-registration';
 import { markSubmitted, useDraftText } from '../drafts';
@@ -156,102 +155,96 @@ export function IdentityScreen() {
 
   return (
     <SetupScreenLayout title="PAN & Aadhaar" subtitle="Identity verification">
-      <AppKeyboardAvoidingView>
-        <AppScrollView
-          contentContainerClassName="gap-4 px-5 pb-10 pt-4"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <AppText className="text-[13px] leading-5 text-foreground-secondary">
-            Add both your PAN card and Aadhaar card to verify your identity.
-          </AppText>
-          <AppView row className="gap-3">
-            {tab('PAN', 'PAN Card', tabSub(panState, 'Front side'), panState)}
-            {tab('AADHAAR', 'Aadhaar', tabSub(aadhaarState, 'Front & back'), aadhaarState)}
-          </AppView>
+      <AppKeyboardAwareScrollView contentContainerClassName="gap-4 px-5 pb-10 pt-4">
+        <AppText className="text-[13px] leading-5 text-foreground-secondary">
+          Add both your PAN card and Aadhaar card to verify your identity.
+        </AppText>
+        <AppView row className="gap-3">
+          {tab('PAN', 'PAN Card', tabSub(panState, 'Front side'), panState)}
+          {tab('AADHAAR', 'Aadhaar', tabSub(aadhaarState, 'Front & back'), aadhaarState)}
+        </AppView>
 
-          <DocumentStatusNote
-            state={currentState}
-            replacing={!locked}
-            masked={current?.identifierMasked}
-            reason={current?.rejectionReason}
+        <DocumentStatusNote
+          state={currentState}
+          replacing={!locked}
+          masked={current?.identifierMasked}
+          reason={current?.rejectionReason}
+        />
+
+        {locked ? (
+          // Verified: only what is on file (and the photos, if sent from this phone).
+          <SubmittedPhotos
+            uris={isAadhaar ? [aadhaarFront.uri, aadhaarBack.uri] : [panFront.uri]}
           />
-
-          {locked ? (
-            // Verified: only what is on file (and the photos, if sent from this phone).
-            <SubmittedPhotos
-              uris={isAadhaar ? [aadhaarFront.uri, aadhaarBack.uri] : [panFront.uri]}
+        ) : isAadhaar ? (
+          <>
+            <DocPhotoSlot
+              title="Front side of your Aadhaar"
+              uri={aadhaarFront.uri}
+              onPick={aadhaarFront.pick}
+              disabled={locked || submit.isPending}
             />
-          ) : isAadhaar ? (
-            <>
-              <DocPhotoSlot
-                title="Front side of your Aadhaar"
-                uri={aadhaarFront.uri}
-                onPick={aadhaarFront.pick}
-                disabled={locked || submit.isPending}
-              />
-              <DocPhotoSlot
-                title="Back side of your Aadhaar"
-                hint="The side with your address"
-                uri={aadhaarBack.uri}
-                onPick={aadhaarBack.pick}
-                disabled={locked || submit.isPending}
-              />
-              <TextField
-                variant="outlined"
-                label="Enter Aadhaar number"
-                required
-                value={aadhaarNumber}
-                onChangeText={(t) => setAadhaarNumber(formatAadhaar(t))}
-                placeholder="1234 5678 9012"
-                keyboardType="number-pad"
-                maxLength={14}
-                hint="The 12-digit number on the front of your card"
-              />
-              <DocumentPreview
-                kind="aadhaar"
-                caption="Your 12-digit Aadhaar number is printed in large digits at the bottom of the front side."
-              />
-            </>
-          ) : (
-            <>
-              <DocPhotoSlot
-                title="Front side of your PAN card"
-                uri={panFront.uri}
-                onPick={panFront.pick}
-                disabled={locked || submit.isPending}
-              />
-              <TextField
-                variant="outlined"
-                label="Enter PAN number"
-                required
-                value={panNumber}
-                onChangeText={(t) =>
-                  setPanNumber(
-                    t
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, '')
-                      .slice(0, 10),
-                  )
-                }
-                placeholder="ABCDE1234F"
-                autoCapitalize="characters"
-                autoCorrect={false}
-                error={
-                  panNumber.length === 10 && !panValid
-                    ? 'Enter a valid PAN, e.g. ABCDE1234F'
-                    : undefined
-                }
-                hint="5 letters, 4 numbers, 1 letter"
-              />
-              <DocumentPreview
-                kind="pan"
-                caption="Your PAN is the 10-character number under 'Permanent Account Number Card'."
-              />
-            </>
-          )}
-        </AppScrollView>
-      </AppKeyboardAvoidingView>
+            <DocPhotoSlot
+              title="Back side of your Aadhaar"
+              hint="The side with your address"
+              uri={aadhaarBack.uri}
+              onPick={aadhaarBack.pick}
+              disabled={locked || submit.isPending}
+            />
+            <TextField
+              variant="outlined"
+              label="Enter Aadhaar number"
+              required
+              value={aadhaarNumber}
+              onChangeText={(t) => setAadhaarNumber(formatAadhaar(t))}
+              placeholder="1234 5678 9012"
+              keyboardType="number-pad"
+              maxLength={14}
+              hint="The 12-digit number on the front of your card"
+            />
+            <DocumentPreview
+              kind="aadhaar"
+              caption="Your 12-digit Aadhaar number is printed in large digits at the bottom of the front side."
+            />
+          </>
+        ) : (
+          <>
+            <DocPhotoSlot
+              title="Front side of your PAN card"
+              uri={panFront.uri}
+              onPick={panFront.pick}
+              disabled={locked || submit.isPending}
+            />
+            <TextField
+              variant="outlined"
+              label="Enter PAN number"
+              required
+              value={panNumber}
+              onChangeText={(t) =>
+                setPanNumber(
+                  t
+                    .toUpperCase()
+                    .replace(/[^A-Z0-9]/g, '')
+                    .slice(0, 10),
+                )
+              }
+              placeholder="ABCDE1234F"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              error={
+                panNumber.length === 10 && !panValid
+                  ? 'Enter a valid PAN, e.g. ABCDE1234F'
+                  : undefined
+              }
+              hint="5 letters, 4 numbers, 1 letter"
+            />
+            <DocumentPreview
+              kind="pan"
+              caption="Your PAN is the 10-character number under 'Permanent Account Number Card'."
+            />
+          </>
+        )}
+      </AppKeyboardAwareScrollView>
       {locked ? null : (
         <StickyFooter
           label={

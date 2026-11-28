@@ -22,18 +22,18 @@ import { cityApi, type CityMatch, type CitySuggestion } from '@/lib/api/city';
 import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useRegistrationStore } from '@/features/registration/use-registration-store';
 
-import { useCityStore } from './use-city-store';
+import { useCityStore } from '../use-city-store';
 
 /** After login, before the role choice: the city the partner will work in. */
 export function SelectCityScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const saved = useCityStore.use.city();
-  const setCity = useCityStore.use.setCity();
+  const saved = useCityStore((s) => s.city);
+  const setCity = useCityStore((s) => s.setCity);
   const [picked, setPicked] = useState<CityMatch | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   // Invited by a fleet owner: they drive the owner's vehicle, so no role or vehicle type to pick.
-  const invitedBy = useRegistrationStore.use.fleetInviteCompany();
+  const invitedBy = useRegistrationStore((s) => s.fleetInviteCompany);
 
   const detected = useQuery({
     queryKey: ['city', 'detect'],

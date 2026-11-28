@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, Switch } from 'react-native';
+import { Switch } from 'react-native';
 
-import { AppText, AppView } from '@/components/ui';
+import { AppSpinner, AppText, AppView } from '@/components/ui';
 
 export interface DriverOnlineToggleProps {
   isOnline: boolean;
@@ -66,7 +66,7 @@ export function DriverOnlineToggle({
         </AppText>
       </AppView>
 
-      {busy ? <ActivityIndicator size="small" color="#22C55E" style={{ marginRight: 8 }} /> : null}
+      {busy ? <AppSpinner tone="success" style={{ marginRight: 8 }} /> : null}
       <Switch
         value={shown}
         disabled={busy}

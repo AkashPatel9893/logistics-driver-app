@@ -77,7 +77,7 @@ function StatusBadge({ state }: { state: StepState }) {
 /** The documents on file, each with its status and its own Update button. */
 export function MyDocumentsScreen() {
   const router = useRouter();
-  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const { data: docs, isPending, isError, error, refetch } = useDriverDocuments();
 
   // Back from an update: show the new status.

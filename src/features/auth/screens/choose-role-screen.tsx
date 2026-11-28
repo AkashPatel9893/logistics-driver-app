@@ -22,7 +22,7 @@ export function ChooseRoleScreen() {
   // This screen's own stack: no back button when it is the first screen (e.g. after a restart).
   const canGoBack = useCanGoBack();
   const insets = useSafeAreaInsets();
-  const currentRole = useFleetStore.use.dashboardRole();
+  const currentRole = useFleetStore((s) => s.dashboardRole);
 
   const [selectedRole, setSelectedRole] = useState<RoleType>(currentRole || 'driver');
 

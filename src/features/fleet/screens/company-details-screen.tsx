@@ -5,8 +5,7 @@ import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AppKeyboardAvoidingView,
-  AppScrollView,
+  AppKeyboardAwareScrollView,
   AppSpinner,
   AppText,
   AppView,
@@ -24,6 +23,7 @@ import type { CompanyDetails } from '../types';
 import { ApiError } from '@/lib/api/api-error';
 import type { CompanyUpdateRequest } from '@/lib/api/fleet';
 import { goBack } from '@/lib/go-back';
+import { normalizePhoneInput } from '@/lib/format';
 
 interface CompanyDetailsFormProps {
   initialCompany?: CompanyDetails;
@@ -151,146 +151,142 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
   };
 
   return (
-    <AppKeyboardAvoidingView>
-      <AppScrollView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        contentContainerClassName="px-6 pb-16"
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Back button */}
-        <AppView className="mb-3 min-h-[44px] justify-center">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-        </AppView>
+    <AppKeyboardAwareScrollView
+      style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
+      contentContainerClassName="px-6 pb-16"
+    >
+      {/* Back button */}
+      <AppView className="mb-3 min-h-[44px] justify-center">
+        <LiquidGlassBackButton onPress={() => goBack(router)} />
+      </AppView>
 
-        {/* Screen Header */}
-        <AppView className="mb-6">
-          <AppText className="text-[28px] font-black leading-tight tracking-tight text-foreground">
-            Company details
+      {/* Screen Header */}
+      <AppView className="mb-6">
+        <AppText className="text-[28px] font-black leading-tight tracking-tight text-foreground">
+          Company details
+        </AppText>
+        <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
+          {"Tell us a little about your company to set up your owner's profile."}
+        </AppText>
+      </AppView>
+
+      {/* Form Fields */}
+      <AppView className="gap-5">
+        {/* Company name */}
+        <TextField
+          variant="outlined"
+          label="Company name"
+          required
+          value={companyName}
+          onChangeText={setCompanyName}
+          placeholder="Enter your company name"
+          autoCapitalize="words"
+          leading={<Icon name="building.2" size={20} tone="icon-subtle" />}
+          inputClassName="ml-2 text-[15px]"
+        />
+
+        {/* Owner's name */}
+        <TextField
+          variant="outlined"
+          label="Owners name"
+          required
+          value={ownerName}
+          onChangeText={setOwnerName}
+          placeholder="Enter your full name"
+          autoCapitalize="words"
+          leading={<Icon name="person" size={20} tone="icon-subtle" />}
+          inputClassName="ml-2 text-[15px]"
+        />
+
+        {/* Phone number */}
+        <TextField
+          variant="outlined"
+          label="Phone number"
+          required
+          value={phone}
+          onChangeText={(text) => setPhone(normalizePhoneInput(text))}
+          placeholder="Enter your phone number"
+          keyboardType="phone-pad"
+          leading={
+            <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+          }
+          inputClassName="ml-2 text-[15px]"
+        />
+
+        {/* Email address */}
+        <TextField
+          variant="outlined"
+          label="Email address"
+          required
+          value={email}
+          onChangeText={setEmail}
+          placeholder="Enter your email address"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          leading={<Icon name="envelope" size={20} tone="icon-subtle" />}
+          inputClassName="ml-2 text-[15px]"
+        />
+
+        {/* GSTIN */}
+        <TextField
+          variant="outlined"
+          label="GSTIN (optional)"
+          value={gstin}
+          onChangeText={(text) =>
+            setGstin(
+              text
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '')
+                .slice(0, 15),
+            )
+          }
+          placeholder="e.g. 29ABCDE1234F1Z5"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          leading={<Icon name="document" size={20} tone="icon-subtle" />}
+          inputClassName="ml-2 text-[15px]"
+        />
+
+        <CompanyTypePicker value={companyType} onChange={setCompanyType} />
+
+        {/* Registered address */}
+        <AppView>
+          <AppText className="mb-2 text-[12px] font-bold uppercase tracking-wider text-muted">
+            ADDRESS <AppText className="text-brand">*</AppText>
           </AppText>
-          <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
-            {"Tell us a little about your company to set up your owner's profile."}
+          <TextField
+            variant="outlined"
+            value={registeredAddress}
+            onChangeText={setRegisteredAddress}
+            placeholder="Enter registered address"
+            multiline
+            numberOfLines={3}
+            inputClassName="text-[15px] min-h-[70px] pt-2"
+          />
+        </AppView>
+      </AppView>
+
+      {/* Submit button & footer */}
+      <AppView className="mt-10">
+        <Button
+          variant="brand"
+          label={saving ? 'Saving...' : isEditing ? 'Save changes' : 'Continue'}
+          onPress={handleContinue}
+          disabled={!isValid || saving}
+          loading={saving}
+          size="lg"
+          textClassName="font-extrabold text-base"
+        />
+
+        <AppView row className="mt-5 items-center justify-center gap-1.5">
+          <Icon name="shield" size={14} tone="icon-subtle" />
+          <AppText className="text-center text-[12px] text-muted">
+            Your details are kept private and secure.
           </AppText>
         </AppView>
-
-        {/* Form Fields */}
-        <AppView className="gap-5">
-          {/* Company name */}
-          <TextField
-            variant="outlined"
-            label="Company name"
-            required
-            value={companyName}
-            onChangeText={setCompanyName}
-            placeholder="Enter your company name"
-            autoCapitalize="words"
-            leading={<Icon name="building.2" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
-          />
-
-          {/* Owner's name */}
-          <TextField
-            variant="outlined"
-            label="Owners name"
-            required
-            value={ownerName}
-            onChangeText={setOwnerName}
-            placeholder="Enter your full name"
-            autoCapitalize="words"
-            leading={<Icon name="person" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
-          />
-
-          {/* Phone number */}
-          <TextField
-            variant="outlined"
-            label="Phone number"
-            required
-            value={phone}
-            onChangeText={(text) => setPhone(text.replace(/\D/g, '').slice(0, 10))}
-            placeholder="Enter your phone number"
-            keyboardType="phone-pad"
-            leading={
-              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
-            }
-            inputClassName="ml-2 text-[15px]"
-          />
-
-          {/* Email address */}
-          <TextField
-            variant="outlined"
-            label="Email address"
-            required
-            value={email}
-            onChangeText={setEmail}
-            placeholder="Enter your email address"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            leading={<Icon name="envelope" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
-          />
-
-          {/* GSTIN */}
-          <TextField
-            variant="outlined"
-            label="GSTIN (optional)"
-            value={gstin}
-            onChangeText={(text) =>
-              setGstin(
-                text
-                  .toUpperCase()
-                  .replace(/[^A-Z0-9]/g, '')
-                  .slice(0, 15),
-              )
-            }
-            placeholder="e.g. 29ABCDE1234F1Z5"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            leading={<Icon name="document" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
-          />
-
-          <CompanyTypePicker value={companyType} onChange={setCompanyType} />
-
-          {/* Registered address */}
-          <AppView>
-            <AppText className="mb-2 text-[12px] font-bold uppercase tracking-wider text-muted">
-              ADDRESS <AppText className="text-brand">*</AppText>
-            </AppText>
-            <TextField
-              variant="outlined"
-              value={registeredAddress}
-              onChangeText={setRegisteredAddress}
-              placeholder="Enter registered address"
-              multiline
-              numberOfLines={3}
-              inputClassName="text-[15px] min-h-[70px] pt-2"
-            />
-          </AppView>
-        </AppView>
-
-        {/* Submit button & footer */}
-        <AppView className="mt-10">
-          <Button
-            variant="brand"
-            label={saving ? 'Saving...' : isEditing ? 'Save changes' : 'Continue'}
-            onPress={handleContinue}
-            disabled={!isValid || saving}
-            loading={saving}
-            size="lg"
-            textClassName="font-extrabold text-base"
-          />
-
-          <AppView row className="mt-5 items-center justify-center gap-1.5">
-            <Icon name="shield" size={14} tone="icon-subtle" />
-            <AppText className="text-center text-[12px] text-muted">
-              Your details are kept private and secure.
-            </AppText>
-          </AppView>
-        </AppView>
-      </AppScrollView>
-    </AppKeyboardAvoidingView>
+      </AppView>
+    </AppKeyboardAwareScrollView>
   );
 }
 

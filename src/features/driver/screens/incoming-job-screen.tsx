@@ -11,8 +11,8 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
-  OptionSheet,
 } from '@/components/ui';
+import { OptionSheet } from '@/components/ui/option-sheet';
 import { useCountdown } from '@/hooks/use-countdown';
 import { useAcceptOffer, useOffers, useRejectOffer } from '@/hooks/use-jobs';
 import { getErrorMessage } from '@/lib/api/api-error';

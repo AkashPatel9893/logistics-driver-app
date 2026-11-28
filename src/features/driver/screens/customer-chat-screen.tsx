@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, type ScrollViewInstance, TextInput } from 'react-native';
+import { Alert, Linking, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { env } from '@/env';
@@ -11,6 +11,7 @@ import {
   AppScrollView,
   AppSpinner,
   AppText,
+  AppTextInput,
   AppView,
   Button,
   FocusAwareStatusBar,
@@ -174,11 +175,10 @@ function Chat({ job }: { job: DriverJob }) {
           className="border-t border-border/80 bg-card px-4 pt-3"
         >
           <AppView row className="items-center gap-2.5">
-            <TextInput
+            <AppTextInput
               value={inputText}
               onChangeText={setInputText}
               placeholder={`Message ${job.sender.name.split(' ')[0]}…`}
-              placeholderTextColor="#9ca3af"
               accessibilityLabel="Message"
               maxLength={500}
               className="flex-1 rounded-full border border-border/80 bg-[#F4F5F7] px-5 py-3 text-[15px] text-foreground dark:bg-card/90"

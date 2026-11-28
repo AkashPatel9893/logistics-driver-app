@@ -27,6 +27,19 @@ export function formatPhone(phone: string | null | undefined): string {
   return ten.length === 10 ? `+91 ${ten.slice(0, 5)} ${ten.slice(5)}` : phone;
 }
 
+/**
+ * Typed or pasted mobile number → its 10 digits. Drops spaces, dashes, a leading +91 / 91 or 0,
+ * so a pasted "+91 98765 43210" or "098765 43210" is not cut short. Phone fields have no maxLength:
+ * it would truncate the paste before this runs.
+ */
+export function normalizePhoneInput(text: string): string {
+  let digits = text.replace(/\D/g, '');
+  if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length > 10 && digits.startsWith('0')) digits = digits.replace(/^0+/, '');
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
 /** "₹1,250" / "₹126.70" / "−₹120" — whole rupees plain, otherwise always two decimals. */
 export function formatRupees(amount: number): string {
   const sign = amount < 0 ? '−' : '';

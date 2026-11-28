@@ -5,10 +5,10 @@ import { useVehicleTypes } from '@/hooks/use-driver';
 import { eligibilityMessage } from '@/lib/api/eligibility-reason';
 import type { DriverProfile } from '@/lib/api/models';
 
-import { StepStatusIcon } from './components';
-import { buildRegistrationSteps, isStepDone, snapshotFromProfile } from './registration-steps';
-import { useDriverDocuments, useFleetAssignedVehicle } from './use-registration';
-import { useRegistrationStore } from './use-registration-store';
+import { StepStatusIcon } from './step-row';
+import { buildRegistrationSteps, isStepDone, snapshotFromProfile } from '../registration-steps';
+import { useDriverDocuments, useFleetAssignedVehicle } from '../use-registration';
+import { useRegistrationStore } from '../use-registration-store';
 
 /** Home card for a driver who cannot go online yet: progress plus a link to the Documents screen. */
 export function RegistrationProgressCard({ profile }: { profile: DriverProfile }) {
@@ -16,8 +16,8 @@ export function RegistrationProgressCard({ profile }: { profile: DriverProfile }
   const { data: docs } = useDriverDocuments();
   const { data: vehicleTypes = [] } = useVehicleTypes();
   const { data: fleetVehicle = null } = useFleetAssignedVehicle();
-  const pickedTypeId = useRegistrationStore.use.vehicleTypeId();
-  const fleetDriver = useRegistrationStore.use.fleetDriver();
+  const pickedTypeId = useRegistrationStore((s) => s.vehicleTypeId);
+  const fleetDriver = useRegistrationStore((s) => s.fleetDriver);
   const steps = buildRegistrationSteps(
     snapshotFromProfile(profile),
     docs,

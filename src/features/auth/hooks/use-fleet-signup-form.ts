@@ -18,7 +18,7 @@ import { useDobField } from './use-dob-field';
 /** Fleet sign-up: creates the owner's partner profile, then registers the company. */
 export function useFleetSignupForm() {
   const router = useRouter();
-  const user = useAuthStore.use.user();
+  const user = useAuthStore((s) => s.user);
   const registerCompany = useRegisterCompany();
   const dobField = useDobField(user?.dob ?? '');
   const signedInPhone = user?.phone?.replace(/^\+91/, '').replace(/\D/g, '') ?? '';

@@ -58,7 +58,7 @@ export function MyProfileScreen() {
   // Null until a different option is tapped.
   const [picked, setPicked] = useState<Gender | null>(null);
   // The login number: the profile response does not carry it.
-  const signedInPhone = useAuthStore.use.user()?.phone;
+  const signedInPhone = useAuthStore((s) => s.user)?.phone;
 
   if (!profile) {
     return (

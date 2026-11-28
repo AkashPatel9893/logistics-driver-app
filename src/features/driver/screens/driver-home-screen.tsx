@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  AppImage,
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -19,7 +21,7 @@ import { useFleetCompany, useFleetVehicles } from '@/hooks/use-fleet';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useActiveJob, useOffers } from '@/hooks/use-jobs';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
-import { RegistrationProgressCard } from '@/features/registration/registration-progress-card';
+import { RegistrationProgressCard } from '@/features/registration/components/registration-progress-card';
 import { syncOnboardingStatus } from '@/features/auth/use-auth-store';
 import {
   DriveVehiclePicker,
@@ -132,7 +134,7 @@ export function DriverHomeScreen() {
   const setOnline = useSetOnline();
 
   // Fleet Owner state
-  const dashboardRole = useFleetStore.use.dashboardRole();
+  const dashboardRole = useFleetStore((s) => s.dashboardRole);
   const fleetVehiclesQuery = useFleetVehicles();
   const { data: vehicles = [] } = fleetVehiclesQuery;
   const { assigningVehicleId, driveVehicle, driveOwnVehicle } = useDriveVehicle();
@@ -290,7 +292,7 @@ export function DriverHomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerClassName="px-4 pb-28 pt-1 gap-4"
         refreshControl={
-          <RefreshControl
+          <AppRefreshControl
             refreshing={refreshing}
             onRefresh={() =>
               void refresh(async () => {
@@ -392,10 +394,10 @@ export function DriverHomeScreen() {
               Worrying{'\n'}Less.
             </AppText>
           </AppView>
-          <Image
+          <AppImage
             source={require('../../../../assets/images/HeroTruck.png')}
             style={{ position: 'absolute', bottom: -10, right: -15, width: 170, height: 135 }}
-            resizeMode="contain"
+            contentFit="contain"
           />
         </AppView>
       </AppScrollView>

@@ -13,7 +13,6 @@ import {
   setUser as persistUser,
   type TokenType,
 } from '@/lib/auth/utils';
-import { createSelectors } from '@/lib/create-selectors';
 import { kvStorage, STORAGE_KEYS } from '@/lib/storage';
 
 import { useRegistrationStore } from '@/features/registration/use-registration-store';
@@ -35,7 +34,7 @@ type AuthState = {
   setOnboarding: (patch: { isOnboarded?: boolean; onboardingStatus?: string | null }) => void;
 };
 
-const _useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'idle',
   token: null,
   user: null,
@@ -84,16 +83,14 @@ const _useAuthStore = create<AuthState>((set, get) => ({
   },
 }));
 
-export const useAuthStore = createSelectors(_useAuthStore);
-
-export const signOut = () => _useAuthStore.getState().signOut();
+export const signOut = () => useAuthStore.getState().signOut();
 
 /**
  * The partner taps Log out: end the session on the server too, then sign out here. (signOut alone
  * is for a session the server already refused.)
  */
 export function logOut() {
-  const accessToken = _useAuthStore.getState().token?.accessToken;
+  const accessToken = useAuthStore.getState().token?.accessToken;
   if (accessToken) void authApi.endSession(accessToken);
   // The next person on this phone must not request a code for this number by mistake.
   kvStorage.delete(STORAGE_KEYS.CACHED_PHONE);
@@ -114,7 +111,7 @@ export function isAwaitingApproval(user: User | null): boolean {
 export function syncOnboardingStatus(
   status: 'approved' | 'submitted' | 'rejected' | 'in_progress',
 ) {
-  const current = _useAuthStore.getState().user?.onboardingStatus ?? null;
+  const current = useAuthStore.getState().user?.onboardingStatus ?? null;
   const next =
     status === 'approved'
       ? 'APPROVED'
@@ -125,7 +122,7 @@ export function syncOnboardingStatus(
             ? current
             : 'SUBMITTED'
           : 'IN_PROGRESS';
-  _useAuthStore.getState().setOnboarding({ onboardingStatus: next });
+  useAuthStore.getState().setOnboarding({ onboardingStatus: next });
 }
 
 let refreshing = false;
@@ -134,11 +131,11 @@ let refreshing = false;
  * driver. Runs on launch and when the app returns to the foreground.
  */
 export async function refreshOnboardingStatus(): Promise<void> {
-  if (refreshing || _useAuthStore.getState().status !== 'signIn') return;
+  if (refreshing || useAuthStore.getState().status !== 'signIn') return;
   refreshing = true;
   try {
     const me = await authApi.getMe();
-    _useAuthStore
+    useAuthStore
       .getState()
       .setOnboarding({ isOnboarded: me.isOnboarded, onboardingStatus: me.onboardingStatus });
     // The backend's record of the mode wins, so a new phone opens in the right one.
@@ -154,11 +151,11 @@ export async function refreshOnboardingStatus(): Promise<void> {
     refreshing = false;
   }
 }
-export const hydrateAuth = () => _useAuthStore.getState().hydrate();
+export const hydrateAuth = () => useAuthStore.getState().hydrate();
 
 // An expired/invalid session anywhere in the app returns the user to login.
 setUnauthorizedHandler(() => {
-  if (_useAuthStore.getState().status === 'signIn') signOut();
+  if (useAuthStore.getState().status === 'signIn') signOut();
 });
 
 export function getDisplayName(user: User | null): string {

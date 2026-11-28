@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Keyboard } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { getDobBlurError, getDobTypingError } from '@/lib/dob';
 
@@ -19,7 +19,7 @@ export function useDobField(initial: string) {
     setDob(formatted);
     setError(getDobTypingError(formatted));
     // Complete: get the keyboard out of the way of the message.
-    if (formatted.length === 14) Keyboard.dismiss();
+    if (formatted.length === 14) KeyboardController.dismiss();
   };
 
   /** Leaving the field half-filled is an error too. */

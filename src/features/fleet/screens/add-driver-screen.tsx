@@ -4,8 +4,7 @@ import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AppKeyboardAvoidingView,
-  AppScrollView,
+  AppKeyboardAwareScrollView,
   AppText,
   AppView,
   Button,
@@ -23,6 +22,7 @@ import {
 import type { AssignDriverRequest } from '@/lib/api/fleet';
 import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import { goBack } from '@/lib/go-back';
+import { normalizePhoneInput } from '@/lib/format';
 
 import { FleetDriverPicker } from '../components/fleet-driver-picker';
 import { joinedDrivers, lastTenDigits } from '../fleet-members';
@@ -157,100 +157,96 @@ export function AddDriverScreen() {
   return (
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
-      <AppKeyboardAvoidingView>
-        <AppScrollView
-          style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-          contentContainerClassName="px-6 pb-16"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Back button */}
-          <AppView className="mb-3 min-h-[44px] justify-center">
-            <LiquidGlassBackButton onPress={() => goBack(router)} />
-          </AppView>
+      <AppKeyboardAwareScrollView
+        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
+        contentContainerClassName="px-6 pb-16"
+      >
+        {/* Back button */}
+        <AppView className="mb-3 min-h-[44px] justify-center">
+          <LiquidGlassBackButton onPress={() => goBack(router)} />
+        </AppView>
 
-          {/* Header */}
-          <AppView className="mb-6">
-            <AppText className="text-[28px] font-black leading-tight tracking-tight text-foreground">
-              Add driver
-            </AppText>
-            <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
-              Pick someone already in your fleet, or invite a new driver by name and mobile number.
-            </AppText>
-          </AppView>
+        {/* Header */}
+        <AppView className="mb-6">
+          <AppText className="text-[28px] font-black leading-tight tracking-tight text-foreground">
+            Add driver
+          </AppText>
+          <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
+            Pick someone already in your fleet, or invite a new driver by name and mobile number.
+          </AppText>
+        </AppView>
 
-          <FleetDriverPicker
-            drivers={joinedDrivers(members).filter((m) => m.vehicle?.id !== vehicleId)}
-            disabled={assignDriverMutation.isPending}
-            onPick={(member) => {
-              const targetVehicleId = vehicleId || vehicles?.[0]?.id;
-              if (targetVehicleId) {
-                void assignDriver(
-                  targetVehicleId,
-                  { driver_id: member.id },
-                  member.name,
-                  member.phone,
-                );
-              }
-            }}
+        <FleetDriverPicker
+          drivers={joinedDrivers(members).filter((m) => m.vehicle?.id !== vehicleId)}
+          disabled={assignDriverMutation.isPending}
+          onPick={(member) => {
+            const targetVehicleId = vehicleId || vehicles?.[0]?.id;
+            if (targetVehicleId) {
+              void assignDriver(
+                targetVehicleId,
+                { driver_id: member.id },
+                member.name,
+                member.phone,
+              );
+            }
+          }}
+        />
+
+        {/* Driver Form Fields */}
+        <AppView className="gap-5">
+          {/* Full name */}
+          <TextField
+            variant="outlined"
+            label="Full name"
+            required
+            value={fullName}
+            onChangeText={setFullName}
+            placeholder="Enter driver's full name"
+            autoCapitalize="words"
+            leading={<Icon name="person" size={20} tone="icon-subtle" />}
+            inputClassName="ml-2 text-[15px]"
           />
 
-          {/* Driver Form Fields */}
-          <AppView className="gap-5">
-            {/* Full name */}
-            <TextField
-              variant="outlined"
-              label="Full name"
-              required
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="Enter driver's full name"
-              autoCapitalize="words"
-              leading={<Icon name="person" size={20} tone="icon-subtle" />}
-              inputClassName="ml-2 text-[15px]"
-            />
+          {/* Phone number */}
+          <TextField
+            variant="outlined"
+            label="Mobile number"
+            required
+            value={phone}
+            onChangeText={(text) => setPhone(normalizePhoneInput(text))}
+            placeholder="Enter 10-digit mobile number"
+            keyboardType="phone-pad"
+            leading={
+              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+            }
+            inputClassName="ml-2 text-[15px]"
+          />
 
-            {/* Phone number */}
-            <TextField
-              variant="outlined"
-              label="Mobile number"
-              required
-              value={phone}
-              onChangeText={(text) => setPhone(text.replace(/\D/g, '').slice(0, 10))}
-              placeholder="Enter 10-digit mobile number"
-              keyboardType="phone-pad"
-              leading={
-                <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
-              }
-              inputClassName="ml-2 text-[15px]"
-            />
+          <AppText className="text-[13px] leading-5 text-muted">
+            The driver signs in to the Ryno Partner app with this number and adds their own licence,
+            date of birth and Aadhaar. They can start once the Ryno team approves them.
+          </AppText>
+        </AppView>
 
-            <AppText className="text-[13px] leading-5 text-muted">
-              The driver signs in to the Ryno Partner app with this number and adds their own
-              licence, date of birth and Aadhaar. They can start once the Ryno team approves them.
-            </AppText>
-          </AppView>
-
-          {/* Submit button */}
-          <AppView className="mt-8">
-            <Button
-              variant="brand"
-              label={
-                assignDriverMutation.isPending
-                  ? 'Saving...'
-                  : existingMember
-                    ? `Assign ${existingMember.name}`
-                    : 'Send invite'
-              }
-              onPress={handleContinue}
-              disabled={!isValid || assignDriverMutation.isPending}
-              loading={assignDriverMutation.isPending}
-              size="lg"
-              textClassName="font-extrabold text-base"
-            />
-          </AppView>
-        </AppScrollView>
-      </AppKeyboardAvoidingView>
+        {/* Submit button */}
+        <AppView className="mt-8">
+          <Button
+            variant="brand"
+            label={
+              assignDriverMutation.isPending
+                ? 'Saving...'
+                : existingMember
+                  ? `Assign ${existingMember.name}`
+                  : 'Send invite'
+            }
+            onPress={handleContinue}
+            disabled={!isValid || assignDriverMutation.isPending}
+            loading={assignDriverMutation.isPending}
+            size="lg"
+            textClassName="font-extrabold text-base"
+          />
+        </AppView>
+      </AppKeyboardAwareScrollView>
     </AppView>
   );
 }

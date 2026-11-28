@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { getErrorMessage } from '@/lib/api/api-error';
 import { authApi } from '@/lib/api/auth';
+import { normalizePhoneInput } from '@/lib/format';
 import { kvStorage, STORAGE_KEYS } from '@/lib/storage';
 
 import { phoneLoginSchema } from '../schema';
@@ -26,8 +27,7 @@ export function useLoginForm() {
 
   const handlePhoneChange = (text: string) => {
     setValidationError(null);
-    // Digits only; a pasted "+91 98765 43210" keeps its last 10.
-    setPhone(text.replace(/\D/g, '').slice(-10));
+    setPhone(normalizePhoneInput(text));
   };
 
   const handleContinue = () => {

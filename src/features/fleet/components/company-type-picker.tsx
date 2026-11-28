@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Keyboard } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
 
@@ -21,7 +21,7 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
       </AppText>
       <AppPressable
         onPress={() => {
-          Keyboard.dismiss();
+          KeyboardController.dismiss();
           setOpen((prev) => !prev);
         }}
         className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"

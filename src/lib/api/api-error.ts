@@ -1,5 +1,3 @@
-import { isAxiosError, isCancel } from 'axios';
-
 /** 401 codes for a wrong, expired or overused one-time code. */
 const OTP_CODES = new Set(['OTP_INVALID', 'OTP_EXPIRED', 'OTP_ATTEMPTS_EXCEEDED']);
 
@@ -52,16 +50,25 @@ export function httpError(status: number, payload: any): ApiError {
   );
 }
 
-export function toApiError(error: unknown): ApiError {
+const TIMEOUT_MESSAGE = 'The request timed out. Check your connection.';
+
+function errorName(error: unknown): string {
+  return error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
+}
+
+/** Any thrown value (fetch failure, abort, timeout, ApiError) as an ApiError. */
+export function toApiError(error: unknown, signal?: AbortSignal): ApiError {
   if (error instanceof ApiError) return error;
-  if (isCancel(error)) return new ApiError('Request canceled', 'canceled');
-  if (isAxiosError(error)) {
-    if (error.code === 'ECONNABORTED') {
-      return new ApiError('The request timed out. Check your connection.', 'timeout');
-    }
-    if (error.response) return httpError(error.response.status, error.response.data);
-    return new ApiError('No internet connection.', 'network');
+  const reason = signal?.aborted ? signal.reason : error;
+  const name = errorName(reason);
+  const message = reason instanceof Error ? reason.message : '';
+  if (name === 'TimeoutError' || /timeout|timed out/i.test(message)) {
+    return new ApiError(TIMEOUT_MESSAGE, 'timeout');
   }
+  if (signal?.aborted || name === 'AbortError' || /abort|cancel/i.test(message)) {
+    return new ApiError('Request canceled', 'canceled');
+  }
+  if (error instanceof Error) return new ApiError('No internet connection.', 'network');
   return new ApiError(FALLBACK_MESSAGE, 'unknown');
 }
 

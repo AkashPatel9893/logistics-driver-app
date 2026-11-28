@@ -1,4 +1,6 @@
-import { FlatList, type FlatListProps } from 'react-native';
+import { FlashList, type FlashListProps, type FlashListRef } from '@shopify/flash-list';
+import type { ReactNode, Ref } from 'react';
+import { withUniwind, type ApplyUniwind } from 'uniwind';
 
 import { cn } from '@/lib/cn';
 
@@ -6,12 +8,11 @@ import { AppSpinner } from './app-spinner';
 import { AppText } from './app-text';
 import { AppView } from './app-view';
 
-interface EmptyListProps {
-  isLoading: boolean;
-  message: string;
-}
+const StyledFlashList = withUniwind(FlashList) as <T>(
+  props: ApplyUniwind<FlashListProps<T>> & { ref?: Ref<FlashListRef<T>> },
+) => ReactNode;
 
-function EmptyList({ isLoading, message }: EmptyListProps) {
+function EmptyList({ isLoading, message }: { isLoading: boolean; message: string }) {
   return (
     <AppView center className="min-h-[220px] flex-1 py-10">
       {isLoading ? (
@@ -26,16 +27,18 @@ function EmptyList({ isLoading, message }: EmptyListProps) {
   );
 }
 
-export interface AppFlatListProps<T> extends FlatListProps<T> {
+export interface AppFlatListProps<T> extends FlashListProps<T> {
+  ref?: Ref<FlashListRef<T>>;
   className?: string;
+  /** Padding only: FlashList ignores `gap` here. Space rows with `ItemSeparatorComponent`. */
   contentContainerClassName?: string;
   emptyMessage?: string;
   isLoading?: boolean;
 }
 
+/** FlashList v2 (recycled rows) with Uniwind classes and a default empty state. */
 export function AppFlatList<T>({
   className,
-  contentContainerClassName,
   emptyMessage = 'No items found',
   isLoading = false,
   ListEmptyComponent,
@@ -44,9 +47,8 @@ export function AppFlatList<T>({
   ...props
 }: AppFlatListProps<T>) {
   return (
-    <FlatList<T>
+    <StyledFlashList<T>
       className={cn('flex-1', className)}
-      contentContainerClassName={cn('grow', contentContainerClassName)}
       keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       showsVerticalScrollIndicator={showsVerticalScrollIndicator}
       ListEmptyComponent={

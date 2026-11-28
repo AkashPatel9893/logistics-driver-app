@@ -12,7 +12,7 @@ import { vehicleAttention } from '../vehicle-attention';
  */
 export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }) {
   const router = useRouter();
-  const setSelectedVehicleId = useFleetStore.use.setSelectedVehicleId();
+  const setSelectedVehicleId = useFleetStore((s) => s.setSelectedVehicleId);
   const rows = vehicles
     .map((vehicle) => ({ vehicle, attention: vehicleAttention(vehicle) }))
     .filter((row) => row.attention !== null)

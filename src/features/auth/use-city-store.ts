@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 
-import { createSelectors } from '@/lib/create-selectors';
 import { getItem, removeItem, setItem } from '@/lib/storage';
 
 const CITY_KEY = 'registration_city';
@@ -18,7 +17,7 @@ interface CityState {
   clear: () => void;
 }
 
-const _useCityStore = create<CityState>((set) => ({
+export const useCityStore = create<CityState>((set) => ({
   city: getItem<SelectedCity>(CITY_KEY),
   setCity: (city) => {
     setItem(CITY_KEY, city);
@@ -29,5 +28,3 @@ const _useCityStore = create<CityState>((set) => ({
     set({ city: null });
   },
 }));
-
-export const useCityStore = createSelectors(_useCityStore);

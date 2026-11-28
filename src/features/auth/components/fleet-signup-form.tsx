@@ -1,5 +1,6 @@
 import { AppText, AppView, Button, Icon, TextField } from '@/components/ui';
 import { CompanyTypePicker } from '@/features/fleet/components/company-type-picker';
+import { normalizePhoneInput } from '@/lib/format';
 
 import { useFleetSignupForm } from '../hooks/use-fleet-signup-form';
 import { useCityStore } from '../use-city-store';
@@ -99,7 +100,7 @@ export function FleetSignupForm() {
             label="Phone number"
             required
             value={companyPhone}
-            onChangeText={(text) => setCompanyPhone(text.replace(/\D/g, '').slice(0, 10))}
+            onChangeText={(text) => setCompanyPhone(normalizePhoneInput(text))}
             editable={!loginPhone}
             placeholder="Enter your phone number"
             error={phoneError}

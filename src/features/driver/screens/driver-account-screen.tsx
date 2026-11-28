@@ -46,12 +46,12 @@ export function DriverAccountScreen() {
   const insets = useSafeAreaInsets();
 
   const { data: profile } = useDriverProfile();
-  const user = useAuthStore.use.user();
+  const user = useAuthStore((s) => s.user);
   const setOnline = useSetOnline();
   const { data: company } = useFleetCompany();
   const { data: vehicles = [] } = useFleetVehicles();
   const { data: activeJob } = useActiveJob();
-  const dashboardRole = useFleetStore.use.dashboardRole();
+  const dashboardRole = useFleetStore((s) => s.dashboardRole);
   const isOwner = dashboardRole === 'owner';
   // An owner's trips are paid into the fleet wallet.
   const { data: wallet } = useWallet(isOwner ? 'fleet' : 'driver');

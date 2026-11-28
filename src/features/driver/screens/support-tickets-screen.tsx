@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import {
+  AppKeyboardAwareScrollView,
   AppPressable,
-  AppScrollView,
+  AppRefreshControl,
   AppSpinner,
   AppText,
   AppView,
@@ -180,11 +181,9 @@ export function SupportTicketsScreen() {
 
   return (
     <SetupScreenLayout title="My requests" subtitle="Questions you sent to partner care">
-      <AppScrollView
+      <AppKeyboardAwareScrollView
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {showForm ? (
           <NewRequestForm onDone={() => setShowForm(false)} />
@@ -234,7 +233,7 @@ export function SupportTicketsScreen() {
             </AppView>
           );
         })}
-      </AppScrollView>
+      </AppKeyboardAwareScrollView>
     </SetupScreenLayout>
   );
 }

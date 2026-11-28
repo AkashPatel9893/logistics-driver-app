@@ -22,9 +22,9 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
   const queryClient = useQueryClient();
   const { data: profile } = useDriverProfile({ enabled: !signUp });
   const { data: vehicleTypes = [], isLoading } = useVehicleTypes();
-  const savedId = useRegistrationStore.use.vehicleTypeId();
-  const setVehicleTypeId = useRegistrationStore.use.setVehicleTypeId();
-  const setFleetDriver = useRegistrationStore.use.setFleetDriver();
+  const savedId = useRegistrationStore((s) => s.vehicleTypeId);
+  const setVehicleTypeId = useRegistrationStore((s) => s.setVehicleTypeId);
+  const setFleetDriver = useRegistrationStore((s) => s.setFleetDriver);
   const registered = profile?.vehicle ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(registered?.vehicleTypeId || savedId);
 

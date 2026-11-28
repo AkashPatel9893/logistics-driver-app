@@ -89,6 +89,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-build-properties',
       {
         android: {
+          // R8 code shrinking plus unused-resource removal for a smaller release APK.
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
           // Room instantiates WorkManager's generated database through reflection.
           extraProguardRules: `-keep class androidx.work.impl.WorkDatabase_Impl {
     public <init>();
@@ -140,6 +143,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   experiments: {
     typedRoutes: true,
-    reactCompiler: false,
+    reactCompiler: true,
   },
 });

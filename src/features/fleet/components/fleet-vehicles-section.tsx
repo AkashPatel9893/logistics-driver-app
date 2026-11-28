@@ -18,7 +18,7 @@ export function FleetVehiclesSection({
 }: FleetVehiclesSectionProps) {
   const router = useRouter();
   const { data: vehicles = [], isLoading } = useFleetVehicles();
-  const setSelectedVehicleId = useFleetStore.use.setSelectedVehicleId();
+  const setSelectedVehicleId = useFleetStore((s) => s.setSelectedVehicleId);
 
   const handleOpenVehicle = (id: string, edit = false) => {
     setSelectedVehicleId(id);

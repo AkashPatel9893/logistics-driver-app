@@ -9,7 +9,7 @@ import { useCityStore } from '../use-city-store';
 export function DriverDetailsForm() {
   const form = useOnboardingForm();
   const cityName = useCityStore((state) => state.city?.name);
-  const invitedBy = useRegistrationStore.use.fleetInviteCompany();
+  const invitedBy = useRegistrationStore((s) => s.fleetInviteCompany);
 
   return (
     <>
@@ -52,7 +52,6 @@ export function DriverDetailsForm() {
             placeholder="98765 43210"
             keyboardType="phone-pad"
             autoComplete="tel"
-            maxLength={10}
             error={form.validationErrors.phone}
             hint="Your login number cannot be changed here."
             leading={

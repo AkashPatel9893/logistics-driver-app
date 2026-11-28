@@ -1,10 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useCallback, useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -102,7 +103,7 @@ export function FleetSetupScreen() {
         contentContainerClassName="gap-3 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
+          <AppRefreshControl
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);

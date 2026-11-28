@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import {
-  AppKeyboardAvoidingView,
-  AppScrollView,
+  AppKeyboardAwareScrollView,
   AppSpinner,
   AppText,
   AppView,
@@ -102,127 +101,116 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
 
   return (
     <SetupScreenLayout title="Bank details" subtitle="Wallet payouts go to this account">
-      <AppKeyboardAvoidingView>
-        <AppScrollView
-          contentContainerClassName="gap-5 px-5 pb-16 pt-4"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {current ? (
-            <AppView className="rounded-3xl border border-border bg-card px-5 pb-2 pt-4">
-              <AppView row className="items-center justify-between pb-3">
-                <AppText className="text-[16px] font-extrabold text-foreground">
-                  Saved bank account
-                </AppText>
-                <AppView
-                  className={`rounded-full px-3 py-1 ${STATUS_STYLE[current.status].split(' ')[0]}`}
-                >
-                  <AppText
-                    className={`text-[12px] font-bold ${STATUS_STYLE[current.status].split(' ')[1]}`}
-                  >
-                    {STATUS_LABEL[current.status]}
-                  </AppText>
-                </AppView>
-              </AppView>
-              <SavedRow label="Bank" value={current.bankName} />
-              <SavedRow label="Account holder" value={current.holderName} />
-              <SavedRow label="Account number" value={`•••• ${current.accountLast4}`} />
-              <SavedRow label="IFSC" value={current.ifscCode} />
-            </AppView>
-          ) : null}
-          {current && !changing ? (
-            <>
-              <AppText className="px-1 text-[12px] leading-5 text-muted">
-                For your security the full account number is never shown again.
+      <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-16 pt-4">
+        {current ? (
+          <AppView className="rounded-3xl border border-border bg-card px-5 pb-2 pt-4">
+            <AppView row className="items-center justify-between pb-3">
+              <AppText className="text-[16px] font-extrabold text-foreground">
+                Saved bank account
               </AppText>
-              <Button
-                label="Change bank account"
-                variant="outline"
-                onPress={() => setChanging(true)}
-                size="lg"
-              />
-            </>
-          ) : null}
+              <AppView
+                className={`rounded-full px-3 py-1 ${STATUS_STYLE[current.status].split(' ')[0]}`}
+              >
+                <AppText
+                  className={`text-[12px] font-bold ${STATUS_STYLE[current.status].split(' ')[1]}`}
+                >
+                  {STATUS_LABEL[current.status]}
+                </AppText>
+              </AppView>
+            </AppView>
+            <SavedRow label="Bank" value={current.bankName} />
+            <SavedRow label="Account holder" value={current.holderName} />
+            <SavedRow label="Account number" value={`•••• ${current.accountLast4}`} />
+            <SavedRow label="IFSC" value={current.ifscCode} />
+          </AppView>
+        ) : null}
+        {current && !changing ? (
+          <>
+            <AppText className="px-1 text-[12px] leading-5 text-muted">
+              For your security the full account number is never shown again.
+            </AppText>
+            <Button
+              label="Change bank account"
+              variant="outline"
+              onPress={() => setChanging(true)}
+              size="lg"
+            />
+          </>
+        ) : null}
 
-          {changing ? (
-            <>
-              <TextField
-                variant="outlined"
-                label="Account holder name"
-                required
-                value={holderName}
-                onChangeText={setHolderName}
-                placeholder="As printed on your passbook"
-                autoCapitalize="words"
-                leading={<Icon name="person" size={18} tone="icon-subtle" />}
-              />
+        {changing ? (
+          <>
+            <TextField
+              variant="outlined"
+              label="Account holder name"
+              required
+              value={holderName}
+              onChangeText={setHolderName}
+              placeholder="As printed on your passbook"
+              autoCapitalize="words"
+              leading={<Icon name="person" size={18} tone="icon-subtle" />}
+            />
 
-              <TextField
-                variant="outlined"
-                label="Account number"
-                required
-                hint={
-                  current
-                    ? `Enter the full number. The saved account ends ${current.accountLast4}.`
-                    : undefined
-                }
-                value={accountNumber}
-                onChangeText={(t) => setAccountNumber(t.replace(/\D/g, ''))}
-                placeholder="6–18 digits"
-                keyboardType="number-pad"
-                maxLength={18}
-                secureTextEntry
-                leading={<Icon name="banknote" size={18} tone="icon-subtle" />}
-              />
+            <TextField
+              variant="outlined"
+              label="Account number"
+              required
+              hint={
+                current
+                  ? `Enter the full number. The saved account ends ${current.accountLast4}.`
+                  : undefined
+              }
+              value={accountNumber}
+              onChangeText={(t) => setAccountNumber(t.replace(/\D/g, ''))}
+              placeholder="6–18 digits"
+              keyboardType="number-pad"
+              maxLength={18}
+              secureTextEntry
+              leading={<Icon name="banknote" size={18} tone="icon-subtle" />}
+            />
 
-              <TextField
-                variant="outlined"
-                label="Confirm account number"
-                required
-                value={confirmAccount}
-                onChangeText={(t) => setConfirmAccount(t.replace(/\D/g, ''))}
-                placeholder="Re-enter account number"
-                keyboardType="number-pad"
-                maxLength={18}
-                leading={<Icon name="checkmark" size={18} tone="icon-subtle" />}
-              />
+            <TextField
+              variant="outlined"
+              label="Confirm account number"
+              required
+              value={confirmAccount}
+              onChangeText={(t) => setConfirmAccount(t.replace(/\D/g, ''))}
+              placeholder="Re-enter account number"
+              keyboardType="number-pad"
+              maxLength={18}
+              leading={<Icon name="checkmark" size={18} tone="icon-subtle" />}
+            />
 
-              <TextField
-                variant="outlined"
-                label="IFSC code"
-                required
-                value={ifscCode}
-                onChangeText={(t) => setIfscCode(t.toUpperCase())}
-                placeholder="HDFC0001234"
-                autoCapitalize="characters"
-                maxLength={11}
-                leading={<Icon name="tag.fill" size={18} tone="icon-subtle" />}
-              />
+            <TextField
+              variant="outlined"
+              label="IFSC code"
+              required
+              value={ifscCode}
+              onChangeText={(t) => setIfscCode(t.toUpperCase())}
+              placeholder="HDFC0001234"
+              autoCapitalize="characters"
+              maxLength={11}
+              leading={<Icon name="tag.fill" size={18} tone="icon-subtle" />}
+            />
 
-              {error ? (
-                <AppText className="text-[13px] font-medium text-error">{error}</AppText>
-              ) : null}
+            {error ? (
+              <AppText className="text-[13px] font-medium text-error">{error}</AppText>
+            ) : null}
 
-              <Button
-                label={current ? 'Update bank account' : 'Submit bank account'}
-                onPress={handleSave}
-                loading={saveBank.isPending}
-                size="lg"
-                textClassName="font-extrabold text-base"
-              />
+            <Button
+              label={current ? 'Update bank account' : 'Submit bank account'}
+              onPress={handleSave}
+              loading={saveBank.isPending}
+              size="lg"
+              textClassName="font-extrabold text-base"
+            />
 
-              {current ? (
-                <Button
-                  label="Cancel"
-                  variant="ghost"
-                  onPress={() => setChanging(false)}
-                  size="lg"
-                />
-              ) : null}
-            </>
-          ) : null}
-        </AppScrollView>
-      </AppKeyboardAvoidingView>
+            {current ? (
+              <Button label="Cancel" variant="ghost" onPress={() => setChanging(false)} size="lg" />
+            ) : null}
+          </>
+        ) : null}
+      </AppKeyboardAwareScrollView>
     </SetupScreenLayout>
   );
 }

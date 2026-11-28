@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppFlatList,
   AppPressable,
+  AppRefreshControl,
   AppSpinner,
   AppText,
   AppView,
@@ -107,18 +107,20 @@ export function DriverTripsScreen() {
       <AppFlatList
         data={(status === 'completed' ? trips : (outcomesQuery.data ?? [])) as ListItem[]}
         keyExtractor={(trip) => trip.id}
+        getItemType={(item) => ('kind' in item ? 'outcome' : 'trip')}
         renderItem={({ item }) =>
           'kind' in item ? <TripOutcomeCard trip={item} /> : <DriverPastTripCard trip={item} />
         }
-        contentContainerClassName="gap-3 px-5 pb-32 pt-4"
+        ItemSeparatorComponent={TripGap}
+        contentContainerClassName="px-5 pb-32 pt-4"
         refreshControl={
-          <RefreshControl
+          <AppRefreshControl
             refreshing={refreshing}
             onRefresh={() => void refresh(() => listQuery.refetch({ throwOnError: true }))}
           />
         }
         ListHeaderComponent={
-          <AppView className="mb-1 gap-4">
+          <AppView className="mb-4 gap-4">
             <SegmentedControl options={PERIODS} value={period} onChange={changePeriod} />
 
             <AppView row className="items-center gap-2">
@@ -219,4 +221,8 @@ export function DriverTripsScreen() {
       />
     </AppView>
   );
+}
+
+function TripGap() {
+  return <AppView className="h-3" />;
 }

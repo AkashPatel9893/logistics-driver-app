@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppPressable, AppText, AppView, Icon, type IconName } from '@/components/ui';
 import type { ThemeColor } from '@/hooks/use-theme-color';
 import { cn } from '@/lib/cn';
+import { haptics } from '@/lib/haptics';
 
 export type TabName = 'home' | 'orders' | 'account';
 
@@ -118,7 +119,10 @@ export function FloatingTabBar({ activeTab, onTabChange }: FloatingTabBarProps) 
             key={tab.name}
             tab={tab}
             isActive={activeTab === tab.name}
-            onPress={() => onTabChange(tab.name)}
+            onPress={() => {
+              if (activeTab !== tab.name) haptics.selection();
+              onTabChange(tab.name);
+            }}
           />
         ))}
       </AppView>

@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Keyboard, Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -15,9 +16,9 @@ import {
   FocusAwareStatusBar,
   Icon,
   LiquidGlassBackButton,
-  OptionSheet,
   OtpInput,
 } from '@/components/ui';
+import { OptionSheet } from '@/components/ui/option-sheet';
 import {
   useActiveJob,
   useClearFinishedJob,
@@ -292,7 +293,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                 setOtpError(undefined);
               }}
               // Reveal the confirm button once the code is in.
-              onComplete={() => Keyboard.dismiss()}
+              onComplete={() => KeyboardController.dismiss()}
             />
             <AppPressable onPress={showCodeHelp} hitSlop={8} className="py-1">
               <AppText className="text-[13px] font-semibold text-brand">

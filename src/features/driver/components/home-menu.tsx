@@ -99,7 +99,7 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { data: profile } = useDriverProfile();
-  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   // Rewards and Refer friends show only with something behind them: perks to list, and referrals
   // switched on (the backend answers 501 while they are off).
   const { data: rewards } = useRewards({ enabled: !isOwner });

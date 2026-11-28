@@ -1,9 +1,14 @@
-import { useState, type ComponentPropsWithRef } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 import { Pressable, type GestureResponderEvent } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { cn } from '@/lib/cn';
-import { CSS_EASE_OUT, DURATION } from '@/lib/motion';
+import { DURATION, ENTER_EASE_OUT } from '@/lib/motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -16,7 +21,7 @@ export interface AppPressableProps extends Omit<
   pressedClassName?: string;
   /**
    * Scale to shrink to while pressed (e.g. 0.97) for button-like controls.
-   * Animated with a short ease-out transition; leave unset for full-width rows.
+   * Animated on the UI thread with a short ease-out; leave unset for full-width rows.
    */
   pressScale?: number;
 }
@@ -30,54 +35,57 @@ export function AppPressable({
   disabled,
   accessibilityRole = 'button',
   accessibilityState,
-  style,
-  onPressIn,
-  onPressOut,
   ...props
 }: AppPressableProps) {
-  const [isPressed, setIsPressed] = useState(false);
   const shared = {
+    ...props,
     disabled,
     accessibilityRole,
     accessibilityState: { ...accessibilityState, disabled: Boolean(disabled) },
     className: cn(className, !disabled && pressedClassName, disabled && 'opacity-40'),
   };
 
-  if (pressScale === undefined) {
-    return (
-      <Pressable
-        ref={ref}
-        {...shared}
-        style={style}
-        onPressIn={onPressIn}
-        onPressOut={onPressOut}
-        {...props}
-      />
+  // Plain Pressable when there is no scale: no hooks, no animated node.
+  if (pressScale === undefined) return <Pressable ref={ref} {...shared} />;
+  return <ScaledPressable ref={ref} pressScale={pressScale} {...shared} />;
+}
+
+/** Press scale driven by a shared value, so a tap never re-renders the button's children. */
+function ScaledPressable({
+  ref,
+  pressScale,
+  disabled,
+  style,
+  onPressIn,
+  onPressOut,
+  ...props
+}: Omit<AppPressableProps, 'pressedClassName'> & { pressScale: number }) {
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const animateTo = (value: number) => {
+    scale.set(
+      withTiming(value, {
+        duration: DURATION.press,
+        easing: ENTER_EASE_OUT,
+        reduceMotion: ReduceMotion.System,
+      }),
     );
-  }
+  };
 
   return (
     <AnimatedPressable
       ref={ref as any}
-      {...shared}
+      disabled={disabled}
       {...props}
       onPressIn={(event: GestureResponderEvent) => {
-        setIsPressed(true);
+        if (!disabled) animateTo(pressScale);
         onPressIn?.(event);
       }}
       onPressOut={(event: GestureResponderEvent) => {
-        setIsPressed(false);
+        animateTo(1);
         onPressOut?.(event);
       }}
-      style={[
-        typeof style === 'function' ? undefined : style,
-        {
-          transform: [{ scale: isPressed && !disabled ? pressScale : 1 }],
-          transitionProperty: 'transform',
-          transitionDuration: DURATION.press,
-          transitionTimingFunction: CSS_EASE_OUT,
-        },
-      ]}
+      style={[typeof style === 'function' ? undefined : style, animatedStyle]}
     />
   );
 }

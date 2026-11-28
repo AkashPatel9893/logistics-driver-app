@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 
-import { createSelectors } from '@/lib/create-selectors';
 import { kvStorage, STORAGE_KEYS } from '@/lib/storage';
 
 import type { DashboardRole } from './types';
@@ -27,7 +26,7 @@ export function getSavedDashboardRole(): DashboardRole | null {
   return role === 'owner' || role === 'driver' ? role : null;
 }
 
-const _useFleetStore = create<FleetUIState>((set) => ({
+export const useFleetStore = create<FleetUIState>((set) => ({
   dashboardRole: loadPersistedRole(),
   selectedVehicleId: null,
   activeDriverVehicleId: null,
@@ -48,5 +47,3 @@ const _useFleetStore = create<FleetUIState>((set) => ({
     set({ dashboardRole: 'driver', selectedVehicleId: null, activeDriverVehicleId: null });
   },
 }));
-
-export const useFleetStore = createSelectors(_useFleetStore);

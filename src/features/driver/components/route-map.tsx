@@ -1,13 +1,12 @@
 import { useState } from 'react';
 
+import { AppText, AppView } from '@/components/ui';
 import {
   AppMapCamera,
   AppMapMarker,
   AppMapPolyline,
   AppMapView,
-  AppText,
-  AppView,
-} from '@/components/ui';
+} from '@/components/ui/app-map-view';
 import type { GeoPoint } from '@/lib/api/models';
 import { useRoadRoute } from '@/hooks/use-road-route';
 import {

@@ -3,10 +3,9 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import {
+  AppKeyboardAwareScrollView,
   AppImage,
-  AppKeyboardAvoidingView,
   AppPressable,
-  AppScrollView,
   AppText,
   AppView,
   Icon,
@@ -53,8 +52,8 @@ export function ProfilePhotoScreen() {
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   // The signed-in user already has the name and DOB from Driver details: shown at once, without
   // waiting for the profile request.
-  const user = useAuthStore.use.user();
-  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
+  const user = useAuthStore((s) => s.user);
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const name = nameDraft ?? (profile?.name || user?.name || '');
   const [genderDraft, setGenderDraft] = useDraftText('profile.gender');
   const gender = (genderDraft || null) as Gender | null;
@@ -140,129 +139,121 @@ export function ProfilePhotoScreen() {
           : 'Step 2 of 2 · How customers will see you'
       }
     >
-      <AppKeyboardAvoidingView>
-        <AppScrollView
-          contentContainerClassName="gap-5 px-5 pb-10 pt-6"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {error ? <AppText className="text-[13px] font-medium text-error">{error}</AppText> : null}
+      <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-10 pt-6">
+        {error ? <AppText className="text-[13px] font-medium text-error">{error}</AppText> : null}
 
-          <DocumentStatusNote
-            state={documentState(current?.status)}
-            reason={current?.rejectionReason}
-          />
+        <DocumentStatusNote
+          state={documentState(current?.status)}
+          reason={current?.rejectionReason}
+        />
 
-          <AppView className="items-center gap-3">
-            <AppPressable
-              onPress={takeSelfie}
-              disabled={saving}
-              pressScale={0.96}
-              accessibilityLabel={photo ? 'Retake selfie' : 'Take a selfie'}
-              className="h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-brand-soft bg-surface-muted"
-            >
-              {photo ? (
-                <AppImage source={{ uri: photo }} contentFit="cover" className="h-full w-full" />
-              ) : (
-                <Icon name="person.crop.circle" size={72} tone="icon-faint" />
-              )}
-            </AppPressable>
-            <AppPressable
-              onPress={takeSelfie}
-              disabled={saving}
-              className="flex-row items-center gap-1.5"
-            >
-              <Icon name="camera" size={15} color="#2563eb" />
-              <AppText className="text-[14px] font-bold text-[#2563eb]">
-                {photo ? 'Edit profile photo' : 'Take profile photo'}
-              </AppText>
-            </AppPressable>
-          </AppView>
-
-          <AppView>
-            <AppView row className="mb-1.5 justify-between">
-              <AppText className="text-[13px] font-bold text-foreground-emphasis">
-                Full name <AppText className="text-brand">*</AppText>
-              </AppText>
-              {nameDraft === null && !nameLocked ? (
-                <AppPressable onPress={() => setNameDraft(name)} hitSlop={8}>
-                  <AppText className="text-[13px] font-bold text-[#2563eb]">Edit</AppText>
-                </AppPressable>
-              ) : null}
-            </AppView>
-            <AppView className={nameDraft === null ? 'opacity-70' : ''}>
-              <TextField
-                variant="outlined"
-                value={name}
-                onChangeText={setNameDraft}
-                editable={nameDraft !== null}
-                autoFocus={nameDraft !== null}
-                placeholder="As printed on your documents"
-                autoCapitalize="words"
-                autoCorrect={false}
-                leading={<Icon name="person" size={18} tone="icon-subtle" />}
-                inputClassName="ml-2"
-                hint={
-                  nameLocked
-                    ? 'Locked after submission. Contact support to change it.'
-                    : 'Must match the name on your documents'
-                }
-              />
-            </AppView>
-          </AppView>
-
-          {dobLabel ? (
-            <AppView className="opacity-60">
-              <TextField
-                variant="outlined"
-                label="Date of birth"
-                value={dobLabel}
-                editable={false}
-                leading={<Icon name="calendar" size={18} tone="icon-subtle" />}
-                inputClassName="ml-2"
-              />
-            </AppView>
-          ) : null}
-
-          <AppView className="gap-2">
-            <AppText className="text-[13px] font-bold text-foreground-emphasis">
-              Gender {hasSelfie ? null : <AppText className="text-brand">*</AppText>}
+        <AppView className="items-center gap-3">
+          <AppPressable
+            onPress={takeSelfie}
+            disabled={saving}
+            pressScale={0.96}
+            accessibilityLabel={photo ? 'Retake selfie' : 'Take a selfie'}
+            className="h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-brand-soft bg-surface-muted"
+          >
+            {photo ? (
+              <AppImage source={{ uri: photo }} contentFit="cover" className="h-full w-full" />
+            ) : (
+              <Icon name="person.crop.circle" size={72} tone="icon-faint" />
+            )}
+          </AppPressable>
+          <AppPressable
+            onPress={takeSelfie}
+            disabled={saving}
+            className="flex-row items-center gap-1.5"
+          >
+            <Icon name="camera" size={15} color="#2563eb" />
+            <AppText className="text-[14px] font-bold text-[#2563eb]">
+              {photo ? 'Edit profile photo' : 'Take profile photo'}
             </AppText>
-            <AppView row className="gap-3">
-              {GENDERS.map((g) => {
-                const selected = gender === g.value;
-                return (
-                  <AppPressable
-                    key={g.value}
-                    onPress={() => setGender(g.value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    className={`flex-1 flex-row items-center gap-2 rounded-2xl border-2 px-3 py-3 ${
-                      selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface'
-                    }`}
-                  >
-                    <AppView
-                      className={`h-4 w-4 rounded-full ${selected ? 'border-[5px] border-brand' : 'border-2 border-border'}`}
-                    />
-                    <AppText className="text-[14px] font-semibold text-foreground">
-                      {g.label}
-                    </AppText>
-                  </AppPressable>
-                );
-              })}
-            </AppView>
-          </AppView>
+          </AppPressable>
+        </AppView>
 
-          <TipsCard
-            title="Photo guidelines"
-            tips={[
-              'Face the camera straight, in good light',
-              'No cap, helmet, mask or sunglasses',
-              'Only you in the photo, plain background',
-            ]}
-          />
-        </AppScrollView>
-      </AppKeyboardAvoidingView>
+        <AppView>
+          <AppView row className="mb-1.5 justify-between">
+            <AppText className="text-[13px] font-bold text-foreground-emphasis">
+              Full name <AppText className="text-brand">*</AppText>
+            </AppText>
+            {nameDraft === null && !nameLocked ? (
+              <AppPressable onPress={() => setNameDraft(name)} hitSlop={8}>
+                <AppText className="text-[13px] font-bold text-[#2563eb]">Edit</AppText>
+              </AppPressable>
+            ) : null}
+          </AppView>
+          <AppView className={nameDraft === null ? 'opacity-70' : ''}>
+            <TextField
+              variant="outlined"
+              value={name}
+              onChangeText={setNameDraft}
+              editable={nameDraft !== null}
+              autoFocus={nameDraft !== null}
+              placeholder="As printed on your documents"
+              autoCapitalize="words"
+              autoCorrect={false}
+              leading={<Icon name="person" size={18} tone="icon-subtle" />}
+              inputClassName="ml-2"
+              hint={
+                nameLocked
+                  ? 'Locked after submission. Contact support to change it.'
+                  : 'Must match the name on your documents'
+              }
+            />
+          </AppView>
+        </AppView>
+
+        {dobLabel ? (
+          <AppView className="opacity-60">
+            <TextField
+              variant="outlined"
+              label="Date of birth"
+              value={dobLabel}
+              editable={false}
+              leading={<Icon name="calendar" size={18} tone="icon-subtle" />}
+              inputClassName="ml-2"
+            />
+          </AppView>
+        ) : null}
+
+        <AppView className="gap-2">
+          <AppText className="text-[13px] font-bold text-foreground-emphasis">
+            Gender {hasSelfie ? null : <AppText className="text-brand">*</AppText>}
+          </AppText>
+          <AppView row className="gap-3">
+            {GENDERS.map((g) => {
+              const selected = gender === g.value;
+              return (
+                <AppPressable
+                  key={g.value}
+                  onPress={() => setGender(g.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  className={`flex-1 flex-row items-center gap-2 rounded-2xl border-2 px-3 py-3 ${
+                    selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface'
+                  }`}
+                >
+                  <AppView
+                    className={`h-4 w-4 rounded-full ${selected ? 'border-[5px] border-brand' : 'border-2 border-border'}`}
+                  />
+                  <AppText className="text-[14px] font-semibold text-foreground">{g.label}</AppText>
+                </AppPressable>
+              );
+            })}
+          </AppView>
+        </AppView>
+
+        <TipsCard
+          title="Photo guidelines"
+          tips={[
+            'Face the camera straight, in good light',
+            'No cap, helmet, mask or sunglasses',
+            'Only you in the photo, plain background',
+          ]}
+        />
+      </AppKeyboardAwareScrollView>
       <StickyFooter
         label={hasSelfie ? 'Save changes' : 'Submit'}
         onPress={handleSubmit}

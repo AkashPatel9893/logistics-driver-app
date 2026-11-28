@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useEffect, useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -47,8 +48,8 @@ export function RegistrationHubScreen() {
   const docsQuery = useDriverDocuments();
   const { data: vehicleTypes = [] } = useVehicleTypes();
   const { data: fleetVehicle = null } = useFleetAssignedVehicle();
-  const pickedTypeId = useRegistrationStore.use.vehicleTypeId();
-  const fleetDriver = useRegistrationStore.use.fleetDriver();
+  const pickedTypeId = useRegistrationStore((s) => s.vehicleTypeId);
+  const fleetDriver = useRegistrationStore((s) => s.fleetDriver);
   const submit = useSubmitOnboarding();
   const permissionStatus = usePermissionStatus();
   // A fleet owner who switched to Rider lands here (their own driver application isn't approved):
@@ -233,7 +234,7 @@ export function RegistrationHubScreen() {
       <AppScrollView
         contentContainerClassName="gap-3 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
         {isFleetOwner ? (
           <AppView className="gap-3 rounded-3xl border border-border bg-surface p-4">

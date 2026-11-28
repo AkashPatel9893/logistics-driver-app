@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -152,7 +153,7 @@ export function FleetDriversScreen() {
         contentContainerClassName="gap-4 px-5 pb-20"
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void refresh(reload)} />
+          <AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh(reload)} />
         }
       >
         <AppView row className="min-h-[44px] items-center justify-between">

@@ -1,3 +1,3 @@
-import { OnboardingScreen } from '@/features/auth/onboarding-screen';
+import { OnboardingScreen } from '@/features/auth/screens/onboarding-screen';
 
 export default OnboardingScreen;

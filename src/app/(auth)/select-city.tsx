@@ -1,3 +1,3 @@
-import { SelectCityScreen } from '@/features/auth/select-city-screen';
+import { SelectCityScreen } from '@/features/auth/screens/select-city-screen';
 
 export default SelectCityScreen;

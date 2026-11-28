@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 
-import { createSelectors } from '@/lib/create-selectors';
 import { kvStorage } from '@/lib/storage';
 
 import { clearDrafts } from './drafts';
@@ -44,7 +43,7 @@ function readLinkRequest(): { to: string; sentAt: string } | null {
   }
 }
 
-const _useRegistrationStore = create<RegistrationState>((set) => ({
+export const useRegistrationStore = create<RegistrationState>((set) => ({
   vehicleTypeId: kvStorage.getString(VEHICLE_TYPE_KEY),
   introPending: kvStorage.getBoolean(INTRO_KEY) === true,
   fleetDriver: kvStorage.getBoolean(FLEET_DRIVER_KEY) === true,
@@ -103,5 +102,3 @@ const _useRegistrationStore = create<RegistrationState>((set) => ({
     set({ introPending: pending });
   },
 }));
-
-export const useRegistrationStore = createSelectors(_useRegistrationStore);

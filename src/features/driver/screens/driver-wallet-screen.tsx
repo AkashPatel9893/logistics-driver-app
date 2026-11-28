@@ -1,16 +1,17 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
   AppView,
   Icon,
-  OptionSheet,
 } from '@/components/ui';
+import { OptionSheet } from '@/components/ui/option-sheet';
 import { useDriverProfile } from '@/hooks/use-driver';
 import { usePayoutLimits, usePayouts, useRequestPayout, useWallet } from '@/hooks/use-earnings';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -139,7 +140,7 @@ export function WalletContent() {
   const router = useRouter();
   // An owner sees the fleet wallet: trips in the fleet's vehicles, the owner's own included, are
   // paid there. Withdrawals from either go to the partner's own verified bank account.
-  const source = useFleetStore.use.dashboardRole() === 'owner' ? 'fleet' : 'driver';
+  const source = useFleetStore((s) => s.dashboardRole) === 'owner' ? 'fleet' : 'driver';
   const isFleet = source === 'fleet';
   const walletQuery = useWallet(source);
   const { refreshing, refresh } = usePullToRefresh();
@@ -228,7 +229,7 @@ export function WalletContent() {
       contentContainerClassName="gap-5 px-5 pb-16 pt-4"
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl
+        <AppRefreshControl
           refreshing={refreshing}
           onRefresh={() => void refresh(() => walletQuery.refetch({ throwOnError: true }))}
         />
@@ -367,7 +368,7 @@ export function WalletContent() {
 }
 
 export function DriverWalletScreen() {
-  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   return (
     <SetupScreenLayout
       title="Wallet"

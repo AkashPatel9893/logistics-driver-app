@@ -22,7 +22,7 @@ export function DriverProfileScreen() {
   const insets = useSafeAreaInsets();
   const { data: profile } = useDriverProfile();
   const { data: company } = useFleetCompany();
-  const user = useAuthStore.use.user();
+  const user = useAuthStore((s) => s.user);
 
   if (!profile) {
     return (

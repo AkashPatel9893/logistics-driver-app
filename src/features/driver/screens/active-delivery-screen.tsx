@@ -12,8 +12,8 @@ import {
   FocusAwareStatusBar,
   Icon,
   LiquidGlassBackButton,
-  OptionSheet,
 } from '@/components/ui';
+import { OptionSheet } from '@/components/ui/option-sheet';
 import { useAppRules } from '@/hooks/use-content';
 import { useActiveJob, useArriveAtDrop, useArriveAtPickup, useCancelJob } from '@/hooks/use-jobs';
 import { getErrorMessage } from '@/lib/api/api-error';

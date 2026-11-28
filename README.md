@@ -19,28 +19,56 @@ to `../ryno-logis-fastapi-backend/backend/app`.
   `/api/v1/dev/otp`; the owner types OTPs and ID numbers.
 - Checks: `pnpm typecheck && pnpm lint:strict && pnpm format:check`.
 
+## Code rules
+
+- **Libraries (same as the customer app):** `react-native-nitro-fetch` for HTTP (`lib/api/client.ts`;
+  uploads use Expo's uploader, see `uploadMultipart`), `@shopify/flash-list` v2 behind `AppFlatList`,
+  `expo-haptics` behind `lib/haptics.ts`, `react-native-mmkv`, `react-native-keyboard-controller`,
+  Uniwind. React Compiler is on (`experiments.reactCompiler`), so don't add `useMemo` /
+  `useCallback` (keep `useCallback` inside `useFocusEffect`).
+- Screens use the wrappers in `src/components/ui` (`AppText`, `AppTextInput`, `AppPressable`,
+  `AppImage`, `AppFlatList`, `AppRefreshControl`, `AppSpinner`, …), not the raw React Native parts.
+  Heavy wrappers are not in the `ui` barrel: import `@/components/ui/app-map-view` and
+  `@/components/ui/option-sheet` directly.
+- **Keyboard:** a scrolling form uses `AppKeyboardAwareScrollView`: it scrolls the focused field
+  (plus `bottomOffset`) above the keyboard. A fixed bottom bar that rides on the keyboard (chat
+  composer, stop-verification footer, bottom sheets, the city list) uses `AppKeyboardAvoidingView`.
+  Close the keyboard with `KeyboardController.dismiss()`. Never a plain `ScrollView` for a form.
+- `AppFlatList` is FlashList: `contentContainerClassName` takes padding only; space rows with
+  `ItemSeparatorComponent`, and give mixed rows a `getItemType`.
+- Zustand stores: read one field per call, `useFleetStore((s) => s.dashboardRole)`. No generated
+  `store.use.field()` selectors: React Compiler does not see those as hooks, skips them on re-render
+  and React crashes ("Cannot read property 'length' of undefined").
+- `AppPressable` press scale runs on the UI thread (shared value), so a tap does not re-render the
+  button.
+- Phone fields have no `maxLength`; `normalizePhoneInput` (`lib/format.ts`) keeps 10 digits and
+  drops +91 / 91 / 0, so a pasted number is not cut short.
+- Release builds shrink code (R8) and unused resources (set in `app.config.ts`).
+- Routes in `src/app` import their screen file directly (no feature barrels).
+
 ## Code map (`src/`)
 
-| Path                                           | Holds                                                                               |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `app/`                                         | Routes only (thin re-exports). `app/(auth)/` is sign-up; its `_layout` guards it    |
-| `app/(tabs)/_layout.tsx`                       | Redirects: unapproved rider → Documents, `OwnerSetupGate` → Fleet setup             |
-| `lib/api/*.ts`                                 | One file per API area; `client.ts` (axios, tokens), `api-error.ts`, `models.ts`     |
-| `hooks/use-*.ts`                               | React Query hooks over `lib/api`                                                    |
-| `lib/realtime/`                                | Offer stream and driver socket                                                      |
-| `features/auth/onboarding-screen.tsx`          | Shell; picks the form by role                                                       |
-| `features/auth/components/`                    | `driver-details-form`, `fleet-signup-form`                                          |
-| `features/auth/hooks/`                         | `use-onboarding-form` (rider), `use-fleet-signup-form`, `use-dob-field`, login, OTP |
-| `features/registration/registration-steps.ts`  | Pure step rules: order, state, which are done                                       |
-| `features/registration/use-registration.ts`    | Requests for documents, status, assigned vehicle                                    |
-| `features/registration/next-step.ts`           | Auto-start flag and step-to-step navigation                                         |
-| `features/registration/use-auto-start-step.ts` | Opens the first step from a checklist screen                                        |
-| `features/registration/screens/`               | One screen per rider step, the Documents hub, My documents                          |
-| `features/registration/drafts.ts`              | Half-filled steps kept on the phone                                                 |
-| `features/fleet/use-fleet-setup.ts`            | Fleet setup checklist and when it is complete                                       |
-| `features/fleet/company.ts`                    | Company types and GSTIN rule                                                        |
-| `features/fleet/fleet-members.ts`              | Driver status text; which drivers can be assigned by id                             |
-| `features/driver/screens/`                     | Home, trips, wallet, rider vehicle and bank steps                                   |
+| Path                                           | Holds                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `app/`                                         | Routes only (thin re-exports). `app/(auth)/` is sign-up; its `_layout` guards it      |
+| `app/(tabs)/_layout.tsx`                       | Redirects: unapproved rider → Documents, `OwnerSetupGate` → Fleet setup               |
+| `lib/api/*.ts`                                 | One file per API area; `client.ts` (nitro-fetch, tokens), `api-error.ts`, `models.ts` |
+| `hooks/use-*.ts`                               | React Query hooks over `lib/api`                                                      |
+| `lib/realtime/`                                | Offer stream and driver socket                                                        |
+| `features/auth/screens/`                       | Login, OTP, city, role, `onboarding-screen` (shell; picks the form by role)           |
+| `features/auth/components/`                    | `driver-details-form`, `fleet-signup-form`                                            |
+| `features/auth/hooks/`                         | `use-onboarding-form` (rider), `use-fleet-signup-form`, `use-dob-field`, login, OTP   |
+| `features/registration/registration-steps.ts`  | Pure step rules: order, state, which are done                                         |
+| `features/registration/use-registration.ts`    | Requests for documents, status, assigned vehicle                                      |
+| `features/registration/next-step.ts`           | Auto-start flag and step-to-step navigation                                           |
+| `features/registration/use-auto-start-step.ts` | Opens the first step from a checklist screen                                          |
+| `features/registration/screens/`               | One screen per rider step, the Documents hub, My documents                            |
+| `features/registration/components/`            | Step row, sticky footer, photo slot, status note, document preview, progress card     |
+| `features/registration/drafts.ts`              | Half-filled steps kept on the phone                                                   |
+| `features/fleet/use-fleet-setup.ts`            | Fleet setup checklist and when it is complete                                         |
+| `features/fleet/company.ts`                    | Company types and GSTIN rule                                                          |
+| `features/fleet/fleet-members.ts`              | Driver status text; which drivers can be assigned by id                               |
+| `features/driver/screens/`                     | Home, trips, wallet, rider vehicle and bank steps                                     |
 
 `/setup-kyc` is **My documents** (`features/registration/screens/my-documents-screen.tsx`): each
 document with status, the photos this phone sent, and its own Update button. Update opens the
@@ -327,7 +355,7 @@ Temporary vehicles were removed after each run.
   it. So self-assigning now also makes that fleet vehicle active, and "Switch vehicle" on Home
   lists the owner's own approved vehicles too, to go back to one. Not yet tried on a device.
 - Possible bug: a deep link on cold start (not reproduced yet).
-- Login keyboard nearly covers Continue. The fleet vehicle form says "you'll use for deliveries".
+- The fleet vehicle form says "you'll use for deliveries".
 - **Not yet seen on a device (fixed 7 November):** accept recovery when the accept response is
   lost; a stalled offer stream (after 35 s with no data the app polls every 4 s and reconnects);
   trip lookup after a failed location report.

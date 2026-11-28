@@ -20,7 +20,7 @@ export function DriverSupportScreen() {
   const sos = useSos();
   const [openFaq, setOpenFaq] = useState<string | null>(null);
   // SOS is about a trip: riders always see it, a fleet owner only while driving one.
-  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const { data: activeJob } = useActiveJob();
   const showSos = !isOwner || Boolean(activeJob);
 

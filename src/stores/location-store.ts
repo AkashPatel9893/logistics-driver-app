@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 
 import type { GeoPoint } from '@/lib/api/models';
-import { createSelectors } from '@/lib/create-selectors';
 
 type LocationPermission = 'unknown' | 'granted' | 'denied';
 
@@ -16,7 +15,7 @@ interface LocationState {
 }
 
 /** The device's latest GPS fix, shared by the map and navigation card. */
-const _useLocationStore = create<LocationState>((set) => ({
+export const useLocationStore = create<LocationState>((set) => ({
   current: null,
   permission: 'unknown',
   tripActive: false,
@@ -24,5 +23,3 @@ const _useLocationStore = create<LocationState>((set) => ({
   setPermission: (permission) => set({ permission }),
   setTripActive: (tripActive) => set({ tripActive }),
 }));
-
-export const useLocationStore = createSelectors(_useLocationStore);

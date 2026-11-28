@@ -1,23 +1,80 @@
-import axios, { type AxiosRequestConfig, create } from 'axios';
 import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
+import { fetch } from 'react-native-nitro-fetch';
 
 import { getSessionVersion, getToken, setRefreshedToken } from '../auth/utils';
 import { ApiError, httpError, toApiError } from './api-error';
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from './config';
 
-export const client = create({
-  baseURL: API_BASE_URL,
-  timeout: REQUEST_TIMEOUT_MS,
-  // Tells the shared backend which user pool (customer or driver) a token belongs to.
-  headers: { 'Content-Type': 'application/json', 'X-Client-App': 'driver' },
-});
+export interface ApiRequestConfig {
+  url: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Query string; undefined and null values are left out. */
+  params?: Record<string, unknown>;
+  /** JSON body. */
+  data?: unknown;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  timeout?: number;
+}
 
-// Read the token per request so a new login is picked up immediately.
-client.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token?.accessToken) config.headers.Authorization = `Bearer ${token.accessToken}`;
-  return config;
-});
+// Tells the shared backend which user pool (customer or driver) a token belongs to.
+const CLIENT_HEADERS = { Accept: 'application/json', 'X-Client-App': 'driver' } as const;
+
+function buildUrl(url: string, params?: Record<string, unknown>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value === undefined || value === null) continue;
+    for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));
+  }
+  const qs = query.toString();
+  return `${API_BASE_URL}${url}${qs ? `${url.includes('?') ? '&' : '?'}${qs}` : ''}`;
+}
+
+/** The envelope's `data` if there is one, else the whole payload. */
+function unwrap<T>(payload: unknown): T {
+  return (
+    payload && typeof payload === 'object' && 'data' in payload
+      ? (payload as { data: unknown }).data
+      : payload
+  ) as T;
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text; // Not JSON (e.g. a proxy error page).
+  }
+}
+
+/** One HTTP call. Reads the token per call, so a new login is picked up at once. */
+async function send<T>(config: ApiRequestConfig, accessToken = getToken()?.accessToken) {
+  const method = config.method ?? 'GET';
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(config.url, config.params), {
+      method,
+      headers: {
+        ...CLIENT_HEADERS,
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...config.headers,
+      },
+      body: config.data === undefined || method === 'GET' ? undefined : JSON.stringify(config.data),
+      signal: config.signal,
+      timeoutMs: config.timeout ?? REQUEST_TIMEOUT_MS,
+    });
+  } catch (error) {
+    throw toApiError(error, config.signal);
+  }
+  const payload = await readJson(res).catch((error) => {
+    throw toApiError(error, config.signal);
+  });
+  if (!res.ok) throw httpError(res.status, payload);
+  return unwrap<T>(payload);
+}
 
 let onUnauthorized: (() => void) | null = null;
 
@@ -33,18 +90,16 @@ async function refreshAccessToken(version: number): Promise<string | null> {
   if (!currentToken?.refreshToken) return null;
 
   try {
-    const res = await axios.post(
-      `${API_BASE_URL}/auth/refresh`,
-      { refresh_token: currentToken.refreshToken },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Client-App': 'driver',
-        },
-        timeout: REQUEST_TIMEOUT_MS,
-      },
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { ...CLIENT_HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: currentToken.refreshToken }),
+      timeoutMs: REQUEST_TIMEOUT_MS,
+    });
+    if (!res.ok) return null;
+    const data = unwrap<{ access_token?: string; refresh_token?: string } | null>(
+      await readJson(res),
     );
-    const data = res.data?.data ?? res.data;
     if (data?.access_token) {
       const newToken = {
         accessToken: data.access_token,
@@ -114,51 +169,32 @@ async function ensureFreshToken(version: number, url: string): Promise<void> {
  * Sends a request and returns the envelope's `data`, or throws an ApiError.
  * Every endpoint function goes through this.
  */
-export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+export async function request<T>(config: ApiRequestConfig): Promise<T> {
   const version = getSessionVersion();
-  await ensureFreshToken(version, config.url ?? '');
+  await ensureFreshToken(version, config.url);
   try {
-    const response = await client.request<any>(config);
-    if (response.data && typeof response.data === 'object' && 'data' in response.data) {
-      return response.data.data as T;
-    }
-    return response.data as T;
+    return await send<T>(config);
   } catch (error) {
-    const apiError = toApiError(error);
-    const url = config.url ?? '';
-    const isAuthEndpoint =
-      url.includes('/auth/login') || url.includes('/auth/otp') || url.includes('/auth/refresh');
-
-    if (apiError.isUnauthorized && !isAuthEndpoint && version === getSessionVersion()) {
-      const newAccessToken = await sharedRefresh(version);
-      if (version !== getSessionVersion()) throw apiError;
-      if (newAccessToken) {
-        const retryConfig = {
-          ...config,
-          headers: {
-            ...config.headers,
-            Authorization: `Bearer ${newAccessToken}`,
-          },
-        };
-        try {
-          const retryResponse = await client.request<any>(retryConfig);
-          if (
-            retryResponse.data &&
-            typeof retryResponse.data === 'object' &&
-            'data' in retryResponse.data
-          ) {
-            return retryResponse.data.data as T;
-          }
-          return retryResponse.data as T;
-        } catch (retryError) {
-          const normalized = toApiError(retryError);
-          if (normalized.isUnauthorized && version === getSessionVersion()) onUnauthorized?.();
-          throw normalized;
-        }
-      }
-      onUnauthorized?.();
+    const apiError = toApiError(error, config.signal);
+    const isAuthEndpoint = /\/auth\/(login|otp|refresh)/.test(config.url);
+    if (!apiError.isUnauthorized || isAuthEndpoint || version !== getSessionVersion()) {
+      throw apiError;
     }
-    throw apiError;
+
+    // Expired session: get a new token once and retry; if that fails, log out.
+    const newAccessToken = await sharedRefresh(version);
+    if (version !== getSessionVersion()) throw apiError;
+    if (!newAccessToken) {
+      onUnauthorized?.();
+      throw apiError;
+    }
+    try {
+      return await send<T>(config, newAccessToken);
+    } catch (retryError) {
+      const normalized = toApiError(retryError, config.signal);
+      if (normalized.isUnauthorized && version === getSessionVersion()) onUnauthorized?.();
+      throw normalized;
+    }
   }
 }
 
@@ -178,7 +214,7 @@ export interface MultipartUpload {
  * Uploads a local file as multipart/form-data and returns the envelope's `data`, or throws an
  * ApiError. Same auth handling as `request` (refresh before an expired token, retry once on 401).
  *
- * Not axios: on Android, React Native sends FormData files with chunked transfer encoding (no
+ * Not fetch: on Android, React Native sends FormData files with chunked transfer encoding (no
  * Content-Length), and the backend drops chunked uploads ("Stream Closed", shown as no internet).
  * Expo's uploader sends the file with its length.
  */
@@ -196,8 +232,7 @@ export async function uploadMultipart<T>(upload: MultipartUpload): Promise<T> {
         mimeType: upload.mimeType,
         parameters: upload.fields,
         headers: {
-          Accept: 'application/json',
-          'X-Client-App': 'driver',
+          ...CLIENT_HEADERS,
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
       });

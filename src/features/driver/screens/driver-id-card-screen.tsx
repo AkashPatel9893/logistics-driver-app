@@ -29,7 +29,7 @@ function memberSince(iso: string | null): string | null {
 /** The driver's Ryno ID: who they are, what they drive and whether the admin has approved them. */
 export function DriverIdCardScreen() {
   const { data: profile, isLoading, isError } = useDriverProfile();
-  const user = useAuthStore.use.user();
+  const user = useAuthStore((s) => s.user);
   const approved = profile?.onboarding.status === 'approved';
   const partnerSince = memberSince(profile?.joinedAt ?? null);
 
