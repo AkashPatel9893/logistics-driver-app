@@ -19,6 +19,14 @@ const RUPEES_WITH_PAISE = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
 });
 
+/** "+91 90000 45872": one way to show an Indian mobile everywhere; anything else is left as it is. */
+export function formatPhone(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const digits = phone.replace(/\D/g, '');
+  const ten = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return ten.length === 10 ? `+91 ${ten.slice(0, 5)} ${ten.slice(5)}` : phone;
+}
+
 /** "₹1,250" / "₹126.70" / "−₹120" — whole rupees plain, otherwise always two decimals. */
 export function formatRupees(amount: number): string {
   const sign = amount < 0 ? '−' : '';

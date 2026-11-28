@@ -34,3 +34,29 @@ export async function capturePhoto(): Promise<string | null> {
     return null;
   }
 }
+
+/**
+ * Picks an existing photo from the gallery. Only for a fleet owner's vehicle papers (RC, insurance,
+ * pollution), which owners often already have on the phone; a rider's own documents stay camera-only.
+ */
+export async function pickPhotoFromLibrary(): Promise<string | null> {
+  // The system photo picker needs no storage permission.
+  const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
+  return result.canceled ? null : (result.assets[0]?.uri ?? null);
+}
+
+/** Camera or gallery, as the person chooses. */
+export function captureOrPickPhoto(): Promise<string | null> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      'Add the document',
+      undefined,
+      [
+        { text: 'Take photo', onPress: () => void capturePhoto().then(resolve) },
+        { text: 'Choose from gallery', onPress: () => void pickPhotoFromLibrary().then(resolve) },
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}

@@ -1,4 +1,5 @@
 import { AppText, AppView, Button } from '@/components/ui';
+import { formatPhone } from '@/lib/format';
 import type { LinkRequestResponse } from '@/lib/api/fleet';
 
 export interface JoinRequestCardProps {
@@ -13,7 +14,9 @@ export function JoinRequestCard({ request, busy, onApprove, onDecline }: JoinReq
     <AppView className="gap-3 rounded-3xl border border-brand/40 bg-card p-4">
       <AppView>
         <AppText className="text-[16px] font-black text-foreground">{request.driver.name}</AppText>
-        <AppText className="mt-0.5 text-[13px] text-muted">{request.driver.phone}</AppText>
+        <AppText className="mt-0.5 text-[13px] text-muted">
+          {formatPhone(request.driver.phone)}
+        </AppText>
         {request.note ? (
           <AppText className="mt-1 text-[13px] text-foreground-secondary">{request.note}</AppText>
         ) : null}

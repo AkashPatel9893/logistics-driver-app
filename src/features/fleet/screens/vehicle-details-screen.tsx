@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { formatPhone } from '@/lib/format';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -573,7 +574,7 @@ export function VehicleDetailsScreen() {
 
                     {driver?.phone ? (
                       <AppText className="text-[13px] font-medium text-muted">
-                        {driver.phone}
+                        {formatPhone(driver.phone)}
                       </AppText>
                     ) : null}
                   </AppView>

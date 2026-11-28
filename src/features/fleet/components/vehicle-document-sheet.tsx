@@ -48,7 +48,8 @@ export function VehicleDocumentSheet({
   onSubmit,
   onClose,
 }: VehicleDocumentSheetProps) {
-  const photo = useLocalPhoto();
+  // Owners often already have their RC or insurance on the phone, so the gallery is offered too.
+  const photo = useLocalPhoto(undefined, { allowLibrary: true });
   const [expiry, setExpiry] = useState('');
   const [error, setError] = useState<string>();
   const [picked, setPicked] = useState<VehicleDocumentType | null>(null);
@@ -56,7 +57,7 @@ export function VehicleDocumentSheet({
   const needsExpiry = chosen !== 'RC';
 
   const handleSubmit = () => {
-    if (!photo.uri) return setError('Take a clear photo of the document.');
+    if (!photo.uri) return setError('Add a clear photo of the document.');
     const expiryDate = needsExpiry ? toIsoDate(expiry) : null;
     if (needsExpiry && !expiryDate) return setError('Enter the expiry date as DD/MM/YYYY.');
     setError(undefined);
@@ -114,6 +115,7 @@ export function VehicleDocumentSheet({
             <AppView className="gap-4">
               <PhotoUploadBox
                 title="Add photo"
+                hint="Take a photo or choose one from the gallery"
                 photoUri={photo.uri}
                 onSelectPhoto={() => {
                   setError(undefined);
@@ -155,7 +157,7 @@ export function VehicleDocumentSheet({
             label="Cancel"
             className="mt-2"
             disabled={submitting}
-            onPress={onClose}
+            onPress={handleBack}
           />
         </AppView>
       </AppKeyboardAvoidingView>

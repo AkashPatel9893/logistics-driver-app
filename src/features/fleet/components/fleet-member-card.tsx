@@ -1,4 +1,5 @@
 import { AppPressable, AppText, AppView } from '@/components/ui';
+import { formatPhone } from '@/lib/format';
 import type { FleetMemberResponse } from '@/lib/api/fleet';
 
 import { memberStatusText } from '../fleet-members';
@@ -26,7 +27,7 @@ export function FleetMemberCard({
     <AppView className="gap-3 rounded-3xl border border-border bg-card p-4">
       <AppView>
         <AppText className="text-[16px] font-black text-foreground">{member.name}</AppText>
-        <AppText className="mt-0.5 text-[13px] text-muted">{member.phone}</AppText>
+        <AppText className="mt-0.5 text-[13px] text-muted">{formatPhone(member.phone)}</AppText>
         <AppText className="mt-1.5 text-[13px] font-bold text-foreground-secondary">
           {member.vehicle ? `Vehicle ${member.vehicle.registration_number}` : 'No vehicle'}
         </AppText>

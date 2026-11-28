@@ -13,6 +13,7 @@ import {
   TextField,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/use-auth-store';
+import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useDriverProfile } from '@/hooks/use-driver';
 import { ApiError, getErrorMessage } from '@/lib/api/api-error';
@@ -53,6 +54,7 @@ export function ProfilePhotoScreen() {
   // The signed-in user already has the name and DOB from Driver details: shown at once, without
   // waiting for the profile request.
   const user = useAuthStore.use.user();
+  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
   const name = nameDraft ?? (profile?.name || user?.name || '');
   const [genderDraft, setGenderDraft] = useDraftText('profile.gender');
   const gender = (genderDraft || null) as Gender | null;
@@ -131,7 +133,12 @@ export function ProfilePhotoScreen() {
   return (
     <SetupScreenLayout
       title="Profile information"
-      subtitle="Step 2 of 2 · How customers will see you"
+      subtitle={
+        // Customers only ever see riders; an owner's photo is for their Ryno ID.
+        isOwner
+          ? 'Step 2 of 2 · Your photo for your Ryno ID'
+          : 'Step 2 of 2 · How customers will see you'
+      }
     >
       <AppKeyboardAvoidingView>
         <AppScrollView

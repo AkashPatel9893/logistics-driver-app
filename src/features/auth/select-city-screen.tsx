@@ -87,7 +87,7 @@ export function SelectCityScreen() {
           <Icon name="mappin.circle.fill" size={34} tone="brand" />
         </AppView>
         <AppText className="mt-5 text-[18px] font-bold text-foreground">
-          Which city do you want to drive in?
+          Which city do you work in?
         </AppText>
 
         <AppView

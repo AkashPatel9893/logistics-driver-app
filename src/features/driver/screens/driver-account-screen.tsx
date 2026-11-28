@@ -29,7 +29,7 @@ import type { DashboardRole, FleetVehicle } from '@/features/fleet/types';
 import { useDriverProfile, useSetOnline } from '@/hooks/use-driver';
 import { useFleetCompany, useFleetLinkRequests, useFleetVehicles } from '@/hooks/use-fleet';
 import { useActiveJob } from '@/hooks/use-jobs';
-import { formatRupees } from '@/lib/format';
+import { formatPhone, formatRupees } from '@/lib/format';
 
 interface MenuItem {
   icon: IconName;
@@ -231,7 +231,7 @@ export function DriverAccountScreen() {
               <AppText className="text-[18px] font-black text-foreground">{name}</AppText>
               {user?.phone || profile?.phone ? (
                 <AppText className="text-[13px] text-muted">
-                  Phone: {user?.phone || profile?.phone}
+                  Phone: {formatPhone(user?.phone || profile?.phone)}
                 </AppText>
               ) : null}
               {hasRating || (isOwner && vehicles.length > 0) ? (
@@ -321,8 +321,19 @@ export function DriverAccountScreen() {
               <Icon name="banknote" size={20} color="#10b981" />
             </AppView>
             <AppText className="mt-2.5 text-[14px] font-bold text-foreground">My Wallet</AppText>
-            <AppText className="mt-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-              {wallet ? formatRupees(wallet.balance) : '—'}
+            {/* Negative: the driver owes Ryno, so it is never shown in "money in" green. */}
+            <AppText
+              className={`mt-0.5 text-[11px] font-bold ${
+                wallet && wallet.balance < 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {wallet
+                ? wallet.balance < 0
+                  ? `You owe ${formatRupees(-wallet.balance)}`
+                  : formatRupees(wallet.balance)
+                : '—'}
             </AppText>
           </AppPressable>
         </AppView>

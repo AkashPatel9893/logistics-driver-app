@@ -229,6 +229,11 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   says "Unassign the driver first" with an Unassign button. A removed vehicle can be added again.
 - After Add vehicle the app opens the new vehicle's page (`useAddFleetVehicle` waits for the list;
   Vehicle details never swaps a named vehicle for another).
+- Phones show as "+91 90000 45872" everywhere (`formatPhone` in `lib/format.ts`).
+- A negative wallet balance shows in red as "You owe ₹…" on Account.
+- Help hides Emergency SOS for a fleet owner who is not on a trip.
+- Photos are camera-only, except a fleet owner's vehicle papers, which also offer the gallery
+  (`useLocalPhoto(key, { allowLibrary: true })`). PDF would need `expo-document-picker`.
 - Add vehicle marks each empty field in red, and Next on the keyboard moves plate → make → model.
 - Add driver opens after the "Drive myself / Add a driver" choice, so it does not offer Drive
   myself again. Its button says "Send invite" for a new number, "Assign <name>" for a fleet member.

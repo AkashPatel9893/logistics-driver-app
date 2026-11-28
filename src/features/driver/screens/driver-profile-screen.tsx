@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 
+import { formatPhone } from '@/lib/format';
 import {
   AppPressable,
   AppScrollView,
@@ -67,7 +68,7 @@ export function DriverProfileScreen() {
 
           {user?.phone || profile.phone ? (
             <AppText className="mt-1 text-[13px] font-medium text-foreground-secondary">
-              Phone: {user?.phone || profile.phone}
+              Phone: {formatPhone(user?.phone || profile.phone)}
             </AppText>
           ) : null}
 
@@ -79,7 +80,7 @@ export function DriverProfileScreen() {
 
           {company?.phone && company.phone !== user?.phone ? (
             <AppText className="mt-0.5 text-[13px] font-medium text-foreground-secondary">
-              Company phone: {company.phone}
+              Company phone: {formatPhone(company.phone)}
             </AppText>
           ) : null}
         </AppView>

@@ -4,7 +4,9 @@ import { Alert, Linking } from 'react-native';
 
 import { AppPressable, AppScrollView, AppSpinner, AppText, AppView, Icon } from '@/components/ui';
 import { useSupportInfo } from '@/hooks/use-content';
+import { useActiveJob } from '@/hooks/use-jobs';
 import { useSos } from '@/hooks/use-support';
+import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { ApiError, getErrorMessage, toApiError } from '@/lib/api/api-error';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
@@ -17,6 +19,10 @@ export function DriverSupportScreen() {
   const router = useRouter();
   const sos = useSos();
   const [openFaq, setOpenFaq] = useState<string | null>(null);
+  // SOS is about a trip: riders always see it, a fleet owner only while driving one.
+  const isOwner = useFleetStore.use.dashboardRole() === 'owner';
+  const { data: activeJob } = useActiveJob();
+  const showSos = !isOwner || Boolean(activeJob);
 
   const callEmergency = () => Linking.openURL(`tel:${EMERGENCY_NUMBER}`);
 
@@ -126,31 +132,33 @@ export function DriverSupportScreen() {
           })}
         </AppView>
 
-        <AppPressable
-          onPress={() =>
-            Alert.alert('Emergency SOS', 'Alert the Ryno safety team about your current trip?', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: `Call ${EMERGENCY_NUMBER}`, onPress: callEmergency },
-              { text: 'Alert safety team', style: 'destructive', onPress: sendSos },
-            ])
-          }
-          disabled={sos.isPending}
-          className="flex-row items-center gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 p-4"
-        >
-          <AppView className="h-10 w-10 items-center justify-center rounded-full bg-red-500/20">
-            <Icon name="exclamationmark.triangle.fill" size={20} color="#ef4444" />
-          </AppView>
-          <AppView className="flex-1">
-            <AppText className="text-[14px] font-bold text-red-600 dark:text-red-400">
-              Emergency SOS
-            </AppText>
-            <AppText className="text-[12px] text-red-600/80 dark:text-red-400/80">
-              {sos.isPending
-                ? 'Alerting the safety team…'
-                : `Accident or safety issue — alerts our team or calls ${EMERGENCY_NUMBER}`}
-            </AppText>
-          </AppView>
-        </AppPressable>
+        {showSos ? (
+          <AppPressable
+            onPress={() =>
+              Alert.alert('Emergency SOS', 'Alert the Ryno safety team about your current trip?', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: `Call ${EMERGENCY_NUMBER}`, onPress: callEmergency },
+                { text: 'Alert safety team', style: 'destructive', onPress: sendSos },
+              ])
+            }
+            disabled={sos.isPending}
+            className="flex-row items-center gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 p-4"
+          >
+            <AppView className="h-10 w-10 items-center justify-center rounded-full bg-red-500/20">
+              <Icon name="exclamationmark.triangle.fill" size={20} color="#ef4444" />
+            </AppView>
+            <AppView className="flex-1">
+              <AppText className="text-[14px] font-bold text-red-600 dark:text-red-400">
+                Emergency SOS
+              </AppText>
+              <AppText className="text-[12px] text-red-600/80 dark:text-red-400/80">
+                {sos.isPending
+                  ? 'Alerting the safety team…'
+                  : `Accident or safety issue — alerts our team or calls ${EMERGENCY_NUMBER}`}
+              </AppText>
+            </AppView>
+          </AppPressable>
+        ) : null}
       </AppScrollView>
     </SetupScreenLayout>
   );
