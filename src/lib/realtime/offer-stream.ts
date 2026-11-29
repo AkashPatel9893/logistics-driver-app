@@ -146,21 +146,31 @@ async function connect() {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let stallTimer: ReturnType<typeof setTimeout> | undefined;
-    const armStallTimer = () => {
-      clearTimeout(stallTimer);
-      stallTimer = setTimeout(() => abort.abort(), STALL_TIMEOUT_MS);
-    };
-    armStallTimer();
+    // Aborting expo/fetch does not settle a pending read() on Android, so a silent stream would
+    // hang here forever while still counting as live. Time out each read on its own instead.
+    const readOrStall = () =>
+      new Promise<Awaited<ReturnType<typeof reader.read>>>((resolve, reject) => {
+        const stallTimer = setTimeout(() => reject(new Error('stalled')), STALL_TIMEOUT_MS);
+        reader.read().then(
+          (result) => {
+            clearTimeout(stallTimer);
+            resolve(result);
+          },
+          (error: unknown) => {
+            clearTimeout(stallTimer);
+            reject(error);
+          },
+        );
+      });
     try {
       for (;;) {
-        const { value, done } = await reader.read();
+        const { value, done } = await readOrStall();
         if (done) break;
-        armStallTimer();
         buffer = consume(buffer + decoder.decode(value, { stream: true }));
       }
     } finally {
-      clearTimeout(stallTimer);
+      abort.abort();
+      reader.cancel().catch(() => undefined);
     }
   } catch {
     // Closed, offline or refused: handled below.

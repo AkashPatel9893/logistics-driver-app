@@ -15,8 +15,12 @@ import {
  * the active job, so one timer runs however many screens read them. Screens pass nothing and just
  * read the cache, which server pushes (offer.new, job.updated) keep current.
  */
-/** Offer stream connected: polling only backs it up. */
-const OFFERS_BACKUP_POLL_MS = 30_000;
+/**
+ * Offer stream connected: polling only backs it up. An offer lives ~30 s and a push can be late or
+ * missed (it goes out after commit, and is skipped once the offer has expired), so a missed offer
+ * must still show with time left to accept.
+ */
+const OFFERS_BACKUP_POLL_MS = 10_000;
 /** Offer stream down: an offer lives ~30 s, so check often. */
 const OFFERS_NO_STREAM_POLL_MS = 4_000;
 /** On a trip: job.updated pushes changes; this catches a missed push (customer cancel, ops change). */
