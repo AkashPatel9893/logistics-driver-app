@@ -4,6 +4,7 @@ import { fetch } from 'react-native-nitro-fetch';
 import { getSessionVersion, getToken, setRefreshedToken } from '../auth/utils';
 import { ApiError, httpError, toApiError } from './api-error';
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from './config';
+import { noteServerDate } from './server-clock';
 
 export interface ApiRequestConfig {
   url: string;
@@ -53,6 +54,7 @@ async function readJson(res: Response): Promise<unknown> {
 async function send<T>(config: ApiRequestConfig, accessToken = getToken()?.accessToken) {
   const method = config.method ?? 'GET';
   let res: Response;
+  const sentAt = Date.now();
   try {
     res = await fetch(buildUrl(config.url, config.params), {
       method,
@@ -69,6 +71,7 @@ async function send<T>(config: ApiRequestConfig, accessToken = getToken()?.acces
   } catch (error) {
     throw toApiError(error, config.signal);
   }
+  noteServerDate(res.headers.get('date'), sentAt, Date.now());
   const payload = await readJson(res).catch((error) => {
     throw toApiError(error, config.signal);
   });

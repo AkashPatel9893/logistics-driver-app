@@ -11,6 +11,7 @@ import { renewSession } from '@/lib/api/client';
 import { API_BASE_URL } from '@/lib/api/config';
 import { mapJobOffer, sortOffers } from '@/lib/api/jobs';
 import type { JobOffer } from '@/lib/api/models';
+import { noteServerDate } from '@/lib/api/server-clock';
 import { getToken } from '@/lib/auth/utils';
 import { queryKeys } from '@/lib/queries/keys';
 
@@ -132,6 +133,7 @@ async function connect() {
   const abort = new AbortController();
   controller = abort;
   try {
+    const sentAt = Date.now();
     const res = await fetch(`${API_BASE_URL}/partner/offers/stream`, {
       headers: {
         Accept: 'text/event-stream',
@@ -140,6 +142,8 @@ async function connect() {
       },
       signal: abort.signal,
     });
+    // The snapshot that follows may hold offers, so learn the clock gap before reading it.
+    noteServerDate(res.headers.get('date'), sentAt, Date.now());
     if (res.status === 401) authFailed = true;
     if (authFailed) throw new Error('unauthorized');
     if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);

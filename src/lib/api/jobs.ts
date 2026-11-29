@@ -10,6 +10,7 @@ import type {
   PaymentQr,
   VerifyStopInput,
 } from './models';
+import { toDeviceTime } from './server-clock';
 
 /** Avoid repeating address parts when the city is already included in the address. */
 function dedupeAddress(label: string): string {
@@ -70,8 +71,8 @@ export function mapJobOffer(o: any): JobOffer {
     id: o.id,
     orderId: o.order_id ?? o.orderId ?? o.id,
     orderNumber: o.order_number,
-    createdAt: o.offered_at,
-    expiresAt: o.expires_at,
+    createdAt: toDeviceTime(o.offered_at),
+    expiresAt: toDeviceTime(o.expires_at),
     extraStops: Math.max(0, Number(o.stop_count ?? 2) - 2),
     vehicle: o.vehicle ?? { id: 'truck', name: o.vehicle_type_name ?? '', imageKey: 'truck' },
     pickup: toOrderStop(o.pickup, 'Pickup Point'),
@@ -583,7 +584,7 @@ export const jobsApi = {
       payeeName: res.payee_name,
       amount: Number(res.amount),
       reference: res.reference,
-      expiresAt: res.expires_at,
+      expiresAt: toDeviceTime(res.expires_at),
     };
   },
 
