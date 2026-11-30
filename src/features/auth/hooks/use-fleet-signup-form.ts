@@ -34,6 +34,8 @@ export function useFleetSignupForm() {
   const [companyType, setCompanyType] = useState(DEFAULT_COMPANY_TYPE);
   const [registeredAddress, setRegisteredAddress] = useState('');
   const [gstin, setGstin] = useState('');
+  // Required consent: the account holder confirms they are 18 or older.
+  const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
 
   const gstinValid = isValidGstin(gstin);
 
@@ -65,6 +67,7 @@ export function useFleetSignupForm() {
     !isValidEmail && 'email',
     !gstinOk && 'valid GSTIN',
     registeredAddress.trim().length < 5 && 'address',
+    !isAdultConfirmed && '18+ confirmation',
   ].filter(Boolean) as string[];
   const isCompanyValid = missing.length === 0 && Boolean(companyType);
 
@@ -128,6 +131,8 @@ export function useFleetSignupForm() {
   };
 
   return {
+    isAdultConfirmed,
+    toggleAdultConfirmed: () => setIsAdultConfirmed((v) => !v),
     dobField,
     loginPhone,
     companyName,

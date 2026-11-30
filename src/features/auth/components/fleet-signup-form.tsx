@@ -3,12 +3,15 @@ import { CompanyTypePicker } from '@/features/fleet/components/company-type-pick
 import { normalizePhoneInput } from '@/lib/format';
 
 import { useFleetSignupForm } from '../hooks/use-fleet-signup-form';
+import { AgeConfirmationCheckbox } from './age-confirmation-checkbox';
 import { useCityStore } from '../use-city-store';
 
 /** Sign-up form for a fleet owner: their own details and the company's. */
 export function FleetSignupForm() {
   const cityName = useCityStore((state) => state.city?.name);
   const {
+    isAdultConfirmed,
+    toggleAdultConfirmed,
     dobField,
     loginPhone,
     companyName,
@@ -167,6 +170,8 @@ export function FleetSignupForm() {
             inputClassName="text-[15px] min-h-[70px] pt-2"
           />
         </AppView>
+
+        <AgeConfirmationCheckbox checked={isAdultConfirmed} onToggle={toggleAdultConfirmed} />
       </AppView>
 
       <AppView className="mt-10">

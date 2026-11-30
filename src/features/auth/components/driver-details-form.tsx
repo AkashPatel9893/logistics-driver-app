@@ -1,6 +1,7 @@
 import { AppText, AppView, Button, Icon, TextField } from '@/components/ui';
 
 import { useOnboardingForm } from '../hooks/use-onboarding-form';
+import { AgeConfirmationCheckbox } from './age-confirmation-checkbox';
 import { useRegistrationStore } from '@/features/registration/use-registration-store';
 
 import { useCityStore } from '../use-city-store';
@@ -75,6 +76,11 @@ export function DriverDetailsForm() {
           error={form.validationErrors.dob}
           leading={<Icon name="calendar" size={20} tone="icon-subtle" />}
           inputClassName="ml-2 text-[15px]"
+        />
+
+        <AgeConfirmationCheckbox
+          checked={form.isAdultConfirmed}
+          onToggle={form.toggleAdultConfirmed}
         />
       </AppView>
 

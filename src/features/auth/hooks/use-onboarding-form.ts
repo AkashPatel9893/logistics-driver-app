@@ -30,6 +30,8 @@ export function useOnboardingForm() {
   const dobField = useDobField(user?.dob ?? '');
   const { dob } = dobField;
   const [validationErrors, setValidationErrors] = useState<FieldErrors>({});
+  // Required consent: the account holder confirms they are 18 or older.
+  const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
 
   const updateProfile = useMutation({
     mutationFn: authApi.updateProfile,
@@ -59,7 +61,7 @@ export function useOnboardingForm() {
   };
 
   const handleSubmit = () => {
-    if (updateProfile.isPending) return;
+    if (updateProfile.isPending || !isAdultConfirmed) return;
     const result = driverProfileSchema.safeParse({ name, phone, dob });
     if (!result.success) {
       const errors: FieldErrors = {};
@@ -82,7 +84,10 @@ export function useOnboardingForm() {
     phone,
     dob,
     isLoading: updateProfile.isPending,
-    isFormValid: name.trim().length >= 2 && phone.length === 10 && dob.length === 14,
+    isAdultConfirmed,
+    toggleAdultConfirmed: () => setIsAdultConfirmed((v) => !v),
+    isFormValid:
+      name.trim().length >= 2 && phone.length === 10 && dob.length === 14 && isAdultConfirmed,
     validationErrors: { ...validationErrors, dob: dobField.error },
     handleNameChange,
     handlePhoneChange,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import {
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -9,6 +10,7 @@ import {
   Icon,
   SegmentedControl,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useEarnings, useIncentives } from '@/hooks/use-earnings';
 import type { Incentive, IncentiveType } from '@/lib/api/incentives';
 import { formatMinutes, formatRupees, formatShortDate } from '@/lib/format';
@@ -118,11 +120,21 @@ export function IncentivesScreen() {
   const [type, setType] = useState<IncentiveType>('DAILY');
   const query = useIncentives(type);
   const earnings = useEarnings('month');
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([
+        query.refetch({ throwOnError: true }),
+        earnings.refetch({ throwOnError: true }),
+      ]),
+    );
   const data = query.data;
 
   return (
     <SetupScreenLayout title="Incentives" subtitle="Daily, weekly and bonus rewards">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >

@@ -97,6 +97,10 @@ Login (phone) → OTP → Select city → Choose role
   Invited by a fleet owner: Select city (shows "<fleet> invited you") → Driver details → Driving licence …
 ```
 
+- **18+ confirmation:** Driver details and Company details both have a required "I confirm I am
+  18 years or older" checkbox (`AgeConfirmationCheckbox` in `features/auth/components`); Continue
+  stays disabled until it is ticked. It is not sent to the backend yet (BACKEND_TODO item 84).
+
 - **Invited driver:** the login response has `registered_via: FLEET_INVITE` and `invited_by`.
   `verifyOtp` returns it as `session.fleetInvite`; the OTP hook calls `setFleetInvite()`
   (registration store: `fleetInviteCompany`, and `fleetDriver` so no vehicle type is picked).

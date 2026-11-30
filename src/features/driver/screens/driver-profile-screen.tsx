@@ -3,12 +3,14 @@ import { useRouter } from 'expo-router';
 import { formatPhone } from '@/lib/format';
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
   AppView,
   LiquidGlassBackButton,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useDriverProfile } from '@/hooks/use-driver';
 import { useFleetCompany } from '@/hooks/use-fleet';
 import { FleetVehiclesSection } from '@/features/fleet/components';
@@ -20,8 +22,14 @@ import { useAuthStore } from '@/features/auth/use-auth-store';
 export function DriverProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { data: profile } = useDriverProfile();
-  const { data: company } = useFleetCompany();
+  const { data: profile, refetch: refetchProfile } = useDriverProfile();
+  const { data: company, refetch: refetchCompany } = useFleetCompany();
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([refetchProfile({ throwOnError: true }), refetchCompany({ throwOnError: true })]),
+    );
   const user = useAuthStore((s) => s.user);
 
   if (!profile) {
@@ -35,6 +43,7 @@ export function DriverProfileScreen() {
   return (
     <AppView className="flex-1 bg-background">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
         contentContainerClassName="gap-5 px-5 pb-24"
         showsVerticalScrollIndicator={false}

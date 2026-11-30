@@ -2,7 +2,15 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { AppScrollView, AppSpinner, AppText, AppView, Button } from '@/components/ui';
+import {
+  AppRefreshControl,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Button,
+} from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useTrips } from '@/hooks/use-earnings';
 import { formatDayTime, formatDistance, formatRupees } from '@/lib/format';
 
@@ -47,6 +55,10 @@ function Line({
 export function TripDetailsScreen() {
   const { tripId } = useLocalSearchParams<{ tripId?: string }>();
   const tripsQuery = useTrips();
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() => Promise.all([tripsQuery.refetch({ throwOnError: true })]));
   const trip = tripsQuery.data?.find((t) => t.id === tripId);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -64,7 +76,10 @@ export function TripDetailsScreen() {
           )}
         </AppView>
       ) : (
-        <AppScrollView contentContainerClassName="gap-4 p-5 pb-12">
+        <AppScrollView
+          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          contentContainerClassName="gap-4 p-5 pb-12"
+        >
           <AppView className="rounded-2xl border border-border bg-card p-4">
             <AppText className="text-[12px] font-semibold text-muted">
               {formatDayTime(trip.endedAt)}

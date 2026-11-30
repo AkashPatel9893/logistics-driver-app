@@ -1,6 +1,16 @@
 import { Share } from 'react-native';
 
-import { AppScrollView, AppSpinner, AppText, AppView, Avatar, Button, Icon } from '@/components/ui';
+import {
+  AppRefreshControl,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Avatar,
+  Button,
+  Icon,
+} from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useAuthStore } from '@/features/auth/use-auth-store';
 import { useDriverProfile } from '@/hooks/use-driver';
 
@@ -28,10 +38,13 @@ function memberSince(iso: string | null): string | null {
 
 /** The driver's Ryno ID: who they are, what they drive and whether the admin has approved them. */
 export function DriverIdCardScreen() {
-  const { data: profile, isLoading, isError } = useDriverProfile();
+  const { data: profile, isLoading, isError, refetch } = useDriverProfile();
   const user = useAuthStore((s) => s.user);
   const approved = profile?.onboarding.status === 'approved';
   const partnerSince = memberSince(profile?.joinedAt ?? null);
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () => void refresh(() => Promise.all([refetch({ throwOnError: true })]));
 
   const share = () => {
     if (!profile) return;
@@ -45,7 +58,10 @@ export function DriverIdCardScreen() {
 
   return (
     <SetupScreenLayout title="Ryno ID card" subtitle="Your partner identity">
-      <AppScrollView contentContainerClassName="gap-5 px-5 pb-16 pt-4">
+      <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerClassName="gap-5 px-5 pb-16 pt-4"
+      >
         {isLoading ? <AppSpinner /> : null}
         {isError ? <AppText className="text-muted">Could not load your profile.</AppText> : null}
         {profile ? (

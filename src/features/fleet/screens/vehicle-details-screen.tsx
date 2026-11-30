@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -15,6 +16,7 @@ import {
   Icon,
   LiquidGlassBackButton,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { VehicleImage } from '@/features/driver/components/vehicle-image';
 import { VehicleDocumentSheet, type VehicleDocumentType } from '@/features/fleet/components';
 import {
@@ -55,9 +57,9 @@ export function VehicleDetailsScreen() {
   // edit=1: opened from the vehicle card's Edit, so the edit sheet opens at once.
   const params = useLocalSearchParams<{ vehicleId?: string; edit?: string }>();
 
-  const { data: vehicles, isLoading } = useFleetVehicles();
-  const { data: company } = useFleetCompany();
-  const { data: members = [] } = useFleetDrivers();
+  const { data: vehicles, isLoading, refetch: refetchVehicles } = useFleetVehicles();
+  const { data: company, refetch: refetchCompany } = useFleetCompany();
+  const { data: members = [], refetch: refetchMembers } = useFleetDrivers();
   const assignDriverMutation = useAssignFleetDriver();
   const unassignDriverMutation = useUnassignFleetDriver();
   const removeVehicleMutation = useRemoveFleetVehicle();
@@ -68,9 +70,21 @@ export function VehicleDetailsScreen() {
   const vehicleId = params.vehicleId || vehicles?.[0]?.id;
   // A named vehicle is never swapped for another one: "Vehicle not found" is honest, a wrong one is not.
   const vehicle = params.vehicleId ? vehicles?.find((v) => v.id === vehicleId) : vehicles?.[0];
-  const { data: papers = [] } = useFleetVehicleDocuments(vehicle?.id);
-  const { data: vehicleTypes = [] } = useVehicleTypes();
+  const { data: papers = [], refetch: refetchPapers } = useFleetVehicleDocuments(vehicle?.id);
+  const { data: vehicleTypes = [], refetch: refetchVehicleTypes } = useVehicleTypes();
   const vehicleType = vehicleTypes.find((t) => t.code === vehicle?.vehicleTypeCode);
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([
+        refetchVehicles({ throwOnError: true }),
+        refetchCompany({ throwOnError: true }),
+        refetchMembers({ throwOnError: true }),
+        refetchVehicleTypes({ throwOnError: true }),
+        ...(vehicle?.id ? [refetchPapers({ throwOnError: true })] : []),
+      ]),
+    );
 
   const [showDriverSheet, setShowDriverSheet] = useState(false);
   const [editOpen, setEditOpen] = useState(params.edit === '1');
@@ -351,6 +365,7 @@ export function VehicleDetailsScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
         contentContainerClassName="px-5 pb-20 gap-5"
         showsVerticalScrollIndicator={false}

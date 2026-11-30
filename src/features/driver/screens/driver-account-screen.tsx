@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppText,
   AppView,
@@ -16,6 +17,7 @@ import {
   Icon,
   type IconName,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { logOut, useAuthStore } from '@/features/auth/use-auth-store';
 import { DriveVehiclePicker, RoleSwitcher } from '@/features/fleet/components';
 import {
@@ -45,21 +47,44 @@ export function DriverAccountScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const { data: profile } = useDriverProfile();
+  const profileQuery = useDriverProfile();
+  const { data: profile } = profileQuery;
   const user = useAuthStore((s) => s.user);
   const setOnline = useSetOnline();
-  const { data: company } = useFleetCompany();
-  const { data: vehicles = [] } = useFleetVehicles();
-  const { data: activeJob } = useActiveJob();
+  const companyQuery = useFleetCompany();
+  const { data: company } = companyQuery;
+  const vehiclesQuery = useFleetVehicles();
+  const { data: vehicles = [] } = vehiclesQuery;
+  const activeJobQuery = useActiveJob();
+  const { data: activeJob } = activeJobQuery;
   const dashboardRole = useFleetStore((s) => s.dashboardRole);
   const isOwner = dashboardRole === 'owner';
   // An owner's trips are paid into the fleet wallet.
-  const { data: wallet } = useWallet(isOwner ? 'fleet' : 'driver');
-  const { data: joinRequests = [] } = useFleetLinkRequests({ enabled: isOwner });
+  const walletQuery = useWallet(isOwner ? 'fleet' : 'driver');
+  const { data: wallet } = walletQuery;
+  const joinRequestsQuery = useFleetLinkRequests({ enabled: isOwner });
+  const { data: joinRequests = [] } = joinRequestsQuery;
   const setDashboardRole = switchDashboardRole;
   const modeSwitch = modeSwitchState(profile);
   const { assigningVehicleId, driveVehicle } = useDriveVehicle();
   const [showVehiclePicker, setShowVehiclePicker] = useState(false);
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([
+        profileQuery.refetch({ throwOnError: true }),
+        activeJobQuery.refetch({ throwOnError: true }),
+        walletQuery.refetch({ throwOnError: true }),
+        ...(isOwner
+          ? [
+              companyQuery.refetch({ throwOnError: true }),
+              vehiclesQuery.refetch({ throwOnError: true }),
+              joinRequestsQuery.refetch({ throwOnError: true }),
+            ]
+          : []),
+      ]),
+    );
 
   // A Fleet Owner with no approved driver profile has no other way into driver registration.
   const openDriverRegistration = () => {
@@ -207,6 +232,7 @@ export function DriverAccountScreen() {
       </AppView>
 
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="px-5 pb-36 pt-4 gap-4"
         showsVerticalScrollIndicator={false}
       >

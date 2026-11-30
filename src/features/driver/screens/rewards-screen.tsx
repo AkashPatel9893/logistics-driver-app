@@ -2,6 +2,7 @@ import { Linking } from 'react-native';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -9,17 +10,22 @@ import {
   Button,
   Icon,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useRewards } from '@/hooks/use-earnings';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
 export function RewardsScreen() {
   const query = useRewards();
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () => void refresh(() => Promise.all([query.refetch({ throwOnError: true })]));
   const data = query.data;
 
   return (
     <SetupScreenLayout title="Rewards" subtitle="Insurance and discounts for partners">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >

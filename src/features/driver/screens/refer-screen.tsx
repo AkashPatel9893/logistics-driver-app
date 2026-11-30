@@ -1,6 +1,15 @@
 import { Share } from 'react-native';
 
-import { AppScrollView, AppSpinner, AppText, AppView, Button, Icon } from '@/components/ui';
+import {
+  AppRefreshControl,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Button,
+  Icon,
+} from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useReferral } from '@/hooks/use-earnings';
 import { formatRupees, formatShortDate } from '@/lib/format';
 
@@ -14,6 +23,9 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function ReferScreen() {
   const query = useReferral();
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () => void refresh(() => Promise.all([query.refetch({ throwOnError: true })]));
   const data = query.data;
   const info = data?.available ? data.data : null;
 
@@ -27,6 +39,7 @@ export function ReferScreen() {
   return (
     <SetupScreenLayout title="Refer friends" subtitle="Earn when they start driving">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >

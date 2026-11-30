@@ -3,12 +3,14 @@ import { useState } from 'react';
 
 import {
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppText,
   AppView,
   Icon,
   SegmentedControl,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useEarnings, useTrips } from '@/hooks/use-earnings';
 import type { EarningsPeriod } from '@/lib/api/models';
 import { formatMinutes, formatRupees } from '@/lib/format';
@@ -73,9 +75,19 @@ export function MyEarningsScreen() {
   const tripsQuery = useTrips();
   const trips = tripsQuery.data ?? [];
 
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([
+        summaryQuery.refetch({ throwOnError: true }),
+        tripsQuery.refetch({ throwOnError: true }),
+      ]),
+    );
+
   return (
     <SetupScreenLayout title="Earnings" subtitle="Trips and incentives">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-5 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >

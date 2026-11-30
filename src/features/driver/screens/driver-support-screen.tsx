@@ -2,7 +2,16 @@ import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert, Linking } from 'react-native';
 
-import { AppPressable, AppScrollView, AppSpinner, AppText, AppView, Icon } from '@/components/ui';
+import {
+  AppPressable,
+  AppRefreshControl,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Icon,
+} from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useSupportInfo } from '@/hooks/use-content';
 import { useActiveJob } from '@/hooks/use-jobs';
 import { useSos } from '@/hooks/use-support';
@@ -15,14 +24,20 @@ import { SetupScreenLayout } from '../components/setup-screen-layout';
 const EMERGENCY_NUMBER = '112';
 
 export function DriverSupportScreen() {
-  const { data: support, isLoading } = useSupportInfo();
+  const { data: support, isLoading, refetch } = useSupportInfo();
   const router = useRouter();
   const sos = useSos();
   const [openFaq, setOpenFaq] = useState<string | null>(null);
   // SOS is about a trip: riders always see it, a fleet owner only while driving one.
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
-  const { data: activeJob } = useActiveJob();
+  const { data: activeJob, refetch: refetchActiveJob } = useActiveJob();
   const showSos = !isOwner || Boolean(activeJob);
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([refetch({ throwOnError: true }), refetchActiveJob({ throwOnError: true })]),
+    );
 
   const callEmergency = () => Linking.openURL(`tel:${EMERGENCY_NUMBER}`);
 
@@ -54,6 +69,7 @@ export function DriverSupportScreen() {
   return (
     <SetupScreenLayout title="Help & support" subtitle="Partner care and common questions">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-5 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >

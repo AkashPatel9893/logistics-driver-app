@@ -2,7 +2,15 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback } from 'react';
 import { Alert } from 'react-native';
 
-import { AppScrollView, AppSpinner, AppText, AppView, Button } from '@/components/ui';
+import {
+  AppRefreshControl,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Button,
+} from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { getErrorMessage } from '@/lib/api/api-error';
@@ -80,6 +88,9 @@ export function MyDocumentsScreen() {
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const { data: docs, isPending, isError, error, refetch } = useDriverDocuments();
 
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () => void refresh(() => Promise.all([refetch({ throwOnError: true })]));
+
   // Back from an update: show the new status.
   useFocusEffect(
     useCallback(() => {
@@ -113,6 +124,7 @@ export function MyDocumentsScreen() {
   return (
     <SetupScreenLayout title="My documents" subtitle="What you have sent, and its status">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-3 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >

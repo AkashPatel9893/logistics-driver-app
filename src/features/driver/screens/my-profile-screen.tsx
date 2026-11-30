@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import {
   AppImage,
   AppPressable,
+  AppRefreshControl,
   AppScrollView,
   AppSpinner,
   AppText,
@@ -12,6 +13,7 @@ import {
   Avatar,
   Button,
 } from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useAuthStore } from '@/features/auth/use-auth-store';
 import { readSubmittedPhoto } from '@/features/registration/drafts';
 import { documentState, findDocument } from '@/features/registration/registration-steps';
@@ -53,7 +55,13 @@ function DetailRow({ label, value, note }: { label: string; value: string; note?
 export function MyProfileScreen() {
   const router = useRouter();
   const { data: profile, isError, error, refetch } = useDriverProfile();
-  const { data: docs } = useDriverDocuments();
+  const { data: docs, refetch: refetchDocs } = useDriverDocuments();
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([refetch({ throwOnError: true }), refetchDocs({ throwOnError: true })]),
+    );
   const updateGender = useUpdateGender();
   // Null until a different option is tapped.
   const [picked, setPicked] = useState<Gender | null>(null);
@@ -110,6 +118,7 @@ export function MyProfileScreen() {
   return (
     <SetupScreenLayout title="My profile" subtitle="Your personal details">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-5 px-5 pb-16 pt-5"
         showsVerticalScrollIndicator={false}
       >

@@ -1,6 +1,15 @@
 import { useState } from 'react';
 
-import { AppPressable, AppScrollView, AppSpinner, AppText, AppView, Button } from '@/components/ui';
+import {
+  AppPressable,
+  AppRefreshControl,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Button,
+} from '@/components/ui';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useRateCard } from '@/hooks/use-earnings';
 import type { RateCard } from '@/lib/api/rate-card';
 import { formatRupees } from '@/lib/format';
@@ -113,6 +122,9 @@ function CardBody({ card }: { card: RateCard }) {
 
 export function RateCardScreen() {
   const query = useRateCard();
+
+  const { refreshing, refresh } = usePullToRefresh();
+  const onRefresh = () => void refresh(() => Promise.all([query.refetch({ throwOnError: true })]));
   const data = query.data;
   const [selected, setSelected] = useState(0);
   const cards = data?.available ? data.cards : [];
@@ -121,6 +133,7 @@ export function RateCardScreen() {
   return (
     <SetupScreenLayout title="Rate card" subtitle="How your trip fare is worked out">
       <AppScrollView
+        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >
