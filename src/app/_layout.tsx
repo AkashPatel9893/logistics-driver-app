@@ -10,11 +10,12 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LocationPermissionGate } from '@/components/location-permission-gate';
-import { useThemeConfig } from '@/components/ui';
+import { AppAlertHost, useThemeConfig } from '@/components/ui';
 import { hydrateAuth, refreshOnboardingStatus } from '@/features/auth/use-auth-store';
 import { loadSelectedTheme } from '@/hooks/use-selected-theme';
 import { useStackAnimation } from '@/hooks/use-stack-animation';
 import { APIProvider } from '@/lib/api';
+import { hideSplashUnlessHeld } from '@/lib/splash';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -52,6 +53,13 @@ function Providers({ children }: { children: ReactNode }) {
 export default function RootLayout() {
   const animation = useStackAnimation();
 
+  // Tab screens mount a commit after this layout, so wait a moment: Home can then ask to keep the
+  // splash up while its profile loads (holdSplash) before this hides it.
+  useEffect(() => {
+    const timer = setTimeout(hideSplashUnlessHeld, 400);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <Providers>
       <Stack screenOptions={{ headerShown: false, animation }}>
@@ -62,7 +70,6 @@ export default function RootLayout() {
         <Stack.Screen name="support-tickets" />
         <Stack.Screen name="earnings" />
         <Stack.Screen name="incentives" />
-        <Stack.Screen name="rate-card" />
         <Stack.Screen name="rewards" />
         <Stack.Screen name="refer" />
         <Stack.Screen name="trip-details" />
@@ -70,7 +77,6 @@ export default function RootLayout() {
         <Stack.Screen name="active-delivery" />
         <Stack.Screen name="pickup-verification" />
         <Stack.Screen name="drop-verification" />
-        <Stack.Screen name="payment-qr" />
         <Stack.Screen name="trip-complete" />
         <Stack.Screen name="customer-chat" />
         <Stack.Screen name="driver-profile" />
@@ -95,6 +101,7 @@ export default function RootLayout() {
       </Stack>
       <LocationPermissionGate />
       <OnboardingStatusSync />
+      <AppAlertHost />
     </Providers>
   );
 }

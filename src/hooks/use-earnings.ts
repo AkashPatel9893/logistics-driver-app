@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { earningsApi } from '@/lib/api/earnings';
-import { rateCardApi } from '@/lib/api/rate-card';
 import { growthApi } from '@/lib/api/growth';
 import { incentivesApi, type IncentiveType } from '@/lib/api/incentives';
 import type { EarningsPeriod, TripOutcome, WalletSource } from '@/lib/api/models';
@@ -95,12 +94,5 @@ export function useReferral(options: { enabled?: boolean } = {}) {
     queryKey: queryKeys.referral,
     enabled: options.enabled ?? true,
     queryFn: ({ signal }) => growthApi.getReferral(signal),
-  });
-}
-
-export function useRateCard() {
-  return useQuery({
-    queryKey: queryKeys.rateCard,
-    queryFn: ({ signal }) => rateCardApi.get(signal),
   });
 }

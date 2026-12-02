@@ -33,6 +33,8 @@ export interface UpdateProfileInput {
   city?: string;
   /** Operating market picked on Select City; used when the profile is first created. */
   marketCode?: string;
+  /** The "I'm 18 or older" checkbox; the backend stores when it was first ticked. */
+  ageConfirmed?: boolean;
   /** MALE / FEMALE / OTHER. The backend clears it on a save without it, so always send it. */
   gender?: 'MALE' | 'FEMALE' | 'OTHER';
 }
@@ -125,6 +127,8 @@ export interface VehicleDetails {
   makeName: string;
   modelName: string;
   fuelType: FuelType | null;
+  /** make / model / fuel_type Ryno still has to fill from the RC; empty once all are known. */
+  missingDetails: string[];
   plateNumber: string;
   /** Assigned by a fleet owner, who looks after the vehicle and its papers. */
   isFleet: boolean;
@@ -148,15 +152,14 @@ export interface VehicleOwnerInput {
 
 export interface VehicleInput {
   vehicleTypeId: string;
-  make: string;
-  model: string;
   plateNumber: string;
-  fuelType: FuelType;
+  /** Known only once Ryno has filled it; until then PUC is always asked for. */
+  fuelType: FuelType | null;
   /** Local photo URIs and ISO expiry dates; uploaded when the form is submitted. */
   rcPhotoUri: string;
   insurancePhotoUri: string;
   insuranceExpiry: string;
-  /** Pollution certificate — not needed for electric vehicles. */
+  /** Pollution certificate — not needed once the vehicle is known to be electric. */
   pucPhotoUri: string | null;
   pucExpiry: string | null;
   /** Someone else owns the vehicle; they confirm with a NOC and an OTP afterwards. */
@@ -271,6 +274,8 @@ export interface JobOffer {
   driverEarning: number | null;
   paymentMode: PaymentMode;
   paymentTiming: PaymentTiming;
+  /** How the customer said they'd pay at booking. A preference: cash and the UPI QR both work. */
+  chosenPaymentMethod: ChosenPaymentMethod;
   /** Priority booking: the customer paid extra to be served first. */
   isPriority: boolean;
   /** Tip the customer has added so far (can grow while the offer is open); 0 when none. */
@@ -301,7 +306,11 @@ export interface JobPayment {
   status: 'pending' | 'collected';
   collectedVia: 'cash' | 'upi' | 'online' | null;
   collectedAt: string | null;
+  /** How the customer said they'd pay at booking. A preference: cash and the UPI QR both work. */
+  chosenMethod: ChosenPaymentMethod;
 }
+
+export type ChosenPaymentMethod = 'CASH' | 'UPI';
 
 /** An order this driver accepted — the driver-side view of the customer's Order. */
 export interface DriverJob {
@@ -346,6 +355,8 @@ export interface JobStop {
   addressLine1?: string | null;
   addressLine2?: string | null;
   landmark?: string | null;
+  /** The customer's note for the driver at this stop (gate code, floor, who to ask for). */
+  instruction?: string | null;
   location: GeoPoint | null;
   contact: OrderContact | null;
   arrivedAt?: string | null;

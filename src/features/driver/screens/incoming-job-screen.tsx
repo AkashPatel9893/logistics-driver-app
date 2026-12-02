@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -91,6 +92,8 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
   };
 
   const isCash = offer.paymentMode === 'cash';
+  // Not paid online yet: the customer picked cash or UPI on booking.
+  const paysByUpi = isCash && offer.chosenPaymentMethod === 'UPI';
 
   return (
     <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
@@ -106,7 +109,7 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
             {offer.isPriority || offer.tipAmount > 0 ? (
               <AppView row className="mb-1.5 flex-wrap gap-2">
                 {offer.isPriority ? <PriorityBadge onDark /> : null}
-                {offer.tipAmount > 0 ? <TipBadge amount={offer.tipAmount} onDark /> : null}
+                {offer.tipAmount > 0 ? <TipBadge onDark /> : null}
               </AppView>
             ) : null}
             <AppText className="text-[24px] font-black tracking-tight text-white">
@@ -149,15 +152,10 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
                 <AppText className="text-[12px] font-semibold uppercase tracking-wider text-muted">
                   {offer.driverEarning !== null ? 'You earn' : 'Trip fare'}
                 </AppText>
+                {/* One figure: a tip the customer adds is counted in, live. */}
                 <AppText className="text-[32px] font-black leading-tight text-foreground">
-                  {formatRupees(offer.driverEarning ?? offer.fare)}
+                  {formatRupees((offer.driverEarning ?? offer.fare) + offer.tipAmount)}
                 </AppText>
-                {offer.tipAmount > 0 ? (
-                  // Updates live while the customer adds tips; all of it goes to the driver.
-                  <AppText className="text-[13px] font-bold text-emerald-600">
-                    + {formatRupees(offer.tipAmount)} tip from customer
-                  </AppText>
-                ) : null}
               </AppView>
               <AppView className="items-end">
                 <AppView
@@ -170,7 +168,7 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
                         : 'text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
-                    {isCash ? 'Cash' : 'Paid online'}
+                    {paysByUpi ? 'UPI' : isCash ? 'Cash' : 'Paid online'}
                   </AppText>
                 </AppView>
                 <AppText className="mt-1 text-[12px] text-muted">
@@ -218,6 +216,7 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
                   {offer.paymentTiming === 'on-pickup'
                     ? 'from the sender at pickup'
                     : 'from the receiver at drop'}
+                  {paysByUpi ? ' · customer chose UPI, show your QR' : ''}
                 </AppText>
               </AppView>
             ) : null}

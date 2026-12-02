@@ -1,4 +1,6 @@
-import { ActionSheetIOS, Alert, Linking, Platform } from 'react-native';
+import { ActionSheetIOS, Linking, Platform } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import { env } from '@/env';
 import type { GeoPoint } from '@/lib/api/models';

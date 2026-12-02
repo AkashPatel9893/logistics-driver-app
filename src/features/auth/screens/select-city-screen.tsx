@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Modal } from 'react-native';
+import { Modal } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -108,11 +110,14 @@ export function SelectCityScreen() {
               <AppText className="flex-1 text-[18px] font-bold text-foreground" numberOfLines={1}>
                 {city?.name ?? 'Choose your city'}
               </AppText>
-              <AppPressable onPress={() => setSearchOpen(true)} accessibilityRole="button">
-                <AppText className="text-[13px] font-bold tracking-wide text-[#2563eb] underline">
-                  {city ? 'CHANGE' : 'SELECT'}
-                </AppText>
-              </AppPressable>
+              {/* Only Bengaluru is served, so a served city needs no CHANGE (QA list, 29 Nov). */}
+              {!city || notServiceable ? (
+                <AppPressable onPress={() => setSearchOpen(true)} accessibilityRole="button">
+                  <AppText className="text-[13px] font-bold tracking-wide text-[#2563eb] underline">
+                    {city ? 'CHANGE' : 'SELECT'}
+                  </AppText>
+                </AppPressable>
+              ) : null}
             </>
           )}
         </AppView>

@@ -3,7 +3,8 @@ import { useRouter } from 'expo-router';
 
 import { requestAutoStart } from '@/features/registration/next-step';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import { getErrorMessage } from '@/lib/api/api-error';
 import { authApi } from '@/lib/api/auth';
@@ -76,6 +77,7 @@ export function useOnboardingForm() {
     updateProfile.mutate({
       ...result.data,
       marketCode: useCityStore.getState().city?.marketCode,
+      ageConfirmed: true,
     });
   };
 

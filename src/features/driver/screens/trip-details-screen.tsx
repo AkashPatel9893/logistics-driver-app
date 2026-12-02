@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import {
   AppRefreshControl,
@@ -101,20 +102,8 @@ export function TripDetailsScreen() {
 
           <AppView className="rounded-2xl border border-border bg-card p-4">
             <AppText className="text-[15px] font-bold text-foreground">Your earning</AppText>
-            {/* The earned amount is already after commission; the tip is added in full on top. */}
-            <Line label="Trip earning" value={formatRupees(trip.driverEarning - trip.tipEarning)} />
-            {trip.priorityEarning > 0 ? (
-              <Line
-                label="· includes priority booking"
-                value={formatRupees(trip.priorityEarning * (1 - trip.commissionRate / 100))}
-              />
-            ) : null}
-            {trip.tipEarning > 0 ? (
-              <Line label="Customer tip" value={formatRupees(trip.tipEarning)} />
-            ) : null}
-            <AppView className="mt-3 border-t border-border/60 pt-1">
-              <Line label="You earned" value={formatRupees(trip.driverEarning)} strong />
-            </AppView>
+            {/* One total, tip included; the app does not split a trip's money into parts. */}
+            <Line label="You earned" value={formatRupees(trip.driverEarning)} strong />
             <AppText className="mt-3 text-[12px] text-muted">
               {trip.paidTo === 'FLEET'
                 ? `Paid to ${trip.fleetName || 'your fleet owner'}`

@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import {
   AppRefreshControl,

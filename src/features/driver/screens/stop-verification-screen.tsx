@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Linking } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -123,7 +125,9 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
       ? job.stops?.find((s) => s.stopType === 'PICKUP')
       : job.stops?.find((s) => s.stopId === job.currentStopId);
 
-  const handleConfirm = () => {
+  /** `code` comes straight from the boxes on the fourth digit, before `otp` state catches up. */
+  const handleConfirm = (code: string = otp) => {
+    if (verify.isPending) return;
     if (PROOF_PHOTO_REQUIRED && !photo.url) {
       Alert.alert(
         stop === 'pickup' ? 'Photo of the parcel needed' : 'Proof of delivery needed',
@@ -131,13 +135,13 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
       );
       return;
     }
-    if (otp.length < 4) {
+    if (code.length < 4) {
       setOtpError(`Enter the 4-digit code from the ${copy.who}.`);
       return;
     }
     // mutateAsync: the updated job no longer matches this screen, which unmounts it.
     verify
-      .mutateAsync({ id: job.id, otp, photoUrl: photo.url ?? undefined })
+      .mutateAsync({ id: job.id, otp: code, photoUrl: photo.url ?? undefined })
       .then((updated) => {
         // Payment is collected only once the code is verified, never before.
         if (paymentDue) {
@@ -202,7 +206,14 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
     );
   };
 
-  const handleResend = () => {
+  // It sends an SMS, so ask first: a stray tap shouldn't text the receiver.
+  const handleResend = () =>
+    Alert.alert('Send the code again?', `${contact.name} gets the delivery code by SMS.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send code', onPress: sendCodeAgain },
+    ]);
+
+  const sendCodeAgain = () => {
     resend.mutate(job.id, {
       onSuccess: (remaining) =>
         Alert.alert(
@@ -292,8 +303,12 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                 setOtp(value);
                 setOtpError(undefined);
               }}
-              // Reveal the confirm button once the code is in.
-              onComplete={() => KeyboardController.dismiss()}
+              // Check the code as soon as it is in. Closing the keyboard moves the layout, and a tap
+              // aimed at the confirm button used to land on "Resend code" instead.
+              onComplete={(code) => {
+                KeyboardController.dismiss();
+                handleConfirm(code);
+              }}
             />
             <AppPressable onPress={showCodeHelp} hitSlop={8} className="py-1">
               <AppText className="text-[13px] font-semibold text-brand">
@@ -347,16 +362,21 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
         >
           {paymentDue ? (
             <AppView row className="items-center justify-center gap-1.5">
-              <Icon name="banknote" size={14} tone="icon-subtle" />
+              <Icon
+                name={job.payment.chosenMethod === 'UPI' ? 'qrcode' : 'banknote'}
+                size={14}
+                tone="icon-subtle"
+              />
               <AppText className="text-[12px] font-semibold text-muted">
-                Next: collect {formatRupees(job.payment.amount)} in cash
+                Next: collect {formatRupees(job.payment.amount)}{' '}
+                {job.payment.chosenMethod === 'UPI' ? 'by UPI' : 'in cash'}
               </AppText>
             </AppView>
           ) : null}
           <Button
             variant="brand"
             label={paymentDue ? 'Verify code' : copy.cta}
-            onPress={handleConfirm}
+            onPress={() => handleConfirm()}
             loading={verify.isPending}
             disabled={photo.uploading || otp.length < 4}
             size="lg"
@@ -392,11 +412,17 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
   const isCollected = current.payment.status === 'collected';
   const clearFinishedJob = useClearFinishedJob();
 
-  const handleContinue = () => {
+  // Once the money is in there is nothing left to do at this stop: move on by ourselves instead of
+  // showing a near-empty "Payment received" screen with one button. The drop summary repeats
+  // what was collected, so nothing is lost.
+  const left = useRef(false);
+  useEffect(() => {
+    if (!isCollected || left.current) return;
+    left.current = true;
     // Cash at the drop ends the trip: Home must not show it as still awaiting payment.
     if (stop === 'drop') clearFinishedJob(job.id);
     leaveStop(router, stop, job.id);
-  };
+  }, [isCollected, stop, job.id, router, clearFinishedJob]);
 
   const payer = stop === 'pickup' ? job.sender : (job.drop.contact ?? job.sender);
   const payerName = payer.name.split(' ')[0] || 'the customer';
@@ -407,7 +433,7 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
 
       <AppView style={{ paddingTop: Math.max(insets.top, 12) + 4 }} className="px-5 pb-3">
         <AppText className="text-[22px] font-black tracking-tight text-foreground">
-          {isCollected ? 'Payment received' : 'Collect payment'}
+          Collect payment
         </AppText>
         <AppText className="text-[13px] font-medium text-muted">Order #{job.number}</AppText>
       </AppView>
@@ -439,7 +465,9 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
           </AppText>
           {isCollected ? null : (
             <AppText className="mt-2 text-center text-[12px] text-muted">
-              Count the cash before you confirm.
+              {current.payment.chosenMethod === 'UPI'
+                ? 'Customer chose UPI: the QR is below.'
+                : 'Count the cash before you confirm.'}
             </AppText>
           )}
         </AppView>
@@ -462,18 +490,8 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
       </AppScrollView>
 
       {isCollected ? (
-        <AppView
-          style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-          className="border-t border-border/60 px-5 pt-3"
-        >
-          <Button
-            variant="brand"
-            label={stop === 'pickup' ? 'Start trip' : 'Finish delivery'}
-            onPress={handleContinue}
-            size="lg"
-            className="rounded-full shadow-lg shadow-brand/25"
-            textClassName="font-extrabold text-[16px]"
-          />
+        <AppView className="absolute inset-0 items-center justify-center bg-[#FBFBFC] dark:bg-background">
+          <AppSpinner size="large" />
         </AppView>
       ) : null}
     </AppView>

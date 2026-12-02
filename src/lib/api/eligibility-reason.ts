@@ -25,6 +25,8 @@ const FIXED: Record<string, string | null> = {
   VEHICLE_ASSIGNMENT_NOT_IN_VALIDITY:
     'Your vehicle assignment is not active right now. Ask your fleet owner.',
   VEHICLE_NOT_ACTIVE: 'Your vehicle is waiting for approval by Ryno.',
+  VEHICLE_DETAILS_MISSING:
+    'Ryno is filling in your vehicle details from the RC. You can go online once that is done.',
   VEHICLE_TYPE_INACTIVE: 'Ryno is not taking bookings for your vehicle type right now.',
   OWNER_AUTHORIZATION_INCOMPLETE:
     "The vehicle owner's permission is not complete yet. Open My vehicle.",

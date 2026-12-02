@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, type ScrollViewInstance } from 'react-native';
+import { Linking, type ScrollViewInstance } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { env } from '@/env';

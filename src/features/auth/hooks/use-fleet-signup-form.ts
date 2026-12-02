@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import { DEFAULT_COMPANY_TYPE, isValidGstin } from '@/features/fleet/company';
 import { switchDashboardRole } from '@/features/fleet/switch-role';
@@ -92,6 +93,7 @@ export function useFleetSignupForm() {
         name: ownerName,
         dob: dobField.dob,
         marketCode: useCityStore.getState().city?.marketCode,
+        ageConfirmed: true,
       });
       const company = await fleetApi.getCompany();
       if (

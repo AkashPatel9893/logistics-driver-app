@@ -1,6 +1,6 @@
 /** Pure rules of driver registration: backend data in, the list of steps out. No requests here. */
 import { groupStatus, toOnboardingState } from '@/lib/api/driver';
-import type { OnboardingStatus } from '@/lib/api/onboarding';
+import { vehicleDocumentStatuses, type OnboardingStatus } from '@/lib/api/onboarding';
 import type {
   DriverProfile,
   OnboardingState,
@@ -117,7 +117,7 @@ export function snapshotFromProfile(profile: DriverProfile): RegistrationSnapsho
 
 /** From GET /partner/onboarding/status alone: one request instead of the full profile. */
 export function snapshotFromStatus(status: OnboardingStatus): RegistrationSnapshot {
-  const vehicleDocs = Object.values(status.steps.VEHICLE_DOCUMENTS?.detail ?? {});
+  const vehicleDocs = vehicleDocumentStatuses(status);
   const bankStatus = status.steps.BANK_ACCOUNT?.detail?.status ?? 'MISSING';
   return {
     vehicle: status.steps.VEHICLE?.complete

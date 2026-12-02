@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import { getErrorMessage } from '@/lib/api/api-error';
 import { useSwitchVehicle } from '@/hooks/use-driver';

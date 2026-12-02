@@ -109,6 +109,8 @@ export interface PartnerVehicle {
   make: string | null;
   model: string | null;
   fuel_type: string | null;
+  /** make / model / fuel_type not known yet; Ryno fills them before approval. */
+  missing_details?: string[];
   /** "OWNER_DRIVER", "AUTHORIZED_DRIVER" or "FLEET_DRIVER". */
   relationship_type: string;
   /** "PENDING" until an admin approves the assignment, then "ACTIVE". */
@@ -181,9 +183,6 @@ export const onboardingApi = {
   registerVehicle: (data: {
     vehicle_type_code: string;
     registration_number: string;
-    make: string;
-    model: string;
-    fuel_type: string;
     is_owner: boolean;
     owner?: VehicleOwnerInput;
   }) => request<any>({ method: 'POST', url: '/partner/vehicles', data }),
@@ -223,3 +222,13 @@ export const onboardingApi = {
     await request<any>({ method: 'POST', url: '/partner/onboarding/submit' });
   },
 };
+
+/**
+ * Status of each required vehicle paper. The checklist also lists `VEHICLE_DETAILS: MISSING` while
+ * Ryno still has to fill make, model and fuel from the RC; that is not a paper the driver can add.
+ */
+export function vehicleDocumentStatuses(status: OnboardingStatus): string[] {
+  return Object.entries(status.steps.VEHICLE_DOCUMENTS?.detail ?? {})
+    .filter(([key]) => key !== 'VEHICLE_DETAILS')
+    .map(([, value]) => String(value));
+}

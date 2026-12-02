@@ -1,13 +1,7 @@
 import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
 import { useCountdown } from '@/hooks/use-countdown';
 import type { JobOffer } from '@/lib/api/models';
-import {
-  formatDistance,
-  formatEarning,
-  formatMinutes,
-  formatRupees,
-  placeName,
-} from '@/lib/format';
+import { formatDistance, formatEarning, formatMinutes, placeName } from '@/lib/format';
 
 export interface DeliveryRequestCardProps {
   offer: JobOffer;
@@ -32,8 +26,8 @@ export function PriorityBadge({ onDark = false }: { onDark?: boolean }) {
   );
 }
 
-/** Tip the customer added: all of it goes to the driver. */
-export function TipBadge({ amount, onDark = false }: { amount: number; onDark?: boolean }) {
+/** The customer added a tip. The amount is not shown on its own: it is inside the one total. */
+export function TipBadge({ onDark = false }: { onDark?: boolean }) {
   return (
     <AppView
       row
@@ -43,7 +37,7 @@ export function TipBadge({ amount, onDark = false }: { amount: number; onDark?: 
       <AppText
         className={`text-[11px] font-extrabold ${onDark ? 'text-white' : 'text-emerald-700 dark:text-emerald-400'}`}
       >
-        +{formatRupees(amount)} tip
+        Tip added
       </AppText>
     </AppView>
   );
@@ -57,7 +51,7 @@ export function DeliveryRequestCard({ offer, onOpen, className = '' }: DeliveryR
     <AppPressable
       onPress={() => onOpen(offer)}
       pressScale={0.98}
-      accessibilityLabel={`New ${offer.isPriority ? 'priority ' : ''}${offer.vehicle.name} request, ${formatEarning(offer.driverEarning, offer.fare)}${offer.tipAmount > 0 ? `, plus ${formatRupees(offer.tipAmount)} tip` : ''}. Opens details`}
+      accessibilityLabel={`New ${offer.isPriority ? 'priority ' : ''}${offer.vehicle.name} request, ${formatEarning(offer.driverEarning, offer.fare, offer.tipAmount)}. Opens details`}
       className={`overflow-hidden rounded-[26px] border bg-card p-4.5 shadow-sm ${
         offer.isPriority ? 'border-2 border-amber-500' : 'border-brand/40'
       } ${className}`}
@@ -65,7 +59,7 @@ export function DeliveryRequestCard({ offer, onOpen, className = '' }: DeliveryR
       {offer.isPriority || offer.tipAmount > 0 ? (
         <AppView row className="mb-2.5 flex-wrap gap-2">
           {offer.isPriority ? <PriorityBadge /> : null}
-          {offer.tipAmount > 0 ? <TipBadge amount={offer.tipAmount} /> : null}
+          {offer.tipAmount > 0 ? <TipBadge /> : null}
         </AppView>
       ) : null}
       <AppView row className="items-center justify-between border-b border-border/40 pb-3">
@@ -79,7 +73,7 @@ export function DeliveryRequestCard({ offer, onOpen, className = '' }: DeliveryR
         </AppView>
         <AppView className="items-end">
           <AppText className="text-[22px] font-black text-foreground">
-            {formatEarning(offer.driverEarning, offer.fare)}
+            {formatEarning(offer.driverEarning, offer.fare, offer.tipAmount)}
           </AppText>
           <AppText className="text-[11px] font-medium text-muted">your earning</AppText>
         </AppView>

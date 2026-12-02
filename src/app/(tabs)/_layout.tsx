@@ -9,6 +9,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { useDriverProfile } from '@/hooks/use-driver';
 import { useActiveJob, useOffers } from '@/hooks/use-jobs';
+import { hideSplash, holdSplash } from '@/lib/splash';
 import {
   setBubbleJob,
   setBubbleOffers,
@@ -98,6 +99,11 @@ function OwnerSetupGate({ children }: { children: ReactNode }) {
   // Spinner only until the first answer: a later refetch must not tear the dashboard down.
   const [settled, setSettled] = useState(false);
   if (!setup.loading && !settled) setSettled(true);
+  // Keep the launch splash up instead of the spinner until the first answer.
+  useEffect(() => {
+    if (settled) hideSplash();
+    else holdSplash();
+  }, [settled]);
   if (setup.loading && !settled) {
     return (
       <AppView className="flex-1 items-center justify-center bg-background">

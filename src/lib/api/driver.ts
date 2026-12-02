@@ -1,11 +1,12 @@
 import { Location, LocationProfile } from 'expo-location/next';
+import { Platform } from 'react-native';
 
 import { useLocationStore } from '@/stores/location-store';
 
 import { ApiError, toApiError } from './api-error';
 import { eligibilityMessage } from './eligibility-reason';
 import { request } from './client';
-import { onboardingApi, type OnboardingStatus } from './onboarding';
+import { onboardingApi, vehicleDocumentStatuses, type OnboardingStatus } from './onboarding';
 import type {
   BankInput,
   DocumentAlert,
@@ -49,10 +50,13 @@ async function activeVehicle(
     id: v.id,
     vehicleTypeId: type?.id ?? '',
     vehicleTypeName: type?.display_name ?? v.vehicle_type_code,
-    model: [v.make, v.model].filter(Boolean).join(' '),
+    // Until Ryno fills make and model from the RC, the type name stands in.
+    model:
+      [v.make, v.model].filter(Boolean).join(' ') || (type?.display_name ?? v.vehicle_type_code),
     makeName: v.make ?? '',
     modelName: v.model ?? '',
     fuelType: ['PETROL', 'DIESEL', 'CNG', 'ELECTRIC'].includes(fuel) ? (fuel as FuelType) : null,
+    missingDetails: Array.isArray(v.missing_details) ? v.missing_details : [],
     plateNumber: v.registration_number,
     isFleet: v.relationship_type === 'FLEET_DRIVER',
     fleetName: v.fleet?.company_name ?? null,
@@ -188,7 +192,7 @@ export const driverApi = {
           onboardingApi.listDocuments(signal),
           onboardingApi.listBankAccounts(signal),
         ]);
-        const vehicleDocs = Object.values(status.steps.VEHICLE_DOCUMENTS?.detail ?? {});
+        const vehicleDocs = vehicleDocumentStatuses(status);
         const fullName = [p.first_name, p.last_name].filter(Boolean).join(' ') || '';
         return {
           id: p.id,
@@ -235,6 +239,22 @@ export const driverApi = {
           if (!granted) {
             throw new ApiError('Allow location access to go online.', 'unknown');
           }
+          // Permission alone is not enough: with the phone's location switch off there is no fix.
+          // Android shows the system "Turn on location" dialog; iOS can only be told to.
+          if (!Location.hasLocationServicesEnabled()) {
+            const enabled =
+              Platform.OS === 'android'
+                ? await Location.enableLocationServices().catch(() => false)
+                : false;
+            if (!enabled) {
+              throw new ApiError(
+                Platform.OS === 'android'
+                  ? 'Turn on location to go online.'
+                  : 'Turn on Location Services in Settings to go online.',
+                'unknown',
+              );
+            }
+          }
           const position = await Location.getPosition({
             maxCachedAge: 120,
             timeout: 10,
@@ -243,7 +263,10 @@ export const driverApi = {
           }).catch(() => null);
           // getPosition may return an older cached fix after a timeout.
           if (!position || Date.now() - position.timestamp > 120_000) {
-            throw new ApiError('Could not get a recent GPS location. Try again.', 'unknown');
+            throw new ApiError(
+              'Could not get your location. Move to an open spot and try again.',
+              'unknown',
+            );
           }
           const { latitude, longitude } = position.coordinates;
           useLocationStore.getState().setCurrent({
@@ -329,9 +352,6 @@ export const driverApi = {
       (await onboardingApi.registerVehicle({
         vehicle_type_code: type.code,
         registration_number: plate,
-        make: input.make.trim(),
-        model: input.model.trim(),
-        fuel_type: input.fuelType,
         is_owner: !input.owner,
         ...(input.owner ? { owner: input.owner } : {}),
       }));

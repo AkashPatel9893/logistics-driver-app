@@ -199,6 +199,7 @@ export const authApi = {
           last_name: lastName,
           date_of_birth: dobFormatted,
           ...(input.gender ? { gender: input.gender } : {}),
+          ...(input.ageConfirmed ? { age_confirmed: true } : {}),
         },
       });
     } catch (err: any) {
@@ -216,6 +217,14 @@ export const authApi = {
             market_code: marketCode,
           },
         });
+        // Onboarding start doesn't take the 18+ flag; the profile PATCH does.
+        if (input.ageConfirmed) {
+          res = await request<any>({
+            method: 'PATCH',
+            url: '/partner/profile',
+            data: { age_confirmed: true },
+          }).catch(() => res);
+        }
       } else {
         throw err;
       }

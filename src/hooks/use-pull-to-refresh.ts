@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 /** The pull indicator belongs only to a user-initiated refresh, not background refetches. */
 export function usePullToRefresh() {

@@ -18,6 +18,14 @@ to `../ryno-logis-fastapi-backend/backend/app`.
 - Sign-up needs a number with no account; each role needs its own number. Never call
   `/api/v1/dev/otp`; the owner types OTPs and ID numbers.
 - Checks: `pnpm typecheck && pnpm lint:strict && pnpm format:check`.
+- Popups: every message and error uses `Alert.alert(...)` from `@/lib/app-alert` (same call as
+  React Native's), drawn by `AppAlertHost` (mounted in the root layout) as an in-app card: warning
+  icon for problems, two buttons side by side or three and more stacked, the cancel one grey and
+  the main one orange (red when destructive). Don't import `Alert` from `react-native`.
+- Launch splash: `expo-splash-screen` (plugin in `app.config.ts`, app background colour) stays up
+  until the first screen has drawn (`src/lib/splash.ts`, at most 4 s). Home and the fleet-owner
+  gate hold it until their first data is in, instead of a full-screen spinner. Changing the
+  splash needs a native rebuild.
 
 ## Code rules
 
@@ -99,7 +107,9 @@ Login (phone) → OTP → Select city → Choose role
 
 - **18+ confirmation:** Driver details and Company details both have a required "I confirm I am
   18 years or older" checkbox (`AgeConfirmationCheckbox` in `features/auth/components`); Continue
-  stays disabled until it is ticked. It is not sent to the backend yet (BACKEND_TODO item 84).
+  stays disabled until it is ticked. It is sent as `age_confirmed: true` with the profile save
+  (`PUT /partner/profile`, or a `PATCH` right after `POST /partner/onboarding/start`); the backend
+  keeps `age_confirmed_at`.
 
 - **Invited driver:** the login response has `registered_via: FLEET_INVITE` and `invited_by`.
   `verifyOtp` returns it as `session.fleetInvite`; the OTP hook calls `setFleetInvite()`
@@ -112,7 +122,7 @@ Login (phone) → OTP → Select city → Choose role
 - Permissions is a row on Documents, not part of the automatic sequence.
 - Fleet setup has a **Log out** link at the bottom (also shown when the list fails to load).
 - Fleet setup has **no vehicle step**; vehicles are added later from the dashboard. Because the
-  backend still requires one to submit (`FLEET_VEHICLES`, backend item O1), a fleet owner without a
+  backend still requires one to submit (`FLEET_VEHICLES`, BACKEND_TODO B41), a fleet owner without a
   vehicle cannot submit a driver application.
 
 ### Auto-start (first run only)
@@ -145,7 +155,7 @@ The checklist shows only when nothing is left, on back, or after an app restart.
 - Agreement: "Accept and submit" first posts `/partner/onboarding/agreement` with the version the
   app hard-codes (`AGREEMENT_VERSION` in `lib/api/onboarding.ts`, must equal the backend's
   `partner_agreement_version`). An old version gets `AGREEMENT_VERSION_MISMATCH`, and the app asks
-  the partner to update. There is no agreement text to show yet (backend item O9).
+  the partner to update. There is no agreement text to show yet; it comes from product or legal and is shown in the app.
 - Approve and go online (`partner_onboarding/eligibility.py`): bank must be `VERIFIED` unless
   `ELIGIBILITY_REQUIRES_VERIFIED_BANK=false`.
 - Add fleet vehicle, vehicle documents, assign driver, approve link request
@@ -167,8 +177,13 @@ The checklist shows only when nothing is left, on back, or after an app restart.
   `lib/api/eligibility-reason.ts`, on Home and its card: a document missing, expired or not
   verified (on a fleet vehicle: "your fleet owner looks after its papers"), bank not verified,
   vehicle waiting for approval, owner's permission, suspended. Unknown codes give one general line.
+- **Going online needs location on:** after the permission check, `setOnline` checks the phone's
+  location switch. Off on Android: the system "Turn on location" dialog shows; if the driver says
+  no, "Turn on location to go online." (iOS can only say to turn on Location Services). It still
+  needs a fix under 120 s old, else "Could not get your location. Move to an open spot and try
+  again." The toggle stays off and nothing is sent in both cases.
   Before approval Home keeps the checklist steps and the application status.
-- A refused bank account has no reason from the backend (item O3). The bank screen stays open and
+- A refused bank account has no reason from the backend (BACKEND_TODO B42). The bank screen stays open and
   says it could not be verified. Documents says "Ready to submit" until the rider submits.
 
 ## One main place per detail
@@ -186,7 +201,7 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
 
 - Account menu rows carry no numbers, only "Needs attention". Ratings show only once there is one.
 - Home keeps first name and current vehicle; the ID card shows its details together on purpose.
-  "Partner since" is hidden: the profile has no `created_at` (backend item 72).
+  "Partner since" is hidden: the profile has no `created_at` (BACKEND_TODO B30).
 
 ### Owner mode
 
@@ -206,14 +221,19 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   saved mode from the backend; sending another account's choice would overwrite it.
 - Fleet setup redirects to the dashboard only while its list is focused.
 
+- **Vehicle pictures:** `VehicleImage` shows the backend's picture: the one a screen passes, else
+  the one for its type from `GET /vehicle-types` (cached an hour). That covers My vehicle and the
+  fleet screens, whose APIs send no picture. The bundled drawings show only while it loads or when
+  the link fails.
+
 ## Fleet vehicles and drivers
 
 - One driver per vehicle, one vehicle per driver. Putting a driver (or the owner) on a second
   vehicle moves them; the app asks first when it can see where they are.
 - A driver added by name and phone is only **invited** (`driver.invite_id`) until they sign in.
   Drop an invite with `DELETE /fleet/drivers/{invite_id}`; unassign
-  (`DELETE /fleet/vehicles/{id}/drivers`) does not remove it (backend item O5).
-- The backend sends no invite SMS yet (backend item O12), so the owner can **Share invite**
+  (`DELETE /fleet/vehicles/{id}/drivers`) does not remove it.
+- The backend sends no invite SMS yet (BACKEND_TODO B33), so the owner can **Share invite**
   (`shareFleetInvite`, the system share sheet): from the "Driver invited" alert, the invited
   driver's menu on the vehicle, and the Drivers list.
 - After a paper upload the alert follows the returned status: `submitDocument` resolves with
@@ -229,17 +249,17 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   sheet names free drivers ("Pick Suresh Babu, or add someone new").
 - After sending a join request the driver sees "Join request sent to …" with the date on My vehicle
   and on the sign-up vehicle step (`fleetLinkRequest` in the registration store, kept on the
-  device; the backend has no driver-side list yet, item O14). It goes once a fleet vehicle arrives.
+  device; the backend has no driver-side list yet, BACKEND_TODO B44). It goes once a fleet vehicle arrives.
 - For a fleet driver the checklist's Vehicle row opens My vehicle (`/setup-vehicle`).
 - The vehicle paper sheet stays above the keyboard and asks before discarding a photo or date.
 - `GET /partner/vehicles` also returns ended assignments; read it through
   `onboardingApi.listVehicles`, which keeps `PENDING` and `ACTIVE` only.
 - The vehicle in use is the profile's `active_vehicle`, named only once approved. A fleet
-  assignment stays `PENDING` until an admin approves it (blocked: backend item O7). My vehicle
+  assignment stays `PENDING` until an admin approves it (blocked: BACKEND_TODO B32). My vehicle
   lists **Other vehicles**: an approved one has "Use this vehicle" (`POST /partner/active-vehicle`,
   refused while online or on a trip); a pending one says so.
 - A fleet vehicle is read-only for the rider: no update form, and no join button while in a fleet.
-- A rider's own vehicle number is read-only once saved (backend item O8); it stays editable only
+- A rider's own vehicle number is read-only once saved (BACKEND_TODO B43); it stays editable only
   while the saved vehicle is refused.
 - Edit (vehicle card and Vehicle Details) changes make, model and fuel type only, through
   `PATCH /fleet/vehicles/{id}` with only what changed. Once the RC is verified the backend locks
@@ -261,12 +281,24 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   says "Unassign the driver first" with an Unassign button. A removed vehicle can be added again.
 - After Add vehicle the app opens the new vehicle's page (`useAddFleetVehicle` waits for the list;
   Vehicle details never swaps a named vehicle for another).
+- **Stop note:** the trip screen lists the customer's `instruction` for the current stop as
+  "Note: …" under the address (the customer app collects it since 2 December).
+- **Customer's payment choice:** offers and the active job carry `chosen_payment_method` (CASH |
+  UPI). The offer badge shows UPI and says to show the QR; the trip says "Collect by UPI at drop".
+  It is only a preference: cash and the drop QR both stay available.
 - Phones show as "+91 90000 45872" everywhere (`formatPhone` in `lib/format.ts`).
 - A negative wallet balance shows in red as "You owe ₹…" on Account.
 - Help hides Emergency SOS for a fleet owner who is not on a trip.
 - Photos are camera-only, except a fleet owner's vehicle papers, which also offer the gallery
   (`useLocalPhoto(key, { allowLibrary: true })`). PDF would need `expo-document-picker`.
-- Add vehicle marks each empty field in red, and Next on the keyboard moves plate → make → model.
+- **Vehicle form (rider and owner):** asks only the type, the registration number (and capacity
+  for an owner), plus the papers. Make, model and fuel type are not asked: Ryno fills them from the
+  RC in the CMS (`PATCH /admin/vehicles/{id}`). Until then the vehicle has `missing_details`, the
+  type name stands in for the model, My vehicle says Ryno is filling the details, and go-online
+  shows `VEHICLE_DETAILS_MISSING`. PUC is asked for unless the vehicle is already known to be
+  electric. The checklist's `VEHICLE_DETAILS: MISSING` line is not counted as a paper
+  (`vehicleDocumentStatuses`). The owner's Edit sheet can still fill them before the RC is verified.
+- Add vehicle marks each empty field in red.
 - Add driver opens after the "Drive myself / Add a driver" choice, so it does not offer Drive
   myself again. Its button says "Send invite" for a new number, "Assign <name>" for a fleet member.
 
@@ -288,6 +320,10 @@ permission needed".
 
 ## Money and trips
 
+- **One total, no splits:** offers, the active trip and trip details show one figure (earning with
+  any customer tip counted in; "Tip added" is a badge with no amount). Collecting shows only the
+  total; the one part named is a coupon discount ("Includes a ₹X coupon discount"). There is no
+  rate card screen, and Earnings does not split tips or priority out of the totals.
 - **Rider wallet:** payouts with `POST /partner/payouts` (`Idempotency-Key`). Wallet reads
   `GET /partner/payouts/limits` (`minimum_amount`, `transfers_left`, `transfers_per_week`,
   `renews_at`, each null when unset) and shows only the limits that are set. The server answers
@@ -364,16 +400,15 @@ Temporary vehicles were removed after each run.
   lost; a stalled offer stream (after 35 s with no data the app polls every 4 s and reconnects);
   trip lookup after a failed location report.
 - **Waiting on backend:**
-  - Multi-stop cash collection (backend item 3): route the final stop to payment, restore a
+  - Multi-stop cash collection (BACKEND_TODO B14): route the final stop to payment, restore a
     pending collection after restart, show "Delivery complete" only after settlement.
-  - Show `fare_breakdown` on Collect payment (already returned by the backend).
   - Waiting bar: falls back to 10 free minutes when `free_waiting_until` is null, until product
     says what null means.
-  - Payment QR is from a mock payee; keep cash as the main path (item 21).
-  - Push token after login (item 73). Firebase is wired (`google-services.json` in the app root);
+  - Payment QR is from a mock payee; keep cash as the main path (BACKEND_TODO B1).
+  - Push token after login (BACKEND_TODO B19). Firebase is wired (`google-services.json` in the app root);
     the app has not been rebuilt or tried on a device.
 - **From product (MOM):** "Ignore ride" without a reason; several incoming offers at once; move
-  "Cancel trip" to the bottom of the active delivery screen; new cancellation reasons (item 22).
+  "Cancel trip" to the bottom of the active delivery screen; new cancellation reasons (BACKEND_TODO B29).
 - **GPS cadence:** every 20 s when moving (over 5 km/h), every 3 minutes when waiting (under 2 km/h
   for over a minute, or at a stop), back to 20 s at once when moving again.
 - **OTP input:** one digit was once lost on fast entry; reproduce typing and paste on iOS and
@@ -382,3 +417,18 @@ Temporary vehicles were removed after each run.
   selfie with the vehicle. Align with operations.
 - **Waiting on product decisions:** cargo details, proof-of-delivery photos, delivery-exception
   actions.
+- **Design pass (2 December):** the Home trip card says "You earn ₹X" (the drop screen shows the
+  amount to collect, which differs); the first-trips card reads "Your first 10 trips · N of 10
+  done"; Select City shows CHANGE only when no city is found or the city is not served.
+- **Collect payment, one screen (2 December):** after the drop code the UPI QR is drawn on the
+  Collect payment screen itself (the separate `payment-qr` screen and route are gone). UPI orders
+  show the QR first with "Cash received" under it; cash orders show "Cash received" first with
+  the QR under it ("Or pay by UPI"). Both are always on screen, no extra tap. Once the payment is in (cash confirmed or the UPI socket
+  event), the app moves on by itself: there is no "Payment received" screen any more. At the drop
+  it lands on Delivery complete, which now carries the payment ("₹X collected in cash / received
+  by UPI"), the earning with the wallet lines as aligned rows, the route, and a brand "Find next
+  trip" button.
+- **Code step (2 December):** the pickup and delivery codes are checked as soon as the fourth digit
+  is typed (the button stays for a retry). Closing the keyboard used to move "Resend code to
+  receiver" under the finger aimed at the confirm button. Resending now asks first, since it sends
+  an SMS.

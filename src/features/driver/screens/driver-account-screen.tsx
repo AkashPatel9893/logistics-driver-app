@@ -3,7 +3,8 @@ import { switchDashboardRole } from '@/features/fleet/switch-role';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {

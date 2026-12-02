@@ -25,7 +25,6 @@ export const queryKeys = {
   earnings: (period: EarningsPeriod) => ['driver', 'earnings', period] as const,
   wallet: ['driver', 'wallet'] as const,
   payoutLimits: ['driver', 'payouts', 'limits'] as const,
-  rateCard: ['driver', 'rate-card'] as const,
   rewards: ['driver', 'rewards'] as const,
   referral: ['driver', 'referral'] as const,
   incentives: (type: string) => ['driver', 'incentives', type] as const,

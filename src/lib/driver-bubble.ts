@@ -71,7 +71,7 @@ function sync(): void {
     id: offer.id,
     orderNumber: offer.orderNumber,
     vehicleName: offer.vehicle.name,
-    earning: formatEarning(offer.driverEarning, offer.fare),
+    earning: formatEarning(offer.driverEarning, offer.fare, offer.tipAmount),
     pickupAddress: placeName(offer.pickup.label),
     dropAddress: placeName(offer.drop.label),
     pickupDistance:
@@ -95,7 +95,7 @@ function sync(): void {
       stageTitle: STAGE[state.job.status] ?? 'On a trip',
       targetAddress: placeName(target.label),
       customerName: state.job.sender.name,
-      earning: formatEarning(state.job.driverEarning, state.job.fare),
+      earning: formatEarning(state.job.driverEarning, state.job.fare, state.job.tipTotal),
       deepLink: `${SCHEME}active-delivery`,
     };
   }

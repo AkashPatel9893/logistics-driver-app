@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import {
   AppPressable,

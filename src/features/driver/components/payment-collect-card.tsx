@@ -1,5 +1,4 @@
-import { useRouter } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert } from '@/lib/app-alert';
 
 import { AppText, AppView, Button, Icon } from '@/components/ui';
 import { useCollectCash } from '@/hooks/use-jobs';
@@ -7,29 +6,19 @@ import { getErrorMessage } from '@/lib/api/api-error';
 import type { DriverJob } from '@/lib/api/models';
 import { formatRupees } from '@/lib/format';
 
+import { PaymentQrPanel } from './payment-qr-panel';
+
 export interface PaymentCollectCardProps {
   job: DriverJob;
   /** Called with the updated job once cash is recorded. */
   onCollected?: (job: DriverJob) => void;
 }
 
-/** Collect by UPI QR or cash. Shown only after the stop's code is verified. */
+/** Collect by UPI QR or cash, in the order the customer chose. Shown after the stop's code is verified. */
 export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps) {
-  const router = useRouter();
   const collectCash = useCollectCash();
   const { payment } = job;
-  // The tip is already inside the amount to collect.
-  const tipNote =
-    job.tipTotal > 0 ? (
-      <AppView row className="items-center gap-2 rounded-2xl bg-emerald-500/10 p-3">
-        <Icon name="gift.fill" size={16} color="#059669" />
-        <AppText className="flex-1 text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
-          Customer added {formatRupees(job.tipTotal)} tip · included in{' '}
-          {formatRupees(payment.amount)}
-        </AppText>
-      </AppView>
-    ) : null;
-
+  const upiFirst = payment.chosenMethod === 'UPI';
   if (payment.status === 'collected') {
     return (
       <AppView row className="items-center gap-2 rounded-2xl bg-emerald-500/10 p-3.5">
@@ -59,31 +48,31 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
       ],
     );
 
+  const cashButton = (
+    <Button
+      variant={upiFirst ? 'outline' : 'brand'}
+      label={collectCash.isPending ? 'Saving…' : `Cash received · ${formatRupees(payment.amount)}`}
+      leftIcon={<Icon name="banknote" size={18} color={upiFirst ? undefined : '#ffffff'} />}
+      onPress={confirmCash}
+      disabled={collectCash.isPending}
+      size="lg"
+      className="rounded-full"
+      textClassName="font-extrabold text-[16px]"
+    />
+  );
+
+  // Both ways to pay are on screen at once, no extra tap: the method the customer chose comes first.
   return (
     <AppView className="gap-3">
-      {tipNote}
-      <Button
-        variant="outline"
-        label="Show payment QR"
-        leftIcon={<Icon name="qrcode" size={18} />}
-        onPress={() => router.push('/payment-qr')}
-        disabled={collectCash.isPending}
-        size="lg"
-        className="rounded-full"
-        textClassName="font-extrabold text-[16px]"
-      />
-      <Button
-        variant="brand"
-        label={
-          collectCash.isPending ? 'Saving…' : `Cash received · ${formatRupees(payment.amount)}`
-        }
-        leftIcon={<Icon name="banknote" size={18} color="#ffffff" />}
-        onPress={confirmCash}
-        disabled={collectCash.isPending}
-        size="lg"
-        className="rounded-full"
-        textClassName="font-extrabold text-[16px]"
-      />
+      {upiFirst ? <PaymentQrPanel job={job} /> : cashButton}
+      <AppView row className="items-center gap-3 px-2">
+        <AppView className="h-px flex-1 bg-border" />
+        <AppText className="text-[12px] font-semibold text-muted">
+          {upiFirst ? 'Paying cash instead?' : 'Or pay by UPI'}
+        </AppText>
+        <AppView className="h-px flex-1 bg-border" />
+      </AppView>
+      {upiFirst ? cashButton : <PaymentQrPanel job={job} />}
     </AppView>
   );
 }

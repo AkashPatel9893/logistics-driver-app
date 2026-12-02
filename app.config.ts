@@ -9,6 +9,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/images/icon.png',
   scheme: 'ryno-driver',
   userInterfaceStyle: 'automatic',
+  // Window colour between the splash and the first screen (app background; dark one in the plugin).
+  backgroundColor: '#f9f8f5',
   ios: {
     bundleIdentifier: 'com.ryno.driver.app',
     config: {
@@ -45,6 +47,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
+    [
+      'expo-splash-screen',
+      {
+        // Same colour as the app background, so the splash fades straight into the first screen.
+        image: './assets/images/icon.png',
+        imageWidth: 120,
+        resizeMode: 'contain',
+        backgroundColor: '#f9f8f5',
+        dark: { image: './assets/images/icon.png', backgroundColor: '#0a0a0a' },
+      },
+    ],
+    ['./plugins/with-dark-window-background', { color: '#0a0a0a' }],
     'expo-secure-store',
     [
       'expo-location',

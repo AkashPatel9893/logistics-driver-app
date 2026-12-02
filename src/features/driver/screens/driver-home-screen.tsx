@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -37,6 +38,7 @@ import { eligibilityMessage } from '@/lib/api/eligibility-reason';
 import type { DocumentAlert, JobOffer, SetupStep } from '@/lib/api/models';
 import { canDrawOverlays, isBubbleSupported, openOverlaySettings } from '@/lib/driver-bubble';
 import { greetingFor } from '@/lib/format';
+import { hideSplash, holdSplash } from '@/lib/splash';
 
 import { ActiveDeliveryCard } from '../components/active-delivery-card';
 import { DeliveryRequestCard } from '../components/delivery-request-card';
@@ -125,6 +127,12 @@ export function DriverHomeScreen() {
 
   const profileQuery = useDriverProfile();
   const profile = profileQuery.data;
+  // Keep the launch splash up instead of a full-screen spinner until the profile is in.
+  const profileSettled = profile != null || profileQuery.isError;
+  useEffect(() => {
+    if (profileSettled) hideSplash();
+    else holdSplash();
+  }, [profileSettled]);
   const activeJobQuery = useActiveJob();
   const activeJob = activeJobQuery.data ?? null;
   const offersQuery = useOffers(Boolean(profile?.isOnline) && !activeJob);

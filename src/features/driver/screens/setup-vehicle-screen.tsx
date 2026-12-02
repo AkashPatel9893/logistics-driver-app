@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Alert, type TextInput } from 'react-native';
+import { useEffect, useState } from 'react';
+
+import { Alert } from '@/lib/app-alert';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
 import {
@@ -184,9 +185,10 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
     vehicleTypes.find((t) => t.id === typeId)?.capacityKg ?? null,
   );
   const [showCapacityPicker, setShowCapacityPicker] = useState(false);
-  const [fuelDraft, setFuelDraft] = useDraftText(draft('fuel'), saved?.fuelType ?? '');
-  const fuelType = (fuelDraft || null) as FuelType | null;
-  const setFuelType = (value: FuelType | null) => setFuelDraft(value ?? '');
+  // Make, model and fuel are not asked: Ryno fills them from the RC before approval. Until the
+  // fuel is known to be electric, PUC is required.
+  const fuelType: FuelType | null = saved?.fuelType ?? null;
+  const needsPuc = fuelType !== 'ELECTRIC';
   // Who owns it: a rider registering a vehicle someone else owns needs the owner's permission.
   const [ownedBy, setOwnedBy] = useDraftText(draft('ownedBy'), 'self');
   const [ownerKind, setOwnerKind] = useDraftText(draft('ownerKind'), 'INDIVIDUAL');
@@ -194,19 +196,15 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
   const [vehicleOwnerPhone, setVehicleOwnerPhone] = useDraftText(draft('ownerPhone'), '');
   const asksOwner = !isFleetOwner && ownershipType === 'OWN' && !plateLocked;
   const ownedByOther = asksOwner && ownedBy === 'other';
-  const [make, setMake] = useDraftText(draft('make'), saved?.makeName ?? '');
-  const [model, setModel] = useDraftText(draft('model'), saved?.modelName ?? '');
 
   const [error, setError] = useState<string>();
   // Fields left empty on the last save; each one clears itself once filled.
   const [missing, setMissing] = useState<string[]>([]);
-  const makeRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const modelRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // A saved vehicle with all its documents shows as a summary: the fields would only repeat it.
   // They open on request, or at once when something is missing or was refused.
   const [editing, setEditing] = useState(false);
-  const requiredDocs = ['RC', 'INSURANCE', ...(saved?.fuelType === 'ELECTRIC' ? [] : ['PUC'])];
+  const requiredDocs = ['RC', 'INSURANCE', ...(needsPuc ? ['PUC'] : [])];
   const complete =
     saved != null &&
     saved.status !== 'rejected' &&
@@ -351,27 +349,19 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
     const cleanPlate = (plateLocked && saved ? saved.plateNumber : plateNumber)
       .replace(/[^A-Z0-9]/gi, '')
       .toUpperCase();
-    const empty = [
-      cleanPlate.length < 6 && 'plate',
-      !selectedType && 'type',
-      !make.trim() && 'make',
-      !model.trim() && 'model',
-      !fuelType && 'fuel',
-    ].filter((key): key is string => Boolean(key));
+    const empty = [cleanPlate.length < 6 && 'plate', !selectedType && 'type'].filter(
+      (key): key is string => Boolean(key),
+    );
     setMissing(empty);
     if (empty.length > 0) {
       const only: Record<string, string> = {
         plate: 'Enter the registration number as printed on your RC.',
         type: 'Choose the vehicle type.',
-        make: 'Enter the make.',
-        model: 'Enter the model.',
-        fuel: 'Choose the fuel type.',
       };
       return setError(empty.length === 1 ? only[empty[0]] : 'Fill in the fields marked in red.');
     }
-    if (!selectedType || !fuelType) return;
+    if (!selectedType) return;
     if (!isFleetOwner) {
-      const needsPuc = fuelType !== 'ELECTRIC';
       const missingPhotos = [
         !rc.uri && 'RC',
         !insurance.uri && 'insurance',
@@ -422,27 +412,22 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
         savedProfile = await saveVehicle.mutateAsync({
           vehicleTypeId: selectedType.id,
           plateNumber: cleanPlate,
-          make: make.trim(),
-          model: model.trim(),
           fuelType,
           rcPhotoUri: rc.uri!,
           insurancePhotoUri: insurance.uri!,
           insuranceExpiry: toIsoDate(insuranceExpiry)!,
-          pucPhotoUri: fuelType === 'ELECTRIC' ? null : puc.uri,
-          pucExpiry: fuelType === 'ELECTRIC' ? null : toIsoDate(pucExpiry),
+          pucPhotoUri: needsPuc ? puc.uri : null,
+          pucExpiry: needsPuc ? toIsoDate(pucExpiry) : null,
           ...(owner ? { owner } : {}),
         });
       } else {
         created = await addFleetVehicle.mutateAsync({
           registration_number: cleanPlate,
           vehicle_type_code: vehicleTypeCode,
-          make: make.trim(),
-          model: model.trim(),
           capacity_kg:
             capacityKg != null && maxPayloadKg != null
               ? Math.min(capacityKg, maxPayloadKg)
               : (capacityKg ?? undefined),
-          fuel_type: fuelType,
         });
       }
 
@@ -464,7 +449,7 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
         // Its documents come next; a driver can be added once they are verified.
         router.replace({ pathname: '/vehicle-details' as any, params: { vehicleId: created.id } });
       } else if (created) {
-        setNewVehicle({ id: created.id, label: `${model.trim()} (${cleanPlate})` });
+        setNewVehicle({ id: created.id, label: `${selectedType.name} (${cleanPlate})` });
         setShowDriverChoice(true);
       } else {
         goBack(router);
@@ -514,7 +499,13 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
                   {saved.plateNumber}
                 </AppText>
                 <AppText className="text-[12px] text-muted">
-                  {[saved.vehicleTypeName, saved.model, saved.fuelType].filter(Boolean).join(' · ')}
+                  {[
+                    saved.vehicleTypeName,
+                    saved.model !== saved.vehicleTypeName ? saved.model : null,
+                    saved.fuelType,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </AppText>
               </AppView>
             </AppView>
@@ -538,6 +529,12 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
                   </AppView>
                 );
               })}
+            {saved.missingDetails.length > 0 ? (
+              <AppText className="text-[12px] leading-5 text-muted">
+                Ryno is filling in the vehicle details from your RC. The vehicle is approved once
+                that is done.
+              </AppText>
+            ) : null}
             {isFleetVehicle ? (
               <AppText className="text-[12px] leading-5 text-muted">
                 Your fleet owner looks after this vehicle and its papers.
@@ -738,7 +735,6 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
                 autoCapitalize="characters"
                 returnKeyType="next"
                 submitBehavior="submit"
-                onSubmitEditing={() => makeRef.current?.focus()}
                 error={
                   missing.includes('plate') &&
                   plateNumber.replace(/[^A-Z0-9]/gi, '').length < 6 &&
@@ -876,70 +872,15 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
               </AppView>
             ) : null}
 
-            <TextField
-              variant="outlined"
-              ref={makeRef}
-              label="Make"
-              required
-              value={make}
-              onChangeText={setMake}
-              placeholder="Enter vehicle make"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => modelRef.current?.focus()}
-              error={missing.includes('make') && !make.trim() ? 'Enter the make' : undefined}
-            />
-            <TextField
-              variant="outlined"
-              ref={modelRef}
-              label="Model"
-              required
-              value={model}
-              onChangeText={setModel}
-              placeholder="Enter vehicle model"
-              returnKeyType="done"
-              error={missing.includes('model') && !model.trim() ? 'Enter the model' : undefined}
-            />
-            <AppView className="gap-2">
-              <AppText className="text-[13px] font-semibold text-foreground-secondary">
-                Fuel type
-                <AppText className="text-brand"> *</AppText>
-              </AppText>
-              <AppView row className="flex-wrap gap-2">
-                {(['PETROL', 'DIESEL', 'CNG', 'ELECTRIC'] as FuelType[]).map((fuel) => (
-                  <AppPressable
-                    key={fuel}
-                    onPress={() => setFuelType(fuel)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: fuelType === fuel }}
-                    className={`rounded-xl border px-3 py-2 ${fuelType === fuel ? 'border-brand bg-brand' : 'border-border bg-card'}`}
-                  >
-                    <AppText
-                      className={
-                        fuelType === fuel ? 'font-bold text-brand-foreground' : 'text-foreground'
-                      }
-                    >
-                      {fuel}
-                    </AppText>
-                  </AppPressable>
-                ))}
-              </AppView>
-              {missing.includes('fuel') && !fuelType ? (
-                <AppText className="ml-1 text-xs font-medium text-error">
-                  Choose the fuel type
-                </AppText>
-              ) : null}
-            </AppView>
+            <AppText className="text-[12px] leading-5 text-muted">
+              No need to type the make, model or fuel type: Ryno fills them in from your RC.
+            </AppText>
             <AppView className="gap-3">
               <AppText className="text-[15px] font-bold text-foreground">Vehicle documents</AppText>
               {isFleetOwner ? (
                 <AppText className="text-[13px] text-muted">
                   {FLEET_VEHICLE_DOCUMENTS_ENABLED
-                    ? `Save the vehicle first, then upload its ${
-                        fuelType === 'ELECTRIC'
-                          ? 'RC and insurance'
-                          : 'RC, insurance and pollution certificate'
-                      } from its page.`
+                    ? 'Save the vehicle first, then upload its RC, insurance and pollution certificate from its page.'
                     : 'Fleet vehicle document and photo uploads are not yet available.'}
                 </AppText>
               ) : (
@@ -965,7 +906,7 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
                     keyboardType="number-pad"
                     maxLength={10}
                   />
-                  {fuelType !== 'ELECTRIC' ? (
+                  {needsPuc ? (
                     <>
                       <PhotoUploadBox
                         label="Pollution certificate (PUC)"

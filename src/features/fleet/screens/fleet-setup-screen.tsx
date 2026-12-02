@@ -1,7 +1,8 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import {
   AppPressable,

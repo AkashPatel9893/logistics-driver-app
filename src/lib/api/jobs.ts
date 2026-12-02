@@ -86,6 +86,7 @@ export function mapJobOffer(o: any): JobOffer {
     driverEarning: o.driver_earning ?? o.driverEarning ?? null,
     paymentMode: o.payment_mode,
     paymentTiming: o.payment_timing,
+    chosenPaymentMethod: o.chosen_payment_method === 'UPI' ? 'UPI' : 'CASH',
     isPriority: Boolean(o.is_priority),
     tipAmount: Number(o.tip_amount ?? 0) || 0,
   };
@@ -163,6 +164,8 @@ function mapDriverJob(raw: any): DriverJob {
       status: raw.payment.status,
       collectedVia: raw.payment.collected_via ?? raw.payment.collectedVia ?? null,
       collectedAt: raw.payment.collected_at ?? raw.payment.collectedAt ?? null,
+      chosenMethod:
+        (raw.chosen_payment_method ?? raw.payment.chosen_payment_method) === 'UPI' ? 'UPI' : 'CASH',
     },
     pickupPhotoUrl: raw.pickup_photo_url ?? raw.pickupPhotoUrl ?? null,
     dropPhotoUrl: raw.drop_photo_url ?? raw.dropPhotoUrl ?? null,
@@ -184,6 +187,7 @@ function mapDriverJob(raw: any): DriverJob {
           addressLine1: s.address_line_1 ?? s.addressLine1 ?? null,
           addressLine2: s.address_line_2 ?? s.addressLine2 ?? null,
           landmark: s.landmark ?? null,
+          instruction: s.instruction ?? null,
           location: s.location ?? null,
           contact: s.contact ? { name: s.contact.name, phone: s.contact.phone } : null,
           arrivedAt: s.arrived_at ?? s.arrivedAt ?? null,

@@ -34,6 +34,8 @@ export interface FleetVehicle {
   plateNumber: string;
   capacityKg: number;
   fuelType?: string;
+  /** make / model / fuel_type Ryno still has to fill from the RC. */
+  missingDetails: string[];
   status?: string;
   imageUrl?: string | null;
   driver: FleetDriver | null;
@@ -68,11 +70,13 @@ export function toFleetVehicle(res: FleetVehicleResponse): FleetVehicle {
     id: res.id,
     vehicleTypeCode: res.vehicle_type_code,
     vehicleTypeName: res.vehicle_type_name,
-    make: res.make,
-    model: res.model,
+    make: res.make ?? '',
+    // Until Ryno fills the details from the RC, the type name stands in for the model.
+    model: res.model ?? res.vehicle_type_name,
     plateNumber: res.registration_number,
     capacityKg: Number(res.capacity_kg),
-    fuelType: res.fuel_type,
+    fuelType: res.fuel_type ?? undefined,
+    missingDetails: res.missing_details ?? [],
     status: res.status,
     driver: res.driver
       ? {

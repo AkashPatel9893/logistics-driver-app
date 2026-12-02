@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Alert, Modal } from 'react-native';
+import { Modal } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 
 import {
   AppKeyboardAvoidingView,

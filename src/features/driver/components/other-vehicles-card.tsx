@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert } from '@/lib/app-alert';
 
 import { AppPressable, AppText, AppView } from '@/components/ui';
 import { useSwitchVehicle } from '@/hooks/use-driver';

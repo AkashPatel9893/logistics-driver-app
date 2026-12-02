@@ -40,10 +40,7 @@ export interface AssignDriverRequest {
 export interface FleetVehicleCreateRequest {
   registration_number: string;
   vehicle_type_code: string;
-  make: string;
-  model: string;
   capacity_kg?: number;
-  fuel_type: FuelType;
   assign_driver?: AssignDriverRequest;
 }
 
@@ -84,10 +81,12 @@ export interface FleetVehicleResponse {
   registration_number: string;
   vehicle_type_code: string;
   vehicle_type_name: string;
-  make: string;
-  model: string;
+  make: string | null;
+  model: string | null;
   capacity_kg: number;
-  fuel_type: string;
+  fuel_type: string | null;
+  /** make / model / fuel_type not known yet; Ryno fills them before the vehicle can be used. */
+  missing_details?: string[];
   status: string;
   driver: FleetVehicleDriver | null;
   documents: FleetVehicleDocuments;

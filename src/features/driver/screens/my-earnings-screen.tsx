@@ -100,14 +100,6 @@ export function MyEarningsScreen() {
           />
         </AppView>
 
-        <AppView className="overflow-hidden rounded-2xl border border-border bg-card">
-          <LinkRow
-            icon="banknote"
-            title="View rate card"
-            onPress={() => router.push('/rate-card')}
-          />
-        </AppView>
-
         <SegmentedControl options={PERIODS} value={period} onChange={setPeriod} />
 
         <AppView className="gap-2.5">
@@ -138,20 +130,6 @@ export function MyEarningsScreen() {
           </AppView>
         </AppView>
 
-        {summary && (summary.tipEarnings > 0 || summary.priorityEarnings > 0) ? (
-          <AppText className="text-[13px] text-muted">
-            Includes{' '}
-            {[
-              summary.tipEarnings > 0 &&
-                `${formatRupees(summary.tipEarnings)} in customer tips (100% yours)`,
-              summary.priorityEarnings > 0 &&
-                `${formatRupees(summary.priorityEarnings)} from priority bookings`,
-            ]
-              .filter(Boolean)
-              .join(' and ')}
-            .
-          </AppText>
-        ) : null}
         {summary && summary.paidToFleet > 0 ? (
           <AppText className="text-[13px] text-muted">
             Includes {formatRupees(summary.paidToFleet)} paid to your fleet owner.

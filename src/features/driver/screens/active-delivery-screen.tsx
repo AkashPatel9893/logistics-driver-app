@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+
+import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -61,6 +63,7 @@ function addressLines(job: DriverJob, stop: 'pickup' | 'drop', label: string, ho
     dedupe(match?.addressLine1 ?? label),
     match?.addressLine2,
     match?.landmark ? `Landmark: ${match.landmark}` : null,
+    match?.instruction ? `Note: ${match.instruction}` : null,
   ].filter((line, i, all): line is string => Boolean(line) && all.indexOf(line) === i);
 }
 
@@ -168,7 +171,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
         ? `Collected via ${payment.collectedVia === 'upi' ? 'UPI' : 'cash'}`
         : isMiddleDrop
           ? 'No payment at this stop · collect at the final drop'
-          : `Collect cash ${payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'}`;
+          : `Collect ${payment.chosenMethod === 'UPI' ? 'by UPI' : 'cash'} ${payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'}`;
 
   return (
     <AppView className="flex-1 bg-background">
@@ -276,7 +279,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
           <AppText className="text-[16px] font-black text-foreground">
             {payment.mode === 'cash' && payment.status !== 'collected'
               ? formatRupees(payment.amount)
-              : formatEarning(job.driverEarning, job.fare)}
+              : formatEarning(job.driverEarning, job.fare, job.tipTotal)}
           </AppText>
         </AppView>
 

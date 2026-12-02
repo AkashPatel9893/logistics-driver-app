@@ -17,12 +17,10 @@ export function TripTracker({ completedTrips }: TripTrackerProps) {
       accessibilityLabel={`${done} of ${TARGET} trips completed`}
     >
       <AppView className="self-start rounded-md bg-brand px-2 py-1">
-        <AppText className="text-[11px] font-bold text-white">
-          Complete {TARGET} trips to start
-        </AppText>
+        <AppText className="text-[11px] font-bold text-white">Your first {TARGET} trips</AppText>
       </AppView>
       <AppText className="text-[15px] font-bold text-foreground">
-        Target: {done} of {TARGET} trips
+        {done} of {TARGET} done
       </AppText>
       <AppView row className="items-center justify-between border-t border-border/60 pt-3">
         {Array.from({ length: TARGET }, (_, i) => (
