@@ -10,10 +10,9 @@ const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
 };
 
 /**
- * Takes a photo with the camera. Every photo in the app (documents, selfies, pickup/drop proof)
- * must be captured live: picking an existing image from the gallery is not offered, so a driver
- * can't upload someone else's document or an old photo. Resolves null if the user cancels or the
- * camera can't be used.
+ * Takes a photo with the camera. Photos are captured live by default (selfies, pickup/drop proof,
+ * most documents), so a driver can't upload someone else's document or an old photo. Resolves null
+ * if the user cancels or the camera can't be used.
  */
 export async function capturePhoto(): Promise<string | null> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -38,8 +37,8 @@ export async function capturePhoto(): Promise<string | null> {
 }
 
 /**
- * Picks an existing photo from the gallery. Only for a fleet owner's vehicle papers (RC, insurance,
- * pollution), which owners often already have on the phone; a rider's own documents stay camera-only.
+ * Picks an existing photo from the gallery. Offered for a fleet owner's vehicle papers (RC,
+ * insurance, pollution) and the driving licence, which people often already have on the phone.
  */
 export async function pickPhotoFromLibrary(): Promise<string | null> {
   // The system photo picker needs no storage permission.

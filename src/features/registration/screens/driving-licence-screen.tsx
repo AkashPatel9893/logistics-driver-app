@@ -1,15 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { AppKeyboardAwareScrollView, AppText, AppView, TextField } from '@/components/ui';
+import {
+  AppKeyboardAwareScrollView,
+  AppPressable,
+  AppText,
+  AppView,
+  Icon,
+  TextField,
+} from '@/components/ui';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useLocalPhoto } from '@/features/driver/hooks/use-local-photo';
 import { getErrorMessage } from '@/lib/api/api-error';
+import { readLicencePhoto } from '@/lib/licence-ocr';
 import { formatDateInput, toIsoDate } from '@/lib/api/onboarding';
 
 import {
-  DocPhotoSlot,
+  LicencePhotoCard,
+  type LicenceReading,
   DocumentStatusNote,
   StickyFooter,
   SubmittedPhotos,
@@ -34,15 +43,47 @@ export function DrivingLicenceScreen() {
   const locked = state === 'verified' && !update;
   const submit = useSubmitDriverDocument();
   // Kept on the phone until submitted, so closing the app mid-step loses nothing.
-  const front = useLocalPhoto('licence.front');
-  const back = useLocalPhoto('licence.back');
+  // Camera or gallery: many drivers already have a photo or scan of their licence.
+  const front = useLocalPhoto('licence.front', { allowLibrary: true });
   const [number, setNumber] = useDraftText('licence.number');
   const [expiry, setExpiry] = useDraftText('licence.expiry');
   const [error, setError] = useState<string>();
 
+  // Reading the photo fills the number and validity, unless the driver typed something else.
+  const [reading, setReading] = useState<LicenceReading>('idle');
+  const [showSample, setShowSample] = useState(false);
+  const autoFilled = useRef({ number: '', expiry: '' });
+  const readUri = useRef(front.uri); // a photo restored from an earlier visit isn't re-read
+  useEffect(() => {
+    const uri = front.uri;
+    if (!uri || uri === readUri.current) return;
+    readUri.current = uri;
+    let live = true;
+    setReading('busy');
+    void readLicencePhoto(uri).then((found) => {
+      if (!live || readUri.current !== uri) return;
+      if (!found || (!found.number && !found.validTill)) return setReading('unread');
+      const free = (value: string, auto: string) => !value || value === auto;
+      if (found.number && free(number, autoFilled.current.number)) {
+        setNumber(found.number);
+        autoFilled.current.number = found.number;
+      }
+      if (found.validTill && free(expiry, autoFilled.current.expiry)) {
+        setExpiry(found.validTill);
+        autoFilled.current.expiry = found.validTill;
+      }
+      setReading(found.number || found.validTill ? 'filled' : 'unread');
+    });
+    return () => {
+      live = false;
+    };
+    // Runs per new photo only; the typed values are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front.uri]);
+
   const expiryIso = toIsoDate(expiry);
   const numberValid = number.length >= 10;
-  const canSubmit = Boolean(front.uri && back.uri && numberValid && expiryIso);
+  const canSubmit = Boolean(front.uri && numberValid && expiryIso);
 
   const handleSubmit = () => {
     // A quick double tap must not send the document twice.
@@ -56,7 +97,6 @@ export function DrivingLicenceScreen() {
         identifier: number,
         expiryDate: expiryIso,
         fileUri: front.uri!,
-        backFileUri: back.uri,
       },
       {
         onSuccess: () => {
@@ -70,7 +110,10 @@ export function DrivingLicenceScreen() {
   };
 
   return (
-    <SetupScreenLayout title="Driving Licence" subtitle="Both sides and the licence number">
+    <SetupScreenLayout
+      title="Driving Licence"
+      subtitle="One photo of the front. We fill in the rest."
+    >
       <AppKeyboardAwareScrollView contentContainerClassName="gap-4 px-5 pb-10 pt-4">
         <DocumentStatusNote
           state={state}
@@ -82,67 +125,82 @@ export function DrivingLicenceScreen() {
 
         {/* Verified: only what is on file (and the photos, if sent from this phone). */}
         {locked ? (
-          <SubmittedPhotos uris={[front.uri, back.uri]} />
+          <SubmittedPhotos uris={[front.uri]} />
         ) : (
           <>
-            <DocPhotoSlot
-              title="Front side of your DL"
+            <LicencePhotoCard
               uri={front.uri}
-              onPick={front.pick}
-              disabled={locked || submit.isPending}
-            />
-            <DocPhotoSlot
-              title="Back side of your DL"
-              hint="Upload the back side even if it is blank."
-              uri={back.uri}
-              onPick={back.pick}
-              disabled={locked || submit.isPending}
+              reading={reading}
+              onPick={(source) => void front.pickFrom(source)}
+              disabled={submit.isPending}
             />
 
-            <TextField
-              variant="outlined"
-              label="Enter Driving Licence number"
-              required
-              value={number}
-              onChangeText={(t) =>
-                setNumber(
-                  t
-                    .toUpperCase()
-                    .replace(/[^A-Z0-9]/g, '')
-                    .slice(0, 16),
-                )
-              }
-              placeholder="KA0520190012345"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              hint="Eg: KA1234567899029 · Special characters are not allowed"
-            />
+            {front.uri ? null : (
+              <TipsCard
+                title="For quick approval"
+                tips={[
+                  'Lay the card flat in good light, all four corners in view',
+                  'No blur, glare or fingers over the text',
+                ]}
+              />
+            )}
 
-            <DocumentPreview
-              kind="dl"
-              caption="Your licence number is printed near the top, after 'DL No'. Type it without spaces or dashes. The 'Valid Till' date goes in the next field."
-            />
+            <AppView className="mt-2 gap-4">
+              <AppText
+                accessibilityRole="header"
+                className="text-[17px] font-extrabold text-foreground"
+              >
+                Licence details
+              </AppText>
+              <TextField
+                variant="outlined"
+                label="Driving licence number"
+                required
+                value={number}
+                onChangeText={(t) =>
+                  setNumber(
+                    t
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '')
+                      .slice(0, 16),
+                  )
+                }
+                placeholder="KA0520190012345"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                hint="Printed after 'DL No'. Letters and numbers only."
+              />
+              <TextField
+                variant="outlined"
+                label="Valid until"
+                required
+                value={expiry}
+                onChangeText={(v) => setExpiry(formatDateInput(v))}
+                placeholder="DD/MM/YYYY"
+                keyboardType="number-pad"
+                maxLength={10}
+                hint="The 'Valid Till' date on your licence"
+              />
 
-            <TextField
-              variant="outlined"
-              label="Licence valid until"
-              required
-              value={expiry}
-              onChangeText={(v) => setExpiry(formatDateInput(v))}
-              placeholder="DD/MM/YYYY"
-              keyboardType="number-pad"
-              maxLength={10}
-              hint="The 'Valid till' date printed on your licence"
-            />
-
-            <TipsCard
-              title="For quick approval"
-              tips={[
-                'Place the card on a flat, dark surface in good light',
-                'All four corners and every detail must be visible',
-                'No blur, glare or fingers covering the text',
-              ]}
-            />
+              <AppPressable
+                onPress={() => setShowSample((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showSample }}
+                className="flex-row items-center gap-2 self-start py-1"
+              >
+                <Icon name="questionmark.circle" size={16} color="#2563eb" />
+                <AppText className="text-[13px] font-semibold text-[#2563eb]">
+                  Where do I find these?
+                </AppText>
+                <Icon name={showSample ? 'chevron.up' : 'chevron.down'} size={14} color="#2563eb" />
+              </AppPressable>
+              {showSample ? (
+                <DocumentPreview
+                  kind="dl"
+                  caption="The number follows 'DL No' near the top. Type it without spaces or dashes. 'Valid Till' is just below it."
+                />
+              ) : null}
+            </AppView>
           </>
         )}
 

@@ -432,3 +432,33 @@ Temporary vehicles were removed after each run.
   is typed (the button stays for a retry). Closing the keyboard used to move "Resend code to
   receiver" under the finger aimed at the confirm button. Resending now asks first, since it sends
   an SMS.
+- **Driving licence, front photo only (2 December):** the backend needs only the front photo
+  and the valid-until date (the number is optional there, but it is what runs the instant provider
+  check, so the app still asks for it). The back photo is gone from the screen and from My
+  documents; nothing is uploaded with side "back" for the licence.
+- **Licence read from the photo (2 December):** after the front photo is taken, the phone reads it
+  (expo-text-extractor: Google ML Kit on Android, Apple Vision on iOS, on the device, nothing sent
+  anywhere) and fills the licence number and the "Valid till" date, never over something the driver
+  typed. A filled-in field shows no extra note; the date of birth is read but not shown or sent
+  (the document API has no date of birth). The parser is
+  `src/lib/licence-ocr.ts`. The module is native: an app built before it was added just skips the
+  reading. A blurry photo shows "Couldn't read the details" and the fields stay as they were.
+- **Licence from the gallery (2 December):** the licence photo can be taken or chosen from the
+  gallery; it's read the same way. Other driver documents stay camera-only.
+- **Licence screen layout (2 December):** photo first, in a card-shaped scan frame with "Take photo"
+  and "Gallery" buttons side by side (Retake on the photo offers both). "Reading your licence…"
+  sits on the photo while it's read. Tips show only until a photo is added. The number and date
+  are grouped under "Licence details", and the sample card folds away behind "Where do I find
+  these?". The component is `components/licence-photo-card.tsx`.
+- **Add your vehicle layout (2 December):** the form is numbered steps in cards: 1 Your vehicle
+  (type, registration number with a sample plate), 2 Who owns it (two option cards; owner name and
+  mobile when someone else owns it), 3 Vehicle documents ("x of 3 added"; RC, insurance and PUC each
+  with a sample picture, the date under its photo, and a tick once done). Save vehicle is pinned
+  at the bottom with any error above it.
+- **PAN & Aadhaar read from the photo (2 December):** the same scan-frame card as the licence, with
+  camera or gallery (it was camera only). The PAN and the 12-digit Aadhaar number are read on the
+  phone (`src/lib/id-card-ocr.ts`) and filled in unless the driver typed something else; the
+  Aadhaar VID is skipped, and a card that prints only the last 4 digits asks for the full number.
+  An Aadhaar number must pass its check digit (Verhoeff) before Submit turns on. "Where do I find
+  it?" shows the sample card. Aadhaar is front photo only, like the licence: the
+  back photo was removed (the backend checks only the front).

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 
 import { readDraftPhoto, saveDraftPhoto } from '@/features/registration/drafts';
-import { capturePhoto, captureOrPickPhoto } from '@/lib/photo-capture';
+import { capturePhoto, captureOrPickPhoto, pickPhotoFromLibrary } from '@/lib/photo-capture';
 
 export interface LocalPhoto {
   /** Local file URI of the chosen photo; sent to the backend when the form is submitted. */
   uri: string | null;
   pick: () => Promise<void>;
+  /** Straight to the camera or the gallery, for screens with a button for each. */
+  pickFrom: (source: 'camera' | 'library' | 'either') => Promise<void>;
 }
 
 /**
@@ -17,10 +19,14 @@ export interface LocalPhoto {
  */
 export function useLocalPhoto(draftKey?: string, { allowLibrary = false } = {}): LocalPhoto {
   const [uri, setUri] = useState<string | null>(() => (draftKey ? readDraftPhoto(draftKey) : null));
-  const pick = async () => {
-    const picked = await (allowLibrary ? captureOrPickPhoto() : capturePhoto());
+  const keep = async (picked: string | null) => {
     if (!picked) return;
     setUri(draftKey ? await saveDraftPhoto(draftKey, picked) : picked);
   };
-  return { uri, pick };
+  const pick = async () => keep(await (allowLibrary ? captureOrPickPhoto() : capturePhoto()));
+  const pickFrom = async (source: 'camera' | 'library' | 'either') => {
+    if (!allowLibrary || source === 'camera') return keep(await capturePhoto());
+    return keep(await (source === 'library' ? pickPhotoFromLibrary() : captureOrPickPhoto()));
+  };
+  return { uri, pick, pickFrom };
 }

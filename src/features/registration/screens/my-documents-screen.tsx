@@ -35,7 +35,7 @@ const DOCUMENTS: DocumentEntry[] = [
   {
     type: 'DRIVING_LICENCE',
     title: 'Driving licence',
-    photoKeys: ['licence.front', 'licence.back'],
+    photoKeys: ['licence.front'],
     route: '/register-licence?update=1' as Href,
   },
   {
@@ -47,7 +47,7 @@ const DOCUMENTS: DocumentEntry[] = [
   {
     type: 'AADHAAR',
     title: 'Aadhaar card',
-    photoKeys: ['aadhaar.front', 'aadhaar.back'],
+    photoKeys: ['aadhaar.front'],
     route: '/register-identity?update=1&type=AADHAAR' as Href,
   },
   {

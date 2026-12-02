@@ -11,6 +11,8 @@ export interface PhotoUploadBoxProps {
   error?: string;
   className?: string;
   variant?: 'dashed' | 'compact';
+  /** A picture of the document (bundled asset), shown in the empty dashed box. */
+  illustration?: number;
 }
 
 export function PhotoUploadBox({
@@ -23,6 +25,7 @@ export function PhotoUploadBox({
   error,
   className = '',
   variant = 'dashed',
+  illustration,
 }: PhotoUploadBoxProps) {
   const isCompact = variant === 'compact';
 
@@ -78,6 +81,44 @@ export function PhotoUploadBox({
             <AppText className="mt-0.5 text-[12px] leading-4 text-muted">{hint}</AppText>
           </AppView>
         </AppPressable>
+      ) : illustration != null ? (
+        // Empty: the example in full view, labelled EXAMPLE, with the camera button under it, so
+        // it reads as what to photograph, not as a photo already added.
+        <AppView className="w-full gap-3 rounded-2xl border-2 border-dashed border-border bg-surface/60 p-3">
+          <AppView className="overflow-hidden rounded-xl border border-border/60 bg-white">
+            <AppImage
+              source={illustration}
+              contentFit="contain"
+              transition={0}
+              accessibilityLabel={`Example: ${(title ?? label ?? 'document').replace(/^Add /, '')}`}
+              className="h-36 w-full"
+            />
+            <AppView
+              row
+              className="absolute left-2 top-2 items-center gap-1 rounded-full bg-[#2563eb] px-2.5 py-1"
+            >
+              <AppText className="text-[10px] font-extrabold uppercase tracking-wider text-white">
+                Example
+              </AppText>
+            </AppView>
+          </AppView>
+          <AppPressable
+            onPress={onSelectPhoto}
+            disabled={uploading}
+            pressScale={0.98}
+            accessibilityLabel={title ?? label ?? 'Add photo'}
+            className="flex-row items-center justify-center gap-2 rounded-full bg-brand py-3"
+          >
+            {uploading ? (
+              <AppSpinner size="small" tone="brand-foreground" />
+            ) : (
+              <Icon name="camera" size={17} tone="brand-foreground" />
+            )}
+            <AppText className="text-[14px] font-bold text-brand-foreground">
+              {title || 'Add photo'}
+            </AppText>
+          </AppPressable>
+        </AppView>
       ) : (
         <AppPressable
           onPress={onSelectPhoto}

@@ -6,6 +6,7 @@ import { Alert } from '@/lib/app-alert';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
 import {
+  AppImage,
   AppKeyboardAwareScrollView,
   AppPressable,
   AppSpinner,
@@ -14,6 +15,7 @@ import {
   Button,
   Icon,
   TextField,
+  type IconName,
 } from '@/components/ui';
 import {
   useDriverProfile,
@@ -35,6 +37,7 @@ import { OtherVehiclesCard } from '../components/other-vehicles-card';
 import { OtherVehiclePapers } from '../components/other-vehicle-papers';
 import { useOnboardingStatus } from '@/features/registration/use-registration';
 import { PhotoUploadBox } from '../components/photo-upload-box';
+import { StickyFooter } from '@/features/registration/components';
 import { useLocalPhoto } from '../hooks/use-local-photo';
 import type { DriverProfile, FuelType, VehicleTypeOption } from '@/lib/api/models';
 import { ApiError, getErrorMessage } from '@/lib/api/api-error';
@@ -42,6 +45,7 @@ import { documentSentMessage, formatDateInput, toIsoDate } from '@/lib/api/onboa
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 import { VehicleImage } from '../components/vehicle-image';
+import { cn } from '@/lib/cn';
 import { goBack } from '@/lib/go-back';
 import { normalizePhoneInput } from '@/lib/format';
 import { goToNextStep } from '@/features/registration/next-step';
@@ -90,6 +94,11 @@ function capacityOptionsFor(maxPayloadKg: number | null): { value: number; label
 function toFormDate(iso: string | null | undefined): string {
   return iso ? iso.split('-').reverse().join('/') : '';
 }
+
+const PLATE_SAMPLE = require('@/assets/images/driver/sample-number-plate.webp');
+const INSURANCE_ART = require('@/assets/images/driver/insurance-illustration.webp');
+const PUC_ART = require('@/assets/images/driver/puc-illustration.webp');
+const RC_SAMPLE = require('@/assets/images/driver/sample-rc.webp');
 
 const DOC_LABEL: Record<string, string> = { RC: 'RC', INSURANCE: 'Insurance', PUC: 'PUC' };
 
@@ -214,6 +223,14 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
   // A fleet vehicle is read-only here: its owner looks after it and its papers.
   const isFleetVehicle = saved?.isFleet === true;
   const showForm = !isFleetVehicle && (!complete || editing);
+  // The add/update form (not the saved summary, not the fleet-owner link form) gets a pinned Save.
+  const showVehicleForm = (showForm || joiningFleet) && ownershipType !== 'FLEET';
+  const saving = addFleetVehicle.isPending || saveVehicle.isPending;
+  const docsAdded = [
+    Boolean(rc.uri),
+    Boolean(insurance.uri && toIsoDate(insuranceExpiry)),
+    needsPuc ? Boolean(puc.uri && toIsoDate(pucExpiry)) : null,
+  ].filter((done) => done === true).length;
 
   // Fitness and permits: the backend's checklist names them when this vehicle needs them (by type,
   // or fitness for a vehicle over 15 years); the type's flags cover the time before it does.
@@ -622,153 +639,169 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
           </AppView>
         ) : (
           <>
-            {/* Vehicle type: a driver already picked it on Select Vehicle */}
-            {!isFleetOwner && selectedType ? (
-              <AppView
-                row
-                className="items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3.5"
-              >
-                <AppView row className="items-center gap-3">
-                  <VehicleImage
-                    imageUrl={selectedType.imageUrl}
-                    type={selectedType.code || selectedType.name}
-                    className="h-10 w-14"
-                  />
-                  <AppView>
-                    <AppText className="text-[12px] text-muted">Vehicle type</AppText>
-                    <AppText className="text-[15px] font-bold text-foreground">
-                      {selectedType.name}
-                    </AppText>
-                  </AppView>
-                </AppView>
-                {current ? null : (
-                  <AppPressable onPress={() => router.push('/register-vehicle-type')} hitSlop={8}>
-                    <AppText className="text-[13px] font-bold text-[#2563eb]">Change</AppText>
-                  </AppPressable>
-                )}
-              </AppView>
-            ) : (
-              <AppView>
-                <AppText className="mb-2 text-[13px] font-semibold text-foreground-secondary">
-                  Vehicle type
-                </AppText>
-                <AppPressable
-                  onPress={() => {
-                    KeyboardController.dismiss();
-                    setShowTypePicker((prev) => !prev);
-                  }}
-                  className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+            <FormSection step={1} title="Your vehicle">
+              {/* Vehicle type: a driver already picked it on Select Vehicle */}
+              {!isFleetOwner && selectedType ? (
+                <AppView
+                  row
+                  className="items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3.5"
                 >
                   <AppView row className="items-center gap-3">
-                    {selectedType ? (
-                      <VehicleImage
-                        imageUrl={selectedType.imageUrl}
-                        type={selectedType.code || selectedType.name}
-                        className="h-10 w-14"
-                      />
-                    ) : (
-                      <Icon name="box.truck" size={20} tone="brand" />
-                    )}
-                    <AppText className="text-[15px] font-semibold text-foreground">
-                      {selectedType?.name || 'Select vehicle type'}
+                    <VehicleImage
+                      imageUrl={selectedType.imageUrl}
+                      type={selectedType.code || selectedType.name}
+                      className="h-10 w-14"
+                    />
+                    <AppView>
+                      <AppText className="text-[12px] text-muted">Vehicle type</AppText>
+                      <AppText className="text-[15px] font-bold text-foreground">
+                        {selectedType.name}
+                      </AppText>
+                    </AppView>
+                  </AppView>
+                  {current ? null : (
+                    <AppPressable onPress={() => router.push('/register-vehicle-type')} hitSlop={8}>
+                      <AppText className="text-[13px] font-bold text-[#2563eb]">Change</AppText>
+                    </AppPressable>
+                  )}
+                </AppView>
+              ) : (
+                <AppView>
+                  <AppText className="mb-2 text-[13px] font-semibold text-foreground-secondary">
+                    Vehicle type
+                  </AppText>
+                  <AppPressable
+                    onPress={() => {
+                      KeyboardController.dismiss();
+                      setShowTypePicker((prev) => !prev);
+                    }}
+                    className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+                  >
+                    <AppView row className="items-center gap-3">
+                      {selectedType ? (
+                        <VehicleImage
+                          imageUrl={selectedType.imageUrl}
+                          type={selectedType.code || selectedType.name}
+                          className="h-10 w-14"
+                        />
+                      ) : (
+                        <Icon name="box.truck" size={20} tone="brand" />
+                      )}
+                      <AppText className="text-[15px] font-semibold text-foreground">
+                        {selectedType?.name || 'Select vehicle type'}
+                      </AppText>
+                    </AppView>
+                    <Icon
+                      name={showTypePicker ? 'chevron.up' : 'chevron.down'}
+                      size={18}
+                      tone="icon-subtle"
+                    />
+                  </AppPressable>
+
+                  {showTypePicker ? (
+                    <AppView className="mt-2 rounded-2xl border border-border bg-card p-2 shadow-md">
+                      {vehicleTypes.map((type) => (
+                        <AppPressable
+                          key={type.id}
+                          onPress={() => {
+                            setTypeId(type.id);
+                            setCapacityKg(type.capacityKg);
+                            setShowTypePicker(false);
+                          }}
+                          className={`flex-row items-center justify-between rounded-xl px-3 py-2.5 ${
+                            typeId === type.id
+                              ? 'bg-[#FF5722]/10'
+                              : 'active:bg-neutral-100 dark:active:bg-neutral-800'
+                          }`}
+                        >
+                          <AppView row className="flex-1 items-center gap-3">
+                            <VehicleImage
+                              imageUrl={type.imageUrl}
+                              type={type.code || type.name}
+                              className="h-9 w-12"
+                            />
+                            <AppText
+                              className={`text-[14px] ${
+                                typeId === type.id
+                                  ? 'font-bold text-[#FF5722]'
+                                  : 'font-medium text-foreground'
+                              }`}
+                            >
+                              {type.name}
+                            </AppText>
+                          </AppView>
+                          <AppText className="text-[12px] text-muted">
+                            {type.capacityKg == null ? '—' : `${type.capacityKg} kg`}
+                          </AppText>
+                        </AppPressable>
+                      ))}
+                    </AppView>
+                  ) : null}
+                </AppView>
+              )}
+
+              {/* Registration number */}
+              <AppView>
+                <TextField
+                  variant="outlined"
+                  label="Registration number"
+                  required
+                  value={plateLocked && saved ? saved.plateNumber : plateNumber}
+                  onChangeText={(t) => setPlateNumber(t.toUpperCase())}
+                  editable={!plateLocked}
+                  placeholder="e.g. MH 01 XX 1234"
+                  autoCapitalize="characters"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  error={
+                    missing.includes('plate') &&
+                    plateNumber.replace(/[^A-Z0-9]/gi, '').length < 6 &&
+                    !plateLocked
+                      ? 'Enter the number as printed on the RC'
+                      : undefined
+                  }
+                  hint={
+                    plateLocked
+                      ? 'The number cannot be changed. To use another vehicle, contact support.'
+                      : undefined
+                  }
+                  leading={<Icon name="tag.fill" size={18} tone="icon-subtle" />}
+                  inputClassName="text-[15px]"
+                />
+                {plateLocked ? null : (
+                  <AppView row className="mt-3 items-center gap-3 rounded-2xl bg-surface p-3">
+                    <AppImage
+                      source={PLATE_SAMPLE}
+                      contentFit="contain"
+                      transition={0}
+                      accessibilityLabel="Sample number plate reading MH 01 XX 1234"
+                      style={{ width: 104, aspectRatio: 2 }}
+                    />
+                    <AppText className="flex-1 text-[12px] leading-4 text-muted">
+                      Type it as it is on your plate or RC. Spaces are fine.
                     </AppText>
                   </AppView>
-                  <Icon
-                    name={showTypePicker ? 'chevron.up' : 'chevron.down'}
-                    size={18}
-                    tone="icon-subtle"
-                  />
-                </AppPressable>
-
-                {showTypePicker ? (
-                  <AppView className="mt-2 rounded-2xl border border-border bg-card p-2 shadow-md">
-                    {vehicleTypes.map((type) => (
-                      <AppPressable
-                        key={type.id}
-                        onPress={() => {
-                          setTypeId(type.id);
-                          setCapacityKg(type.capacityKg);
-                          setShowTypePicker(false);
-                        }}
-                        className={`flex-row items-center justify-between rounded-xl px-3 py-2.5 ${
-                          typeId === type.id
-                            ? 'bg-[#FF5722]/10'
-                            : 'active:bg-neutral-100 dark:active:bg-neutral-800'
-                        }`}
-                      >
-                        <AppView row className="flex-1 items-center gap-3">
-                          <VehicleImage
-                            imageUrl={type.imageUrl}
-                            type={type.code || type.name}
-                            className="h-9 w-12"
-                          />
-                          <AppText
-                            className={`text-[14px] ${
-                              typeId === type.id
-                                ? 'font-bold text-[#FF5722]'
-                                : 'font-medium text-foreground'
-                            }`}
-                          >
-                            {type.name}
-                          </AppText>
-                        </AppView>
-                        <AppText className="text-[12px] text-muted">
-                          {type.capacityKg == null ? '—' : `${type.capacityKg} kg`}
-                        </AppText>
-                      </AppPressable>
-                    ))}
-                  </AppView>
-                ) : null}
+                )}
               </AppView>
-            )}
-
-            {/* Registration number */}
-            <AppView>
-              <TextField
-                variant="outlined"
-                label="Registration number"
-                required
-                value={plateLocked && saved ? saved.plateNumber : plateNumber}
-                onChangeText={(t) => setPlateNumber(t.toUpperCase())}
-                editable={!plateLocked}
-                placeholder="e.g. KA 03 MX 2814"
-                autoCapitalize="characters"
-                returnKeyType="next"
-                submitBehavior="submit"
-                error={
-                  missing.includes('plate') &&
-                  plateNumber.replace(/[^A-Z0-9]/gi, '').length < 6 &&
-                  !plateLocked
-                    ? 'Enter the number as printed on the RC'
-                    : undefined
-                }
-                hint={
-                  plateLocked
-                    ? 'The number cannot be changed. To use another vehicle, contact support.'
-                    : 'Enter the number exactly as shown on your RC.'
-                }
-                leading={<Icon name="tag.fill" size={18} tone="icon-subtle" />}
-                inputClassName="text-[15px]"
-              />
-            </AppView>
+            </FormSection>
 
             {asksOwner ? (
-              <AppView className="gap-3">
-                <AppText className="text-[13px] font-semibold text-foreground-secondary">
-                  Who owns this vehicle?
-                </AppText>
-                <AppView row className="gap-2">
-                  {[
-                    { value: 'self', label: 'I own it' },
-                    { value: 'other', label: 'Someone else' },
-                  ].map((option) => (
-                    <Chip
-                      key={option.value}
-                      label={option.label}
-                      selected={ownedBy === option.value}
-                      onPress={() => setOwnedBy(option.value)}
-                    />
-                  ))}
+              <FormSection step={2} title="Who owns it?">
+                <AppView className="gap-2.5">
+                  <OwnerOption
+                    icon="person.fill"
+                    title="I own it"
+                    detail="The RC is in my name"
+                    selected={ownedBy === 'self'}
+                    onPress={() => setOwnedBy('self')}
+                  />
+                  <OwnerOption
+                    icon="building.2"
+                    title="Someone else"
+                    detail="Family, a friend or a business"
+                    selected={ownedBy === 'other'}
+                    onPress={() => setOwnedBy('other')}
+                  />
                 </AppView>
                 {ownedByOther ? (
                   <>
@@ -809,7 +842,7 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
                     />
                   </>
                 ) : null}
-              </AppView>
+              </FormSection>
             ) : null}
 
             {/* Vehicle capacity: fleet owners only (a driver's comes from the vehicle type) */}
@@ -872,11 +905,20 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
               </AppView>
             ) : null}
 
-            <AppText className="text-[12px] leading-5 text-muted">
-              No need to type the make, model or fuel type: Ryno fills them in from your RC.
-            </AppText>
-            <AppView className="gap-3">
-              <AppText className="text-[15px] font-bold text-foreground">Vehicle documents</AppText>
+            <FormSection
+              step={asksOwner ? 3 : 2}
+              title="Vehicle documents"
+              subtitle={
+                isFleetOwner ? undefined : 'Ryno reads the make, model and fuel type from your RC.'
+              }
+              right={
+                isFleetOwner ? null : (
+                  <AppText className="text-[12px] font-bold text-muted">
+                    {docsAdded} of {requiredDocs.length} added
+                  </AppText>
+                )
+              }
+            >
               {isFleetOwner ? (
                 <AppText className="text-[13px] text-muted">
                   {FLEET_VEHICLE_DOCUMENTS_ENABLED
@@ -885,81 +927,85 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
                 </AppText>
               ) : (
                 <AppView className="gap-4">
-                  <PhotoUploadBox
-                    label="Registration certificate (RC)"
-                    title="Add RC photo"
-                    photoUri={rc.uri}
-                    onSelectPhoto={rc.pick}
-                  />
-                  <PhotoUploadBox
-                    label="Insurance"
-                    title="Add insurance photo"
-                    photoUri={insurance.uri}
-                    onSelectPhoto={insurance.pick}
-                  />
-                  <TextField
-                    variant="outlined"
-                    label="Insurance expiry date"
-                    placeholder="DD/MM/YYYY"
-                    value={insuranceExpiry}
-                    onChangeText={(value) => setInsuranceExpiry(formatDateInput(value))}
-                    keyboardType="number-pad"
-                    maxLength={10}
-                  />
+                  <DocCard title="Registration certificate (RC)" done={Boolean(rc.uri)}>
+                    <PhotoUploadBox
+                      title="Add RC photo"
+                      photoUri={rc.uri}
+                      onSelectPhoto={rc.pick}
+                      illustration={RC_SAMPLE}
+                    />
+                  </DocCard>
+                  <DocCard
+                    title="Insurance"
+                    done={Boolean(insurance.uri && toIsoDate(insuranceExpiry))}
+                  >
+                    <PhotoUploadBox
+                      title="Add insurance photo"
+                      photoUri={insurance.uri}
+                      onSelectPhoto={insurance.pick}
+                      illustration={INSURANCE_ART}
+                    />
+                    <TextField
+                      variant="outlined"
+                      label="Valid until"
+                      placeholder="DD/MM/YYYY"
+                      value={insuranceExpiry}
+                      onChangeText={(value) => setInsuranceExpiry(formatDateInput(value))}
+                      keyboardType="number-pad"
+                      maxLength={10}
+                    />
+                  </DocCard>
                   {needsPuc ? (
-                    <>
+                    <DocCard
+                      title="Pollution certificate (PUC)"
+                      done={Boolean(puc.uri && toIsoDate(pucExpiry))}
+                    >
                       <PhotoUploadBox
-                        label="Pollution certificate (PUC)"
                         title="Add PUC photo"
                         photoUri={puc.uri}
                         onSelectPhoto={puc.pick}
+                        illustration={PUC_ART}
                       />
                       <TextField
                         variant="outlined"
-                        label="PUC expiry date"
+                        label="Valid until"
                         placeholder="DD/MM/YYYY"
                         value={pucExpiry}
                         onChangeText={(value) => setPucExpiry(formatDateInput(value))}
                         keyboardType="number-pad"
                         maxLength={10}
                       />
-                    </>
+                    </DocCard>
                   ) : null}
-                  <AppText className="text-[12px] text-muted">
-                    Some vehicle types also require a fitness certificate or permit before approval.
+                  <AppText className="text-[12px] leading-4 text-muted">
+                    Some vehicle types also need a fitness certificate or permit before approval.
                   </AppText>
                 </AppView>
               )}
-            </AppView>
-
-            {error ? (
-              <AppText className="text-[13px] font-medium text-error">{error}</AppText>
-            ) : null}
-
-            {/* Save vehicle button */}
-            <AppView className="mt-4 gap-3">
-              <Button
-                variant="brand"
-                label={
-                  addFleetVehicle.isPending || saveVehicle.isPending ? 'Saving...' : 'Save vehicle'
-                }
-                onPress={handleSave}
-                disabled={addFleetVehicle.isPending || saveVehicle.isPending}
-                loading={addFleetVehicle.isPending || saveVehicle.isPending}
-                size="lg"
-                textClassName="font-extrabold text-base"
-              />
-              <AppText className="text-center text-[12px] text-muted">
-                {isFleetOwner
-                  ? FLEET_VEHICLE_DOCUMENTS_ENABLED
-                    ? 'You add the documents next, and a driver once they are verified.'
-                    : 'Fleet documents are not yet available in the app.'
-                  : 'Your documents will be submitted for verification.'}
-              </AppText>
-            </AppView>
+            </FormSection>
           </>
         )}
       </AppKeyboardAwareScrollView>
+      {showVehicleForm ? (
+        <StickyFooter
+          label={saving ? 'Saving…' : 'Save vehicle'}
+          onPress={handleSave}
+          disabled={saving}
+          loading={saving}
+        >
+          {error ? (
+            <AppText className="text-center text-[13px] font-medium text-error">{error}</AppText>
+          ) : (
+            <AppText className="text-center text-[12px] text-muted">
+              {isFleetOwner
+                ? FLEET_VEHICLE_DOCUMENTS_ENABLED
+                  ? 'You add the documents next, and a driver once they are verified.'
+                  : 'Fleet documents are not yet available in the app.'
+                : 'Your documents go for verification when you save.'}
+            </AppText>
+          )}
+        </StickyFooter>
+      ) : null}
       {/* Outside the form's branches: it asks the fleet owner who drives the vehicle just saved. */}
       <DriverChoiceSheet
         visible={showDriverChoice}
@@ -970,6 +1016,116 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
         onLater={finishAfterSave}
       />
     </SetupScreenLayout>
+  );
+}
+
+/** One numbered step of the form: a card with a heading. */
+function FormSection({
+  step,
+  title,
+  subtitle,
+  right,
+  children,
+}: {
+  step: number;
+  title: string;
+  subtitle?: string;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <AppView className="gap-4 rounded-[24px] border border-border/80 bg-card p-4 shadow-sm">
+      <AppView row className="items-start gap-3">
+        <AppView className="size-7 items-center justify-center rounded-full bg-foreground">
+          <AppText className="text-[13px] font-extrabold text-background">{step}</AppText>
+        </AppView>
+        <AppView className="flex-1 pt-0.5">
+          <AppText
+            accessibilityRole="header"
+            className="text-[16px] font-extrabold text-foreground"
+          >
+            {title}
+          </AppText>
+          {subtitle ? (
+            <AppText className="mt-0.5 text-[12px] leading-4 text-muted">{subtitle}</AppText>
+          ) : null}
+        </AppView>
+        {right ? <AppView className="pt-1">{right}</AppView> : null}
+      </AppView>
+      {children}
+    </AppView>
+  );
+}
+
+/** A choice card for who owns the vehicle. */
+function OwnerOption({
+  icon,
+  title,
+  detail,
+  selected,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  detail: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <AppPressable
+      onPress={onPress}
+      pressScale={0.98}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      className={cn(
+        'flex-row items-center gap-3 rounded-2xl border p-3.5',
+        selected ? 'border-brand bg-brand/5' : 'border-border bg-surface',
+      )}
+    >
+      <AppView
+        style={{ width: 40, height: 40, borderRadius: 20 }}
+        className={cn('items-center justify-center', selected ? 'bg-brand' : 'bg-surface-muted')}
+      >
+        <Icon name={icon} size={18} tone={selected ? 'brand-foreground' : 'icon-subtle'} />
+      </AppView>
+      <AppView className="flex-1">
+        <AppText className="text-[15px] font-bold text-foreground">{title}</AppText>
+        <AppText className="text-[12px] text-muted">{detail}</AppText>
+      </AppView>
+      <AppView
+        className={cn(
+          'size-5 items-center justify-center rounded-full border-2',
+          selected ? 'border-brand' : 'border-border-strong',
+        )}
+      >
+        {selected ? <AppView className="size-2.5 rounded-full bg-brand" /> : null}
+      </AppView>
+    </AppPressable>
+  );
+}
+
+/** One document: its name with a tick once the photo (and date, where asked) is in. */
+function DocCard({
+  title,
+  done,
+  children,
+}: {
+  title: string;
+  done: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <AppView className="gap-3">
+      <AppView row className="items-center gap-2">
+        <Icon
+          name={done ? 'checkmark.circle.fill' : 'document'}
+          size={17}
+          tone={done ? 'success' : 'icon-subtle'}
+        />
+        <AppText className="flex-1 text-[14px] font-bold text-foreground">{title}</AppText>
+      </AppView>
+      {children}
+    </AppView>
   );
 }
 

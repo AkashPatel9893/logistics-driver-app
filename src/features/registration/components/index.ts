@@ -6,3 +6,4 @@ export * from './sticky-footer';
 export * from './step-row';
 export * from './document-preview';
 export * from './registration-progress-card';
+export * from './licence-photo-card';
