@@ -14,7 +14,9 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
+  type IconName,
 } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import {
   logOut,
   refreshOnboardingStatus,
@@ -40,6 +42,27 @@ import {
 import { usePermissionStatus } from '../use-permission-status';
 import { useRegistrationStore } from '../use-registration-store';
 import { useAutoStartStep } from '../use-auto-start-step';
+
+/** What each step is about, shown in its icon tile. */
+const STEP_ICON: Record<string, IconName> = {
+  'vehicle-type': 'car.fill',
+  licence: 'person.text.rectangle',
+  photo: 'camera.fill',
+  vehicle: 'box.truck.fill',
+  identity: 'creditcard',
+  bank: 'banknote',
+};
+
+/** Under the title while there is nothing more specific to say (the status pill says the rest). */
+const STEP_HINT: Record<string, string> = {
+  licence: 'Front photo of your licence',
+  photo: 'A clear photo of your face',
+  vehicle: 'Vehicle number, RC, insurance and PUC',
+  identity: 'PAN card and Aadhaar card',
+  bank: 'For your trip payouts',
+};
+// The bare status words the step list used as details: the pill shows these now.
+const STATUS_WORDS = new Set(['Selected', 'Verified', 'Under verification…', 'Needs re-upload']);
 
 /** The driver's registration checklist: one row per document, each with its own status. */
 export function RegistrationHubScreen() {
@@ -131,6 +154,8 @@ export function RegistrationHubScreen() {
   const doneCount = steps.filter((s) => isStepDone(s.state)).length;
   const { onboarding } = snapshot;
   const allSubmitted = !nextStep;
+  // While steps are left: a count and a bar; the next step's row (Start) is the way in.
+  const inProgress = onboarding.status === 'in_progress' && !allSubmitted;
 
   const banner =
     onboarding.status === 'approved'
@@ -164,7 +189,7 @@ export function RegistrationHubScreen() {
               }
             : {
                 title: 'Complete your registration',
-                body: `${doneCount} of ${steps.length} steps done. Upload each document to start driving with RYNO.`,
+                body: 'Finish each step to start driving with RYNO.',
                 className: 'bg-brand-soft',
                 icon: 'doc.text.fill' as const,
               };
@@ -256,35 +281,69 @@ export function RegistrationHubScreen() {
           </AppView>
         ) : null}
 
-        <AppView className={`mb-2 flex-row items-start gap-3 rounded-3xl p-5 ${banner.className}`}>
-          <AppView className="flex-1">
-            <AppText className="text-[17px] font-extrabold text-foreground">{banner.title}</AppText>
-            <AppText className="mt-1 text-[13px] leading-5 text-foreground-secondary">
-              {banner.body}
-            </AppText>
-            {onboarding.status === 'in_progress' && !allSubmitted ? (
-              <AppView className="mt-3 h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-                <AppView
-                  className="h-full rounded-full bg-brand"
-                  style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
-                />
-              </AppView>
+        <AppView className={cn('gap-3 rounded-3xl p-5', banner.className)}>
+          <AppView row className="items-start gap-3">
+            {inProgress ? null : <Icon name={banner.icon} size={26} tone="brand" />}
+            <AppView className="flex-1">
+              <AppText className="text-[17px] font-extrabold text-foreground">
+                {banner.title}
+              </AppText>
+              <AppText className="mt-1 text-[13px] leading-5 text-foreground-secondary">
+                {banner.body}
+              </AppText>
+            </AppView>
+            {inProgress ? (
+              <AppText className="text-[15px] font-extrabold text-brand">
+                {doneCount}/{steps.length}
+              </AppText>
             ) : null}
           </AppView>
-          <Icon name={banner.icon} size={40} tone="brand" />
+          {inProgress ? (
+            <AppView row className="gap-1.5">
+              {steps.map((s) => (
+                <AppView
+                  key={s.id}
+                  className={cn(
+                    'h-1.5 flex-1 rounded-full',
+                    s.state === 'rejected'
+                      ? 'bg-red-500'
+                      : s.state === 'verified' || s.state === 'selected'
+                        ? 'bg-emerald-500'
+                        : s.state === 'review'
+                          ? 'bg-amber-500'
+                          : 'bg-black/10 dark:bg-white/15',
+                  )}
+                />
+              ))}
+            </AppView>
+          ) : null}
         </AppView>
 
-        {steps.map((step) => (
-          <StepRow
-            key={step.id}
-            title={step.title}
-            detail={step.detail}
-            state={step.state}
-            optional={step.optional}
-            highlighted={step.id === nextStep?.id}
-            onPress={() => openStep(step)}
-          />
-        ))}
+        <AppText className="mt-3 px-1 text-[13px] font-extrabold uppercase tracking-wider text-muted">
+          Your steps
+        </AppText>
+        {steps.map((step) => {
+          // "Vehicle - 2 Wheeler" reads as a heading plus the choice.
+          const typeName =
+            step.id === 'vehicle-type' ? /^Vehicle - (.+)$/.exec(step.title)?.[1] : null;
+          return (
+            <StepRow
+              key={step.id}
+              title={typeName ? 'Vehicle type' : step.title}
+              detail={
+                typeName ??
+                (step.detail && !STATUS_WORDS.has(step.detail)
+                  ? step.detail
+                  : (STEP_HINT[step.id] ?? null))
+              }
+              icon={STEP_ICON[step.id]}
+              state={step.state}
+              optional={step.optional}
+              highlighted={step.id === nextStep?.id}
+              onPress={() => openStep(step)}
+            />
+          );
+        })}
 
         <StepRow
           title="Permissions"
@@ -295,7 +354,8 @@ export function RegistrationHubScreen() {
                 ? `${permissionStatus.grantedCount} of ${permissionStatus.total} allowed`
                 : 'Location and camera access'
           }
-          state={permissionStatus.allGranted ? 'verified' : 'todo'}
+          icon="location"
+          state={permissionStatus.allGranted ? 'selected' : 'todo'}
           onPress={() => router.push('/register-permissions')}
         />
 

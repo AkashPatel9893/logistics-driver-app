@@ -155,6 +155,9 @@ export interface VehicleInput {
   plateNumber: string;
   /** Known only once Ryno has filled it; until then PUC is always asked for. */
   fuelType: FuelType | null;
+  /** As on the RC; sent only when the vehicle is first registered. */
+  make?: string;
+  model?: string;
   /** Local photo URIs and ISO expiry dates; uploaded when the form is submitted. */
   rcPhotoUri: string;
   insurancePhotoUri: string;

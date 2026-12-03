@@ -1,7 +1,7 @@
 import { ApiError } from './api-error';
 import { request, uploadMultipart } from './client';
 import { filePart } from './file-part';
-import type { VehicleOwnerInput } from './models';
+import type { FuelType, VehicleOwnerInput } from './models';
 import { rejectionMessage } from './rejection-reason';
 
 /** Must equal the backend's current partner agreement version. */
@@ -185,6 +185,11 @@ export const onboardingApi = {
     registration_number: string;
     is_owner: boolean;
     owner?: VehicleOwnerInput;
+    /** Optional: decides whether PUC is required. Only taken at registration. */
+    fuel_type?: FuelType;
+    /** 1-100 characters; optional, but without them approval waits for an admin. */
+    make?: string;
+    model?: string;
   }) => request<any>({ method: 'POST', url: '/partner/vehicles', data }),
 
   /** The owner's signed NOC letter (a photo). */

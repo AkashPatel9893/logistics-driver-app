@@ -354,6 +354,9 @@ export const driverApi = {
         registration_number: plate,
         is_owner: !input.owner,
         ...(input.owner ? { owner: input.owner } : {}),
+        ...(input.fuelType ? { fuel_type: input.fuelType } : {}),
+        ...(input.make ? { make: input.make } : {}),
+        ...(input.model ? { model: input.model } : {}),
       }));
     // Only the primary vehicle counts for onboarding, and the backend makes only the first one
     // primary. If the driver corrected the number (e.g. the first RC came back expired), the new

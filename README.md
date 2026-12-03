@@ -462,3 +462,15 @@ Temporary vehicles were removed after each run.
   An Aadhaar number must pass its check digit (Verhoeff) before Submit turns on. "Where do I find
   it?" shows the sample card. Aadhaar is front photo only, like the licence: the
   back photo was removed (the backend checks only the front).
+- **Make, model and fuel when adding a vehicle (3 December):** "Your vehicle" asks the make and
+  model (as on the RC) and the fuel (Diesel, Petrol, CNG, Electric), all required, and sends them
+  as `make`, `model`, `fuel_type` when the vehicle is registered, so approval no longer waits for
+  an admin to fill them (`VEHICLE_DETAILS_MISSING`). Electric hides PUC. A vehicle saved before
+  keeps what is on file: the backend takes these only at registration (B56), so an admin fills
+  them with "Fill details" in the CMS.
+- **Documents screen layout (3 December):** the top card is compact: title, a "1/6" count and a
+  segmented progress bar (green done, amber in review, red to fix). Under
+  "Your steps", each row has an icon for what it is, a short hint, and a status pill (Done,
+  Verified, In review, Fix needed); the next step is outlined with a Start pill instead of a full
+  orange row. The vehicle type shows as "Vehicle type" with the chosen type under it. Fleet setup
+  uses the same row.
