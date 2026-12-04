@@ -99,46 +99,19 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
     <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
       <FocusAwareStatusBar />
 
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 8 }}
-        className="rounded-b-[36px] bg-brand px-6 pb-6 shadow-md"
-      >
-        <AppView row className="items-center justify-between gap-3">
-          {/* flex-1 lets a long vehicle name wrap instead of pushing the timer off the screen */}
-          <AppView className="flex-1">
-            {offer.isPriority || offer.tipAmount > 0 ? (
-              <AppView row className="mb-1.5 flex-wrap gap-2">
-                {offer.isPriority ? <PriorityBadge onDark /> : null}
-                {offer.tipAmount > 0 ? <TipBadge onDark /> : null}
-              </AppView>
-            ) : null}
-            <AppText className="text-[24px] font-black tracking-tight text-white">
-              {offer.isPriority ? 'Priority delivery request' : 'New delivery request'}
-            </AppText>
-            <AppText className="text-[13px] font-semibold text-white/85" numberOfLines={2}>
-              {[offer.vehicle.name, `Order #${offer.orderNumber}`].filter(Boolean).join(' · ')}
-            </AppText>
+      <AppView style={{ paddingTop: Math.max(insets.top, 12) + 8 }} className="px-5 pb-1">
+        {offer.isPriority || offer.tipAmount > 0 ? (
+          <AppView row className="mb-1.5 flex-wrap gap-2">
+            {offer.isPriority ? <PriorityBadge /> : null}
+            {offer.tipAmount > 0 ? <TipBadge /> : null}
           </AppView>
-          <AppView
-            accessibilityLabel={`${secondsLeft} seconds left to accept`}
-            className="min-w-[72px] items-center rounded-2xl bg-white px-3 py-2 shadow-sm"
-          >
-            <AppText
-              className={`text-[26px] font-black leading-tight ${isUrgent ? 'text-red-600' : 'text-brand'}`}
-            >
-              {secondsLeft}s
-            </AppText>
-            <AppText className="text-[10px] font-bold uppercase tracking-wider text-muted">
-              to accept
-            </AppText>
-          </AppView>
-        </AppView>
-        <AppView className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/30">
-          <AppView
-            style={{ width: `${Math.min(100, (secondsLeft / windowSeconds) * 100)}%` }}
-            className={`h-full rounded-full ${isUrgent ? 'bg-red-300' : 'bg-white'}`}
-          />
-        </AppView>
+        ) : null}
+        <AppText className="text-[24px] font-black tracking-tight text-foreground">
+          {offer.isPriority ? 'Priority delivery request' : 'New delivery request'}
+        </AppText>
+        <AppText className="text-[13px] font-semibold text-muted" numberOfLines={2}>
+          {[offer.vehicle.name, `Order #${offer.orderNumber}`].filter(Boolean).join(' · ')}
+        </AppText>
       </AppView>
 
       <AppScrollView
@@ -146,6 +119,31 @@ function OfferDetails({ offer }: { offer: JobOffer }) {
         showsVerticalScrollIndicator={false}
       >
         <AppView className="overflow-hidden rounded-[28px] border border-border/80 bg-card shadow-sm">
+          {/* The countdown belongs to this request, so it sits inside the same card. */}
+          <AppView
+            accessibilityLabel={`${secondsLeft} seconds left to accept`}
+            className={
+              isUrgent ? 'bg-red-500/10 px-4 pb-3 pt-3.5' : 'bg-brand-soft px-4 pb-3 pt-3.5'
+            }
+          >
+            <AppView row className="items-center justify-between">
+              <AppView row className="items-center gap-2">
+                <Icon name="clock" size={16} color={isUrgent ? '#dc2626' : '#ea580c'} />
+                <AppText className="text-[13px] font-bold text-foreground">Accept within</AppText>
+              </AppView>
+              <AppText
+                className={`text-[20px] font-black tabular-nums ${isUrgent ? 'text-red-600' : 'text-brand'}`}
+              >
+                {secondsLeft}s
+              </AppText>
+            </AppView>
+            <AppView className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+              <AppView
+                style={{ width: `${Math.min(100, (secondsLeft / windowSeconds) * 100)}%` }}
+                className={`h-full rounded-full ${isUrgent ? 'bg-red-500' : 'bg-brand'}`}
+              />
+            </AppView>
+          </AppView>
           <AppView className="p-4">
             <AppView row className="items-end justify-between border-b border-border/40 pb-3">
               <AppView>

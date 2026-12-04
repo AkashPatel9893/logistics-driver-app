@@ -468,6 +468,14 @@ Temporary vehicles were removed after each run.
   an admin to fill them (`VEHICLE_DETAILS_MISSING`). Electric hides PUC. A vehicle saved before
   keeps what is on file: the backend takes these only at registration (B56), so an admin fills
   them with "Fill details" in the CMS.
+- **Request timer inside the card (3 December):** the incoming request screen no longer has the
+  orange header with the "Ns TO ACCEPT" box. The header is plain (title, vehicle, order number).
+  The countdown ("Accept within", seconds, progress bar, red when urgent) is the top band of the
+  request card, so the whole request is one box.
+- **Collect only what the customer chose (4 December):** when the customer picked cash at booking,
+  the collect step shows only "Cash received", with a small "Show QR" link in case they ask to pay
+  by UPI. When they picked UPI, the QR shows first with cash below it. (The 20% commission line is
+  no longer on trip details; it shows only "You earned".)
 - **Documents screen layout (3 December):** the top card is compact: title, a "1/6" count and a
   segmented progress bar (green done, amber in review, red to fix). Under
   "Your steps", each row has an icon for what it is, a short hint, and a status pill (Done,
