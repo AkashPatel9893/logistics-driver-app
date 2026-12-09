@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Linking } from 'react-native';
 
@@ -8,7 +7,6 @@ import {
   AppPressable,
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
   AppText,
   AppView,
   Icon,
@@ -26,10 +24,9 @@ import { SetupScreenLayout } from '../components/setup-screen-layout';
 const EMERGENCY_NUMBER = '112';
 
 export function DriverSupportScreen() {
-  const { data: support, isLoading, refetch } = useSupportInfo();
+  const { data: support, refetch } = useSupportInfo();
   const router = useRouter();
   const sos = useSos();
-  const [openFaq, setOpenFaq] = useState<string | null>(null);
   // SOS is about a trip: riders always see it, a fleet owner only while driving one.
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const { data: activeJob, refetch: refetchActiveJob } = useActiveJob();
@@ -42,6 +39,12 @@ export function DriverSupportScreen() {
     );
 
   const callEmergency = () => Linking.openURL(`tel:${EMERGENCY_NUMBER}`);
+  // wa.me takes the number with its country code and no "+".
+  const whatsappDigits = support?.whatsapp.replace(/\D/g, '') ?? '';
+  const openUrl = (url: string) =>
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could not open the link', 'Try again, or call partner care instead.'),
+    );
 
   // The safety team only hears about trips in progress; 112 is always offered as well.
   const sendSos = () =>
@@ -99,6 +102,16 @@ export function DriverSupportScreen() {
               <Icon name="envelope.fill" size={16} tone="brand" />
               <AppText className="text-[14px] font-bold text-foreground">Email</AppText>
             </AppPressable>
+            {whatsappDigits ? (
+              <AppPressable
+                onPress={() => openUrl(`https://wa.me/${whatsappDigits}`)}
+                pressScale={0.96}
+                className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-surface-muted py-3"
+              >
+                <Icon name="whatsapp" size={16} color="#25D366" />
+                <AppText className="text-[14px] font-bold text-foreground">WhatsApp</AppText>
+              </AppPressable>
+            ) : null}
           </AppView>
         </AppView>
 
@@ -116,39 +129,19 @@ export function DriverSupportScreen() {
           <Icon name="chevron.right" size={16} tone="icon-subtle" />
         </AppPressable>
 
-        <AppView className="gap-2.5">
-          {support?.faqs.length ? (
-            <AppText className="px-1 text-[15px] font-extrabold text-foreground">
-              Frequently asked
-            </AppText>
-          ) : null}
-          {isLoading ? <AppSpinner /> : null}
-          {support?.faqs.map((faq) => {
-            const isOpen = openFaq === faq.id;
-            return (
-              <AppPressable
-                key={faq.id}
-                onPress={() => setOpenFaq(isOpen ? null : faq.id)}
-                accessibilityState={{ expanded: isOpen }}
-                className="rounded-2xl border border-border bg-card p-4 shadow-sm"
-              >
-                <AppView row className="items-center justify-between gap-3">
-                  <AppText className="flex-1 text-[14px] font-bold text-foreground">
-                    {faq.question}
-                  </AppText>
-                  <Icon
-                    name={isOpen ? 'chevron.up' : 'chevron.down'}
-                    size={16}
-                    tone="icon-subtle"
-                  />
-                </AppView>
-                {isOpen ? (
-                  <AppText className="mt-2 text-[13px] leading-5 text-muted">{faq.answer}</AppText>
-                ) : null}
-              </AppPressable>
-            );
-          })}
-        </AppView>
+        {support?.faqUrl ? (
+          <AppPressable
+            onPress={() => openUrl(support.faqUrl)}
+            className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4"
+          >
+            <Icon name="questionmark.circle" size={18} tone="brand" />
+            <AppView className="flex-1">
+              <AppText className="text-[14px] font-bold text-foreground">Help articles</AppText>
+              <AppText className="text-[12px] text-muted">Answers to common questions</AppText>
+            </AppView>
+            <Icon name="chevron.right" size={16} tone="icon-subtle" />
+          </AppPressable>
+        ) : null}
 
         {showSos ? (
           <AppPressable

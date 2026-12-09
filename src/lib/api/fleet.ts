@@ -40,6 +40,10 @@ export interface AssignDriverRequest {
 export interface FleetVehicleCreateRequest {
   registration_number: string;
   vehicle_type_code: string;
+  /** As on the RC; without them the vehicle waits for Ryno to fill them (VEHICLE_DETAILS_MISSING). */
+  make?: string;
+  model?: string;
+  fuel_type?: FuelType;
   capacity_kg?: number;
   assign_driver?: AssignDriverRequest;
 }

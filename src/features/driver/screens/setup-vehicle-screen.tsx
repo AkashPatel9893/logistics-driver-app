@@ -203,8 +203,9 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
   // A driver registering a vehicle gives its make, model and fuel, as on the RC: without them the
   // backend holds approval (VEHICLE_DETAILS_MISSING) until an admin fills them. The fuel also
   // decides whether PUC is needed (not for electric). The backend takes them only when the vehicle
-  // is registered, so a saved vehicle keeps what is on file.
-  const asksFuel = !isFleetOwner && !plateLocked;
+  // is registered, so a saved vehicle keeps what is on file. A fleet owner adding a vehicle gives
+  // them too (POST /fleet/vehicles takes them), for the same reason.
+  const asksFuel = !plateLocked;
   const [make, setMake] = useDraftText(draft('make'), saved?.makeName ?? '');
   const [model, setModel] = useDraftText(draft('model'), saved?.modelName ?? '');
   const [fuelChoice, setFuelChoice] = useDraftText(draft('fuel'), saved?.fuelType ?? '');
@@ -463,6 +464,9 @@ function SetupVehicleForm({ profile, vehicleTypes, vehicleDocs }: SetupVehicleFo
         created = await addFleetVehicle.mutateAsync({
           registration_number: cleanPlate,
           vehicle_type_code: vehicleTypeCode,
+          make: make.trim(),
+          model: model.trim(),
+          ...(fuelType ? { fuel_type: fuelType } : {}),
           capacity_kg:
             capacityKg != null && maxPayloadKg != null
               ? Math.min(capacityKg, maxPayloadKg)

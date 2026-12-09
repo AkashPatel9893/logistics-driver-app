@@ -288,16 +288,24 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   It is only a preference: cash and the drop QR both stay available.
 - Phones show as "+91 90000 45872" everywhere (`formatPhone` in `lib/format.ts`).
 - A negative wallet balance shows in red as "You owe ₹…" on Account.
-- Help hides Emergency SOS for a fleet owner who is not on a trip.
+- Help hides Emergency SOS for a fleet owner who is not on a trip. Partner care shows Call, Email
+  and (when `GET /support` has one) WhatsApp (`wa.me`), plus a "Help articles" row for `faq_url`.
+- **Customer chat:** `POST /orders/{id}/chat/read` takes `{message_id}`; the chat screen sends the
+  customer's newest message once and sets the job's unread count from the answer (messages carry
+  `is_mine`, no read time).
+- The driver profile API has no phone or email: `getProfile` reads them from `GET /auth/me`.
+- Login and owner-permission codes use `otp_length` from `GET /config` (6 if it can't be read).
 - Photos are camera-only, except a fleet owner's vehicle papers, which also offer the gallery
   (`useLocalPhoto(key, { allowLibrary: true })`). PDF would need `expo-document-picker`.
-- **Vehicle form (rider and owner):** asks only the type, the registration number (and capacity
-  for an owner), plus the papers. Make, model and fuel type are not asked: Ryno fills them from the
-  RC in the CMS (`PATCH /admin/vehicles/{id}`). Until then the vehicle has `missing_details`, the
-  type name stands in for the model, My vehicle says Ryno is filling the details, and go-online
-  shows `VEHICLE_DETAILS_MISSING`. PUC is asked for unless the vehicle is already known to be
-  electric. The checklist's `VEHICLE_DETAILS: MISSING` line is not counted as a paper
-  (`vehicleDocumentStatuses`). The owner's Edit sheet can still fill them before the RC is verified.
+- **Vehicle form (rider and owner):** asks the type, the registration number (and capacity for an
+  owner), make, model and fuel as on the RC, plus the papers (rider only; an owner adds them on
+  Vehicle details). The owner's form sends `make`, `model` and `fuel_type` with
+  `POST /fleet/vehicles` (9 December). A vehicle saved without them has `missing_details`: the type
+  name stands in for the model, My vehicle says Ryno is filling the details (CMS
+  `PATCH /admin/vehicles/{id}`), and go-online shows `VEHICLE_DETAILS_MISSING`. PUC is asked for
+  unless the vehicle is electric. The checklist's `VEHICLE_DETAILS: MISSING` line is not counted as
+  a paper (`vehicleDocumentStatuses`). The owner's Edit sheet can still fill them before the RC is
+  verified.
 - Add vehicle marks each empty field in red.
 - Add driver opens after the "Drive myself / Add a driver" choice, so it does not offer Drive
   myself again. Its button says "Send invite" for a new number, "Assign <name>" for a fleet member.
@@ -334,7 +342,8 @@ permission needed".
   vehicles, the owner's own driving included, are paid there; money goes to the owner's verified
   bank. At or below `minimum_balance` none of the fleet's drivers get offers, and the screen says
   so. Top-up is not built (the server's instant top-up is dev only).
-- **Trips:** Completed reads `GET /partner/earnings`; Cancelled and Missed read
+- **Trips:** Completed reads `GET /partner/earnings` for the money and `GET /partner/trips?status=COMPLETED`
+  (up to 2 pages of 100, matched by `trip_id`) for order number, route and distance; Cancelled and Missed read
   `GET /partner/trips?status=CANCELLED|MISSED&from=&to=` (up to 3 pages of 100) for the selected
   day, week or month. Cancelled also lists failed deliveries; Missed rows are declined or expired
   offers. These cards open no details screen.

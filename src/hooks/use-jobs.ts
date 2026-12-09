@@ -216,10 +216,10 @@ export function useSendMessage(jobId: string) {
 export function useMarkMessagesRead(jobId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => jobsApi.markMessagesRead(jobId!),
-    onSuccess: () => {
+    mutationFn: (messageId: string) => jobsApi.markMessagesRead(jobId!, messageId),
+    onSuccess: (unread) => {
       queryClient.setQueryData<DriverJob | null>(queryKeys.activeJob, (job) =>
-        job ? { ...job, unreadMessages: 0 } : job,
+        job ? { ...job, unreadMessages: unread } : job,
       );
     },
   });

@@ -382,7 +382,6 @@ export interface ChatMessage {
   sender: 'driver' | 'customer';
   text: string;
   createdAt: string | null;
-  readAt: string | null;
 }
 
 /** A UPI collect QR for one order. `upiUri` is what the QR encodes. */
@@ -493,5 +492,8 @@ export interface TripOutcome {
 export interface SupportInfo {
   phone: string;
   email: string;
-  faqs: { id: string; question: string; answer: string }[];
+  /** WhatsApp number for partner care, or '' when not set. */
+  whatsapp: string;
+  /** Help articles page, or '' when not set. */
+  faqUrl: string;
 }

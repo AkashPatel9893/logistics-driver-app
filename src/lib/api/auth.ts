@@ -6,6 +6,7 @@ import { deviceInfo } from '@/lib/device';
 import { request } from './client';
 import { API_BASE_URL } from './config';
 import { ApiError } from './api-error';
+import { contentApi, DEFAULT_APP_RULES } from './content';
 import { setToken } from '../auth/utils';
 import type { AuthSession, LanguageOption, OtpChallenge, UpdateProfileInput, User } from './models';
 
@@ -75,13 +76,17 @@ export const authApi = {
 
   sendOtp: async (identifier: string): Promise<OtpChallenge> => {
     const phone = toPhone(identifier);
-    const res = await request<any>({
-      method: 'POST',
-      url: '/auth/otp/request',
-      data: { phone, app_type: 'PARTNER' },
-    });
+    const [res, rules] = await Promise.all([
+      request<any>({
+        method: 'POST',
+        url: '/auth/otp/request',
+        data: { phone, app_type: 'PARTNER' },
+      }),
+      // The code length is a server setting; the default stands if it can't be read.
+      contentApi.getRules().catch(() => DEFAULT_APP_RULES),
+    ]);
     return {
-      otpLength: 6,
+      otpLength: rules.otpLength,
       resendInSeconds: 30,
       expiresInSeconds: res?.expires_in_seconds ?? 300,
     };
@@ -233,9 +238,10 @@ export const authApi = {
     const fullName = [res.first_name, res.last_name].filter(Boolean).join(' ') || name;
     return {
       id: res.id ?? res.driver_id,
-      email: res.email ?? '',
+      // The driver profile carries no phone or email; the store keeps the login phone.
+      email: '',
       name: fullName,
-      phone: res.phone_masked ?? null,
+      phone: null,
       dob: res.date_of_birth ? String(res.date_of_birth) : dobFormatted,
       city: res.city ?? null,
       isOnboarded: true,

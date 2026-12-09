@@ -616,21 +616,14 @@ export const jobsApi = {
 
   getMessages: async (id: string, signal?: AbortSignal): Promise<ChatMessage[]> => {
     const res = await request<any>({ url: `/orders/${id}/chat/messages`, signal });
-    const items = res?.items ?? (Array.isArray(res) ? res : []);
-    return items.map((m: any) => ({
+    const items: any[] = res?.items ?? [];
+    return items.map((m) => ({
       id: m.id,
       orderId: id,
       // `is_mine` is from the viewer's side; this is the driver app.
-      sender:
-        m.is_mine === true ||
-        m.sender_role === 'DRIVER' ||
-        m.sender_type === 'DRIVER' ||
-        m.sender === 'driver'
-          ? 'driver'
-          : 'customer',
-      text: m.body ?? m.text ?? m.message ?? '',
-      createdAt: m.created_at ?? m.createdAt ?? null,
-      readAt: m.read_at ?? m.readAt ?? null,
+      sender: m.is_mine === true ? 'driver' : 'customer',
+      text: m.body ?? '',
+      createdAt: m.created_at ?? null,
     }));
   },
 
@@ -650,11 +643,16 @@ export const jobsApi = {
       sender: 'driver',
       text: res.body ?? text,
       createdAt: res.created_at ?? null,
-      readAt: null,
     };
   },
 
-  markMessagesRead: (id: string) => {
-    return request<null>({ method: 'POST', url: `/orders/${id}/chat/read` });
+  /** Marks everything up to `messageId` as read; resolves with what is still unread. */
+  markMessagesRead: async (id: string, messageId: string): Promise<number> => {
+    const res = await request<{ unread_count: number }>({
+      method: 'POST',
+      url: `/orders/${id}/chat/read`,
+      data: { message_id: messageId },
+    });
+    return Number(res?.unread_count ?? 0) || 0;
   },
 };

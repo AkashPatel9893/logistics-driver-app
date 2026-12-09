@@ -3,7 +3,6 @@ import { storage } from '@/lib/storage';
 
 import { ApiError } from './api-error';
 import { request } from './client';
-import { jobsApi } from './jobs';
 import type {
   DriverWallet,
   EarningsPeriod,
@@ -17,17 +16,6 @@ import type {
 /** Pages read per tab and period; the rest is not shown (about 300 trips). */
 const MAX_OUTCOME_PAGES = 3;
 
-function tripAddress(stop: { label: string; houseNumber: string } | undefined): string | null {
-  if (!stop) return null;
-  const label = stop.label.trim();
-  const houseNumber = stop.houseNumber?.trim();
-  if (!houseNumber) return label || null;
-  const parts = label.split(',').map((part) => part.trim().toLowerCase());
-  return parts.includes(houseNumber.toLowerCase())
-    ? label
-    : [houseNumber, label].filter(Boolean).join(', ');
-}
-
 export type OrderWalletEntry = { id: string; kind: string; amount: number; createdAt: string };
 export type OrderWallet = {
   ownerType: 'DRIVER' | 'FLEET';
@@ -35,6 +23,23 @@ export type OrderWallet = {
   complete: boolean;
   entries: OrderWalletEntry[];
 };
+
+/** Completed trips, newest first: up to two pages of 100, as many as the earnings list holds. */
+async function completedTrips(signal?: AbortSignal): Promise<any[]> {
+  const items: any[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 2; page++) {
+    const res: any = await request<any>({
+      url: '/partner/trips',
+      params: { status: 'COMPLETED', limit: 100, ...(cursor ? { cursor } : {}) },
+      signal,
+    });
+    items.push(...(res.items ?? []));
+    cursor = res.next_cursor ?? null;
+    if (!cursor) break;
+  }
+  return items;
+}
 
 export const earningsApi = {
   getSummary: async (period: EarningsPeriod, signal?: AbortSignal): Promise<EarningsSummary> => {
@@ -182,19 +187,17 @@ export const earningsApi = {
   },
 
   getTrips: async (signal?: AbortSignal): Promise<TripSummary[]> => {
-    const res = await request<any>({
-      url: '/partner/earnings',
-      params: { limit: 200 },
-      signal,
-    });
+    // Earnings carry the money; GET /partner/trips carries the order number, route and distance.
+    // Both are newest first, so the trips list's first pages cover the earnings shown.
+    const [res, trips] = await Promise.all([
+      request<any>({ url: '/partner/earnings', params: { limit: 200 }, signal }),
+      completedTrips(signal),
+    ]);
     const items: any[] = res.items ?? [];
-    // The earnings list carries amounts only; the route and order number live on the job record.
-    // Only the latest are looked up, so opening the tab stays a handful of cheap calls.
-    const detailed = await Promise.allSettled(
-      items.slice(0, 15).map((item) => jobsApi.getJob(String(item.order_id), signal)),
-    );
-    return items.map((item, index) => {
-      const job = detailed[index]?.status === 'fulfilled' ? detailed[index].value : null;
+    const byTrip = new Map(trips.map((trip) => [String(trip.trip_id), trip]));
+    return items.map((item) => {
+      const trip = byTrip.get(String(item.trip_id));
+      const distance = trip?.distance_km == null ? NaN : Number(trip.distance_km);
       return {
         id: item.trip_id,
         orderId: String(item.order_id),
@@ -209,10 +212,10 @@ export const earningsApi = {
         endedAt: item.calculated_at,
         paidTo: item.paid_to,
         fleetName: item.fleet_name,
-        orderNumber: job?.number ?? null,
-        pickupLabel: tripAddress(job?.pickup),
-        dropLabel: tripAddress(job?.drop),
-        distanceKm: job?.tripDistanceKm ?? null,
+        orderNumber: trip?.order_number ?? null,
+        pickupLabel: trip?.pickup_label || null,
+        dropLabel: trip?.drop_label || null,
+        distanceKm: Number.isFinite(distance) ? distance : null,
       };
     });
   },

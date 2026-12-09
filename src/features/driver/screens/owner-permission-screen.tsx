@@ -12,15 +12,13 @@ import {
   OtpInput,
 } from '@/components/ui';
 import { goToNextStep } from '@/features/registration/next-step';
+import { useAppRules } from '@/hooks/use-content';
 import { useDriverProfile, useMyVehicles, useOwnerPermission } from '@/hooks/use-driver';
 import { ApiError, getErrorMessage } from '@/lib/api/api-error';
 import { capturePhoto } from '@/lib/photo-capture';
 
 import { PhotoUploadBox } from '../components/photo-upload-box';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
-
-/** Digits the backend's OTPs use (`otp_length` in GET /config). */
-const CODE_LENGTH = 6;
 
 function DoneRow({ text }: { text: string }) {
   return (
@@ -52,6 +50,8 @@ export function OwnerPermissionScreen() {
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ vehicleId?: string }>();
   const { data: profile } = useDriverProfile();
+  // Digits the backend's OTPs use (`otp_length` in GET /config).
+  const codeLength = useAppRules().otpLength;
   const vehicleId = params.vehicleId ?? profile?.vehicle?.id ?? '';
   const vehiclesQuery = useMyVehicles();
   const vehicle = vehiclesQuery.data?.find((v) => v.id === vehicleId);
@@ -82,7 +82,7 @@ export function OwnerPermissionScreen() {
   };
 
   const verify = (value: string) => {
-    if (value.length !== CODE_LENGTH) return setOtpMessage(`Enter the ${CODE_LENGTH}-digit code.`);
+    if (value.length !== codeLength) return setOtpMessage(`Enter the ${codeLength}-digit code.`);
     setOtpMessage(undefined);
     verifyOtp.mutate(value, {
       onError: (e) => {
@@ -149,7 +149,7 @@ export function OwnerPermissionScreen() {
               <AppText className="text-[13px] text-muted">
                 {`We sent a code to the owner's phone ${sentTo}. Ask them for it and enter it here.`}
               </AppText>
-              <OtpInput length={CODE_LENGTH} value={code} onChange={setCode} onComplete={verify} />
+              <OtpInput length={codeLength} value={code} onChange={setCode} onComplete={verify} />
               <Button
                 variant="brand"
                 label={verifyOtp.isPending ? 'Checking…' : 'Confirm code'}

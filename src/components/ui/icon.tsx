@@ -70,6 +70,7 @@ const ANDROID_ICON_REGISTRY = {
   bell: { set: 'ionicons', name: 'notifications-outline' },
   'message.fill': { set: 'ionicons', name: 'chatbubble' },
   message: { set: 'ionicons', name: 'chatbubble-outline' },
+  whatsapp: { set: 'ionicons', name: 'logo-whatsapp' },
   shield: { set: 'ionicons', name: 'shield-outline' },
   xmark: { set: 'ionicons', name: 'close' },
   check: { set: 'ionicons', name: 'checkmark' },

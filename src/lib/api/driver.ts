@@ -186,24 +186,27 @@ export const driverApi = {
         const vehicle = await activeVehicle(p.active_vehicle?.id, signal);
         const isOnline = await isAvailable(signal);
         // The backend's checklist and eligibility decide what is left and whether the driver may work.
-        const [status, eligibility, documents, accounts] = await Promise.all([
+        const [status, eligibility, documents, accounts, me] = await Promise.all([
           onboardingApi.getStatus(signal),
           onboardingApi.getEligibility(signal),
           onboardingApi.listDocuments(signal),
           onboardingApi.listBankAccounts(signal),
+          // The driver profile has no phone or email; the account (GET /auth/me) does.
+          request<any>({ url: '/auth/me', signal }).catch(() => null),
         ]);
         const vehicleDocs = vehicleDocumentStatuses(status);
         const fullName = [p.first_name, p.last_name].filter(Boolean).join(' ') || '';
         return {
           id: p.id,
           name: fullName,
-          phone: p.phone_masked ?? null,
-          email: p.email ?? '',
+          phone: me?.phone ?? null,
+          email: me?.email ?? '',
           city: p.city ?? null,
           dob: p.date_of_birth ? String(p.date_of_birth) : null,
           gender: ['MALE', 'FEMALE', 'OTHER'].includes(p.gender) ? p.gender : null,
           lockedFields: Array.isArray(p.locked_fields) ? p.locked_fields : [],
-          joinedAt: p.created_at ?? null,
+          // Not sent by the backend yet (BACKEND_TODO: profile fields).
+          joinedAt: null,
           rating: p.rating != null && Number.isFinite(Number(p.rating)) ? Number(p.rating) : null,
           ratingCount: p.rating_count ?? 0,
           isOnline,

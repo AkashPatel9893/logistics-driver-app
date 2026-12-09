@@ -21,7 +21,7 @@ import {
 } from '@/components/ui';
 import { useActiveJob, useMarkMessagesRead, useMessages, useSendMessage } from '@/hooks/use-jobs';
 import { getErrorMessage } from '@/lib/api/api-error';
-import type { DriverJob } from '@/lib/api/models';
+import type { ChatMessage, DriverJob } from '@/lib/api/models';
 import { formatTime } from '@/lib/format';
 import { useLocationStore } from '@/stores/location-store';
 
@@ -41,12 +41,22 @@ function Chat({ job }: { job: DriverJob }) {
   const location = useLocationStore((s) => s.current);
   const [inputText, setInputText] = useState('');
 
-  const unread = messages.filter((m) => m.sender === 'customer' && !m.readAt).length;
+  // The backend marks everything up to a message as read; send the customer's newest one, once.
+  const latestFromCustomer = messages.reduce<ChatMessage | null>(
+    (latest, m) =>
+      m.sender === 'customer' && (!latest || (m.createdAt ?? '') >= (latest.createdAt ?? ''))
+        ? m
+        : latest,
+    null,
+  )?.id;
+  const markedId = useRef<string | null>(null);
   useEffect(() => {
-    if (unread > 0 && !markRead.isPending) markRead.mutate();
-    // Only react to new unread messages.
+    if (!latestFromCustomer || markedId.current === latestFromCustomer) return;
+    markedId.current = latestFromCustomer;
+    markRead.mutate(latestFromCustomer);
+    // Only react to a new customer message.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unread]);
+  }, [latestFromCustomer]);
 
   const sendText = (raw: string) => {
     let text = raw.trim();

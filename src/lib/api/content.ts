@@ -5,17 +5,24 @@ import type { SupportInfo } from './models';
 export interface AppRules {
   /** Arrival is refused further than this from the stop. */
   arrivalGeofenceMeters: number;
+  /** Digits in the login and owner-permission codes the backend texts. */
+  otpLength: number;
 }
 
-export const DEFAULT_APP_RULES: AppRules = { arrivalGeofenceMeters: 200 };
+export const DEFAULT_APP_RULES: AppRules = { arrivalGeofenceMeters: 200, otpLength: 6 };
 
 export const contentApi = {
   getRules: async (signal?: AbortSignal): Promise<AppRules> => {
     const res = await request<any>({ url: '/config', signal });
     const meters = Number(res?.arrival_geofence_meters);
+    const otpLength = Number(res?.otp_length);
     return {
       arrivalGeofenceMeters:
         Number.isFinite(meters) && meters > 0 ? meters : DEFAULT_APP_RULES.arrivalGeofenceMeters,
+      otpLength:
+        Number.isInteger(otpLength) && otpLength >= 4 && otpLength <= 8
+          ? otpLength
+          : DEFAULT_APP_RULES.otpLength,
     };
   },
 
@@ -24,8 +31,8 @@ export const contentApi = {
     return {
       phone: res.phone,
       email: res.email,
-      // The backend serves contact channels only; FAQs are optional.
-      faqs: Array.isArray(res.faqs) ? res.faqs : [],
+      whatsapp: typeof res.whatsapp === 'string' ? res.whatsapp.trim() : '',
+      faqUrl: typeof res.faq_url === 'string' ? res.faq_url.trim() : '',
     };
   },
 };
