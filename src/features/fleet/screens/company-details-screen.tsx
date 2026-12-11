@@ -81,8 +81,11 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
     if (registeredAddress.trim() !== (initial?.registeredAddress ?? '')) {
       changes.registered_address = registeredAddress.trim();
     }
-    if (gstin.trim().toUpperCase() !== (initial?.gstin ?? '').toUpperCase() && gstin.trim()) {
-      changes.gstin = gstin.trim().toUpperCase();
+    const nextGstin = gstin.trim().toUpperCase();
+    const prevGstin = (initial?.gstin ?? '').trim().toUpperCase();
+    if (nextGstin !== prevGstin) {
+      // Backend PATCH /fleet/company accepts `gstin: null` to clear an optional GSTIN.
+      changes.gstin = nextGstin.length > 0 ? nextGstin : null;
     }
     return changes;
   };

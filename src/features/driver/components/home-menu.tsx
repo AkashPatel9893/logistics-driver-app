@@ -17,73 +17,22 @@ import {
 import { showsDriverId } from '@/features/fleet/mode-switch';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { useDriverProfile } from '@/hooks/use-driver';
-import { useReferral, useRewards } from '@/hooks/use-earnings';
+import { useRewards } from '@/hooks/use-growth';
+import { useTranslation } from '@/lib/i18n';
 import { DURATION, ENTER_EASE_OUT, SHEET_EASE } from '@/lib/motion';
 
 type MenuIcon = Parameters<typeof Icon>[0]['name'];
 
 interface MenuItem {
+  id: string;
   icon: MenuIcon;
   label: string;
   sublabel: string;
   route: Href;
   /** Only for someone driving: left out of a fleet owner's menu. */
   driverOnly?: boolean;
+  badge?: string;
 }
-
-const ITEMS: MenuItem[] = [
-  {
-    icon: 'wallet.pass.fill',
-    label: 'Earnings',
-    sublabel: 'Withdraw to bank, history',
-    route: '/earnings',
-  },
-  {
-    icon: 'gift.fill',
-    label: 'Incentives',
-    sublabel: 'Know how you get paid',
-    route: '/incentives',
-  },
-  {
-    icon: 'tag.fill',
-    label: 'Rewards',
-    driverOnly: true,
-    sublabel: 'Insurance and discounts',
-    route: '/rewards',
-  },
-  {
-    icon: 'box.truck',
-    label: 'My trips',
-    driverOnly: true,
-    sublabel: 'Your trips by day, week or month',
-    route: '/(tabs)/orders',
-  },
-  {
-    icon: 'banknote',
-    label: 'Wallet',
-    sublabel: 'Balance and transactions',
-    route: '/wallet',
-  },
-  {
-    icon: 'person.text.rectangle',
-    label: 'Ryno ID card',
-    sublabel: 'Your partner identity',
-    route: '/driver-id-card',
-  },
-  {
-    icon: 'questionmark.circle',
-    label: 'Help',
-    sublabel: 'Get support, SOS and safety',
-    route: '/support',
-  },
-  {
-    icon: 'person.badge.plus',
-    label: 'Refer friends',
-    driverOnly: true,
-    sublabel: 'Earn when they start driving',
-    route: '/refer',
-  },
-];
 
 /** The panel takes this share of the screen, up to a fixed width on large phones and tablets. */
 const PANEL_SHARE = 0.82;
@@ -97,15 +46,14 @@ export interface HomeMenuProps {
 /** Side menu opened from Home: profile on top, then the main places a driver goes to. */
 export function HomeMenu({ visible, onClose }: HomeMenuProps) {
   const router = useRouter();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { data: profile } = useDriverProfile();
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
-  // Rewards and Refer friends show only with something behind them: perks to list, and referrals
-  // switched on (the backend answers 501 while they are off).
+  // Rewards show only when perks exist. Driver referrals are NOT polled on launch (501 by default):
+  // the row stays visible with a clean "Soon" badge and only checks availability if opened.
   const { data: rewards } = useRewards({ enabled: !isOwner });
-  const { data: referral } = useReferral({ enabled: !isOwner });
   const hasRewards = rewards?.available === true && rewards.data.length > 0;
-  const hasReferral = referral?.available === true;
   const { width } = useWindowDimensions();
   const panelWidth = Math.min(width * PANEL_SHARE, PANEL_MAX_WIDTH);
   // 0 closed, 1 open. One value drives the panel and the dimming, so they always move together.
@@ -137,6 +85,83 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
     onClose();
     router.push(route);
   };
+
+  const items: MenuItem[] = [
+    {
+      id: 'earnings',
+      icon: 'wallet.pass.fill',
+      label: isOwner ? 'Fleet earnings' : t('tabs.earnings'),
+      sublabel: isOwner ? 'Fleet revenue and payouts' : 'Trips, incentives and history',
+      route: isOwner ? '/wallet' : '/earnings',
+    },
+    {
+      id: 'rate-card',
+      icon: 'list.bullet.rectangle',
+      label: t('account.rateCard'),
+      sublabel: 'Base fare, per-km and waiting rates',
+      route: '/rate-card' as Href,
+    },
+    {
+      id: 'incentives',
+      icon: 'gift.fill',
+      label: 'Incentives',
+      driverOnly: true,
+      sublabel: 'Daily, weekly and bonus rewards',
+      route: '/incentives',
+    },
+    {
+      id: 'rewards',
+      icon: 'tag.fill',
+      label: 'Rewards',
+      driverOnly: true,
+      sublabel: 'Insurance and discounts',
+      route: '/rewards',
+    },
+    {
+      id: 'trips',
+      icon: 'box.truck',
+      label: 'My trips',
+      driverOnly: true,
+      sublabel: 'Your trips by day, week or month',
+      route: '/(tabs)/orders',
+    },
+    {
+      id: 'wallet',
+      icon: 'banknote',
+      label: t('wallet.title'),
+      sublabel: isOwner ? 'Fleet wallet balance and transfers' : 'Balance and transactions',
+      route: '/wallet',
+    },
+    {
+      id: 'id-card',
+      icon: 'person.text.rectangle',
+      label: t('account.idCard'),
+      sublabel: 'Your partner identity',
+      route: '/driver-id-card',
+    },
+    {
+      id: 'support',
+      icon: 'questionmark.circle',
+      label: t('account.support'),
+      sublabel: 'Get support, SOS and safety',
+      route: '/support',
+    },
+    {
+      id: 'refer',
+      icon: 'person.badge.plus',
+      label: 'Refer friends',
+      driverOnly: true,
+      sublabel: 'Partner referral bonuses',
+      route: '/refer',
+      badge: t('common.soon'),
+    },
+  ];
+
+  const visibleItems = items.filter((item) => {
+    if (item.id === 'id-card') return showsDriverId(profile, isOwner);
+    if (item.id === 'rewards' && !hasRewards) return false;
+    return !(isOwner && item.driverOnly);
+  });
 
   return (
     <Modal
@@ -174,13 +199,13 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
           <AppPressable
             onPress={() => go(isOwner ? '/driver-profile' : '/my-profile')}
             accessibilityRole="button"
-            accessibilityLabel="My profile"
+            accessibilityLabel={t('account.profile')}
             className="flex-row items-center gap-3.5 border-b border-border/70 bg-surface-muted px-5 py-5"
           >
             <Avatar name={profile?.name} size="lg" />
             <AppView className="flex-1">
               <AppText numberOfLines={1} className="text-[17px] font-black text-foreground">
-                {profile?.name ?? 'My profile'}
+                {profile?.name ?? t('account.profile')}
               </AppText>
               {profile?.rating != null ? (
                 <AppView row className="items-center gap-1">
@@ -194,15 +219,10 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
             <Icon name="chevron.right" size={16} tone="icon-subtle" />
           </AppPressable>
 
-          <AppScrollView showsVerticalScrollIndicator={false}>
-            {ITEMS.filter((item) => {
-              if (item.route === '/driver-id-card') return showsDriverId(profile, isOwner);
-              if (item.route === '/rewards' && !hasRewards) return false;
-              if (item.route === '/refer' && !hasReferral) return false;
-              return !(isOwner && item.driverOnly);
-            }).map((item) => (
+          <AppScrollView showsVerticalScrollIndicator={false} className="flex-1">
+            {visibleItems.map((item) => (
               <AppPressable
-                key={item.label}
+                key={item.id}
                 onPress={() => go(item.route)}
                 accessibilityRole="button"
                 className="flex-row items-center gap-4 border-b border-border/60 px-5 py-4"
@@ -211,12 +231,29 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
                   <Icon name={item.icon} size={18} tone="icon-strong" />
                 </AppView>
                 <AppView className="flex-1">
-                  <AppText className="text-[16px] font-bold text-foreground">{item.label}</AppText>
+                  <AppView row className="items-center gap-2">
+                    <AppText className="text-[16px] font-bold text-foreground">
+                      {item.label}
+                    </AppText>
+                    {item.badge ? (
+                      <AppView className="rounded-full bg-brand/15 px-2 py-0.5">
+                        <AppText className="text-[10px] font-extrabold uppercase tracking-wide text-brand">
+                          {item.badge}
+                        </AppText>
+                      </AppView>
+                    ) : null}
+                  </AppView>
                   <AppText className="text-[12px] text-muted">{item.sublabel}</AppText>
                 </AppView>
               </AppPressable>
             ))}
           </AppScrollView>
+
+          <AppView className="border-t border-border/60 px-5 pb-2 pt-3">
+            <AppText className="text-center text-[11px] font-medium text-muted">
+              {t('common.proudlyMadeInIndia')}
+            </AppText>
+          </AppView>
         </AnimatedView>
       </AppView>
     </Modal>

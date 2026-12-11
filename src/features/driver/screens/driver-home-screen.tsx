@@ -1,7 +1,5 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-
-import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -16,35 +14,37 @@ import {
   FocusAwareStatusBar,
   Icon,
 } from '@/components/ui';
-import { useDriverProfile, useMyVehicles, useSetOnline } from '@/hooks/use-driver';
-import { useEarnings, useWallet } from '@/hooks/use-earnings';
-import { useFleetCompany, useFleetVehicles } from '@/hooks/use-fleet';
-import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { useActiveJob, useOffers } from '@/hooks/use-jobs';
-import { useFleetStore } from '@/features/fleet/use-fleet-store';
-import { RegistrationProgressCard } from '@/features/registration/components/registration-progress-card';
 import { syncOnboardingStatus } from '@/features/auth/use-auth-store';
 import {
   DriveVehiclePicker,
-  FleetStatsRow,
   FleetAttentionSection,
+  FleetStatsRow,
   FleetVehiclesSection,
   JoinRequestsBanner,
 } from '@/features/fleet/components';
-import { useDriveVehicle } from '@/features/fleet/use-drive-vehicle';
 import type { FleetVehicle } from '@/features/fleet/types';
+import { useDriveVehicle } from '@/features/fleet/use-drive-vehicle';
+import { useFleetStore } from '@/features/fleet/use-fleet-store';
+import { RegistrationProgressCard } from '@/features/registration/components/registration-progress-card';
+import { useDriverProfile, useMyVehicles, useSetOnline } from '@/hooks/use-driver';
+import { useEarnings, useWallet } from '@/hooks/use-earnings';
+import { useFleetCompany, useFleetVehicles } from '@/hooks/use-fleet';
+import { useActiveJob, useOffers } from '@/hooks/use-jobs';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { getErrorMessage } from '@/lib/api/api-error';
 import { eligibilityMessage } from '@/lib/api/eligibility-reason';
-import type { DocumentAlert, JobOffer, SetupStep } from '@/lib/api/models';
+import type { DocumentAlert, DriverProfile, JobOffer, SetupStep } from '@/lib/api/models';
+import { Alert } from '@/lib/app-alert';
 import { canDrawOverlays, isBubbleSupported, openOverlaySettings } from '@/lib/driver-bubble';
 import { greetingFor } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 import { hideSplash, holdSplash } from '@/lib/splash';
 
 import { ActiveDeliveryCard } from '../components/active-delivery-card';
 import { DeliveryRequestCard } from '../components/delivery-request-card';
 import { DriverOnlineToggle } from '../components/driver-online-toggle';
-import { HomeMenu } from '../components/home-menu';
 import { EarningsStrip } from '../components/earnings-strip';
+import { HomeMenu } from '../components/home-menu';
 import { TripTracker } from '../components/trip-tracker';
 
 let overlayPromptShown = false;
@@ -82,6 +82,22 @@ const DOCUMENT_LABEL: Record<string, string> = {
   FITNESS_CERTIFICATE: 'Fitness certificate',
 };
 
+const VEHICLE_DOCUMENT_TYPES = new Set([
+  'RC',
+  'INSURANCE',
+  'PUC',
+  'PERMIT',
+  'FITNESS',
+  'FITNESS_CERTIFICATE',
+]);
+
+function isVehicleDocumentAlert(alert: DocumentAlert): boolean {
+  if (alert.scope === 'VEHICLE') return true;
+  if (alert.scope === 'DRIVER') return false;
+  if (alert.vehicleId) return true;
+  return VEHICLE_DOCUMENT_TYPES.has(alert.documentType.toUpperCase());
+}
+
 function alertText(alert: DocumentAlert) {
   if (alert.message) return alert.message;
   const name = DOCUMENT_LABEL[alert.documentType] ?? alert.documentType.replace(/_/g, ' ');
@@ -91,15 +107,36 @@ function alertText(alert: DocumentAlert) {
   return `Your ${name} expires soon. Upload the new one in time.`;
 }
 
-/** Expiring or expired documents: an expired one takes an idle driver offline. */
-function DocumentAlertsCard({ alerts }: { alerts: DocumentAlert[] }) {
+/** Expiring or expired documents: routes vehicle alerts to vehicle screens and driver alerts to KYC/docs. */
+function DocumentAlertsCard({
+  alerts,
+  fleetVehicleIds,
+}: {
+  alerts: DocumentAlert[];
+  fleetVehicleIds: Set<string>;
+}) {
   const router = useRouter();
   const anyExpired = alerts.some((a) => a.expired);
+
+  const openAlertTarget = (alert: DocumentAlert) => {
+    if (isVehicleDocumentAlert(alert)) {
+      if (alert.vehicleId && fleetVehicleIds.has(alert.vehicleId)) {
+        router.push({ pathname: '/vehicle-details', params: { vehicleId: alert.vehicleId } });
+      } else {
+        router.push('/setup-vehicle');
+      }
+      return;
+    }
+    if (alert.documentType.toUpperCase() === 'DRIVING_LICENCE') {
+      router.push('/register-licence');
+      return;
+    }
+    router.push('/registration');
+  };
+
   return (
-    <AppPressable
-      onPress={() => router.push('/registration')}
-      accessibilityRole="button"
-      className={`gap-1.5 rounded-2xl border p-4 ${
+    <AppView
+      className={`gap-2 rounded-2xl border p-4 ${
         anyExpired ? 'border-red-500/40 bg-red-500/10' : 'border-amber-500/40 bg-amber-500/10'
       }`}
     >
@@ -108,19 +145,116 @@ function DocumentAlertsCard({ alerts }: { alerts: DocumentAlert[] }) {
         <AppText className="flex-1 text-[14px] font-extrabold text-foreground">
           {anyExpired ? 'Document expired' : 'Document expiring soon'}
         </AppText>
-        <Icon name="chevron.right" size={14} tone="icon-subtle" />
       </AppView>
-      {alerts.map((alert) => (
-        <AppText key={alert.documentType} className="text-[13px] text-foreground-secondary">
-          {alertText(alert)}
-        </AppText>
-      ))}
-    </AppPressable>
+      {alerts.map((alert) => {
+        const key = `${alert.documentId ?? alert.documentType}-${alert.vehicleId ?? 'driver'}`;
+        return (
+          <AppPressable
+            key={key}
+            onPress={() => openAlertTarget(alert)}
+            accessibilityRole="button"
+            className="flex-row items-center gap-2 rounded-xl bg-background/60 px-3 py-2.5 active:opacity-80"
+          >
+            <AppView className="flex-1">
+              <AppText className="text-[13px] font-medium text-foreground-secondary">
+                {alertText(alert)}
+              </AppText>
+              <AppText className="mt-0.5 text-[11px] font-bold text-brand">
+                {isVehicleDocumentAlert(alert)
+                  ? 'Update vehicle document'
+                  : 'Update driver document'}
+              </AppText>
+            </AppView>
+            <Icon name="chevron.right" size={14} tone="icon-subtle" />
+          </AppPressable>
+        );
+      })}
+    </AppView>
+  );
+}
+
+/**
+ * Crisp in-place Pre-KYC verification status card shown on Home instead of hard-redirecting
+ * unapproved drivers out of Home.
+ */
+function PreKycStatusCard({ profile }: { profile: DriverProfile }) {
+  const router = useRouter();
+  const { t } = useTranslation();
+  const { status, rejectionReason, canSubmit } = profile.onboarding;
+
+  const isRejected = status === 'rejected';
+  const isUnderReview = status === 'submitted';
+
+  const badgeText = isRejected ? 'Action needed' : isUnderReview ? 'Under review' : 'Pending setup';
+  const title = isRejected
+    ? t('home.rejectedTitle')
+    : isUnderReview
+      ? t('home.underReviewTitle')
+      : t('home.completeSetupTitle');
+  const subtitle = isRejected
+    ? (rejectionReason ?? 'Please review the flagged documents and upload clear replacements.')
+    : isUnderReview
+      ? t('home.underReviewSubtitle')
+      : profile.pendingSteps.length > 0
+        ? `Complete your ${profile.pendingSteps.map((s) => STEP_LABEL[s]).join(', ')} to start accepting deliveries.`
+        : canSubmit
+          ? 'All documents are uploaded. Submit your application for verification.'
+          : 'Complete your verification steps to go online.';
+  const ctaLabel = isRejected
+    ? 'Fix documents'
+    : isUnderReview
+      ? 'View documents'
+      : t('home.completeSetupAction');
+
+  const containerStyle = isRejected
+    ? 'border-red-500/40 bg-red-500/10'
+    : isUnderReview
+      ? 'border-amber-500/40 bg-amber-500/10'
+      : 'border-brand/35 bg-brand-soft';
+  const badgeStyle = isRejected
+    ? 'bg-red-500 text-white'
+    : isUnderReview
+      ? 'bg-amber-500 text-white'
+      : 'bg-brand text-white';
+
+  return (
+    <AppView className={`gap-3 rounded-[24px] border p-4 shadow-sm ${containerStyle}`}>
+      <AppView row className="items-start justify-between gap-2">
+        <AppView className="flex-1 gap-1">
+          <AppView className="self-start rounded-full px-2.5 py-0.5 overflow-hidden">
+            <AppText
+              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide ${badgeStyle}`}
+            >
+              {badgeText}
+            </AppText>
+          </AppView>
+          <AppText className="mt-1 text-[17px] font-black text-foreground">{title}</AppText>
+          <AppText className="text-[13px] leading-5 text-foreground-secondary">{subtitle}</AppText>
+        </AppView>
+        <AppView className="h-11 w-11 items-center justify-center rounded-2xl bg-card shadow-sm">
+          <Icon
+            name={isRejected ? 'exclamationmark.triangle.fill' : 'checkmark.shield.fill'}
+            size={20}
+            color={isRejected ? '#dc2626' : isUnderReview ? '#d97706' : '#FF5A1F'}
+          />
+        </AppView>
+      </AppView>
+
+      <Button
+        variant={isRejected ? 'brand' : isUnderReview ? 'outline' : 'brand'}
+        size="md"
+        label={ctaLabel}
+        onPress={() => router.push('/registration')}
+        className="rounded-full"
+        textClassName="font-extrabold text-[14px]"
+      />
+    </AppView>
   );
 }
 
 export function DriverHomeScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const { refreshing, refresh } = usePullToRefresh();
@@ -133,6 +267,7 @@ export function DriverHomeScreen() {
     if (profileSettled) hideSplash();
     else holdSplash();
   }, [profileSettled]);
+
   const activeJobQuery = useActiveJob();
   const activeJob = activeJobQuery.data ?? null;
   const offersQuery = useOffers(Boolean(profile?.isOnline) && !activeJob);
@@ -155,16 +290,11 @@ export function DriverHomeScreen() {
   const fleetCompanyQuery = useFleetCompany();
   const { data: company } = fleetCompanyQuery;
 
-  // Like Rapido, a driver whose application is not approved yet lives on the Documents
-  // screen, not Home: there is nothing to do here until then.
-  const needsRegistration =
-    dashboardRole === 'driver' && profile != null && profile.onboarding.status !== 'approved';
+  // Keep saved onboarding status synced with the profile without hard-redirecting out of Home.
   useEffect(() => {
     if (dashboardRole !== 'driver' || !profile) return;
-    // Keep the saved status in step with the profile, so the next launch opens the right screen.
     syncOnboardingStatus(profile.onboarding.status);
-    if (needsRegistration) router.replace('/registration');
-  }, [needsRegistration, dashboardRole, profile, router]);
+  }, [dashboardRole, profile]);
 
   if (!profile) {
     return (
@@ -183,12 +313,13 @@ export function DriverHomeScreen() {
     );
   }
 
+  const isPreKyc = profile.onboarding.status !== 'approved';
+  const fleetVehicleIds = new Set(vehicles.map((v) => v.id));
+
   const blockedReason = profile.canGoOnline
     ? null
     : profile.onboarding.status === 'approved'
-      ? // Approved, but something blocks it (a document expired, the vehicle, the bank): the
-        // backend's own reasons, since the checklist steps don't cover these.
-        (eligibilityMessage(profile.onboarding.blockers, {
+      ? (eligibilityMessage(profile.onboarding.blockers, {
           fleetVehicle: profile.vehicle?.isFleet === true,
         }) ?? 'You cannot go online right now. Contact support.')
       : profile.pendingSteps.length > 0
@@ -216,8 +347,8 @@ export function DriverHomeScreen() {
     router.push({ pathname: '/incoming-job', params: { offerId: offer.id } });
 
   const firstName =
-    profile.name.split(' ')[0] ||
-    (company?.ownerName ? company.ownerName.split(' ')[0] : 'Partner');
+    profile.name.trim().split(/\s+/)[0] ||
+    (company?.ownerName ? company.ownerName.trim().split(/\s+/)[0] : 'Partner');
 
   // The vehicle the owner is assigned to as its driver.
   const activeDriverVehicle = vehicles.find((v) => v.driver?.isOwnerSelf);
@@ -255,7 +386,7 @@ export function DriverHomeScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      {/* Header bar */}
+      {/* Header bar — two-tier greeting + partner name wraps & scales cleanly on all font sizes */}
       <AppView
         style={{ paddingTop: Math.max(insets.top, 12) + 6 }}
         className="z-20 bg-background px-5 pb-3"
@@ -269,15 +400,23 @@ export function DriverHomeScreen() {
             <Icon name="line.3.horizontal" size={20} tone="icon-strong" />
           </AppPressable>
           <AppView className="flex-1 pr-3">
-            <AppText className="text-[28px] font-black text-foreground" numberOfLines={1}>
-              {greetingFor()}, {firstName}
+            <AppText className="text-[12.5px] font-semibold text-muted" numberOfLines={1}>
+              {greetingFor()},
+            </AppText>
+            <AppText
+              className="text-[22px] font-black leading-tight text-foreground"
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+            >
+              {firstName}
             </AppText>
             <AppPressable
               onPress={handleSwitchActiveVehicle}
               disabled={dashboardRole !== 'driver' || vehicles.length === 0}
-              className="flex-row items-center gap-1.5 mt-0.5"
+              className="mt-0.5 flex-row items-center gap-1.5"
             >
-              <AppText className="text-[15px] font-medium text-muted" numberOfLines={1}>
+              <AppText className="text-[13.5px] font-medium text-muted" numberOfLines={1}>
                 {vehicleSubtitle}
               </AppText>
               {dashboardRole === 'driver' && vehicles.length > 0 ? (
@@ -298,7 +437,8 @@ export function DriverHomeScreen() {
 
       <AppScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="px-4 pb-28 pt-1 gap-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 28 }}
+        contentContainerClassName="px-4 pt-1 gap-4"
         refreshControl={
           <AppRefreshControl
             refreshing={refreshing}
@@ -327,12 +467,57 @@ export function DriverHomeScreen() {
         {isDriverMode ? (
           /* ================= DRIVER MODE ================= */
           <>
+            {isPreKyc ? <PreKycStatusCard profile={profile} /> : null}
+
             <DriverOnlineToggle
               isOnline={profile.isOnline}
               onToggle={handleToggle}
               blockedReason={blockedReason}
               busy={setOnline.isPending}
             />
+
+            {activeJob ? <ActiveDeliveryCard job={activeJob} /> : null}
+
+            {profile.isOnline && !activeJob ? (
+              offers.length > 0 ? (
+                <AppView className="gap-2.5">
+                  <AppView row className="items-center justify-between px-1">
+                    <AppText className="text-[18px] font-black text-foreground">
+                      {offers.length > 1
+                        ? t('offer.newRequests', { count: offers.length })
+                        : 'New delivery request'}
+                    </AppText>
+                    {offers.length > 1 ? (
+                      <AppPressable
+                        onPress={() => openOffer(offers[0])}
+                        accessibilityRole="button"
+                        hitSlop={8}
+                      >
+                        <AppText className="text-[13px] font-bold text-brand">View all</AppText>
+                      </AppPressable>
+                    ) : null}
+                  </AppView>
+                  {offers.map((offer) => (
+                    <DeliveryRequestCard
+                      key={offer.id}
+                      offer={offer}
+                      compact={offers.length > 1}
+                      onOpen={openOffer}
+                    />
+                  ))}
+                </AppView>
+              ) : (
+                <AppView className="items-center justify-center rounded-2xl border border-dashed border-border p-6">
+                  <AppSpinner />
+                  <AppText className="mt-3 text-[14px] font-bold text-foreground">
+                    {t('home.waitingForOrders')}
+                  </AppText>
+                  <AppText className="mt-1 text-center text-[12px] text-muted">
+                    Keep the app open. New requests appear here and ring on screen.
+                  </AppText>
+                </AppView>
+              )
+            ) : null}
 
             <EarningsStrip
               earningsToday={todayQuery.data?.totalEarnings}
@@ -343,34 +528,14 @@ export function DriverHomeScreen() {
             <TripTracker completedTrips={profile.lifetimeTrips} />
 
             {profile.documentAlerts.length > 0 ? (
-              <DocumentAlertsCard alerts={profile.documentAlerts} />
+              <DocumentAlertsCard
+                alerts={profile.documentAlerts}
+                fleetVehicleIds={fleetVehicleIds}
+              />
             ) : null}
 
-            {activeJob ? <ActiveDeliveryCard job={activeJob} /> : null}
-
-            {!profile.canGoOnline ? <RegistrationProgressCard profile={profile} /> : null}
-
-            {profile.isOnline && !activeJob ? (
-              offers.length > 0 ? (
-                <AppView className="mt-1 gap-3">
-                  <AppText className="px-1 text-[20px] font-black text-foreground">
-                    {offers.length > 1 ? 'New delivery requests' : 'New delivery request'}
-                  </AppText>
-                  {offers.map((offer) => (
-                    <DeliveryRequestCard key={offer.id} offer={offer} onOpen={openOffer} />
-                  ))}
-                </AppView>
-              ) : (
-                <AppView className="items-center justify-center rounded-2xl border border-dashed border-border p-6">
-                  <AppSpinner />
-                  <AppText className="mt-3 text-[14px] font-bold text-foreground">
-                    Looking for deliveries near you…
-                  </AppText>
-                  <AppText className="mt-1 text-center text-[12px] text-muted">
-                    Keep the app open. New requests appear here and ring on screen.
-                  </AppText>
-                </AppView>
-              )
+            {!isPreKyc && !profile.canGoOnline ? (
+              <RegistrationProgressCard profile={profile} />
             ) : null}
           </>
         ) : (
@@ -383,9 +548,6 @@ export function DriverHomeScreen() {
               onPressVehicles={() => router.push('/driver-profile')}
             />
 
-            {/* Fleet setup covers the owner's own account, so no driver checklist here: an empty
-                fleet gets its own "add your first vehicle" prompt. With vehicles, the count above
-                links to the full list, and Home lists only the ones that need something. */}
             {vehicles.length === 0 ? (
               <FleetVehiclesSection />
             ) : (

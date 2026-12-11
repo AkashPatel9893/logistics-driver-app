@@ -7,70 +7,156 @@ import {
   Button,
   Icon,
 } from '@/components/ui';
+import { cn } from '@/lib/cn';
+import type { OcrGateStatus } from '@/lib/document-ocr';
+import { useTranslation } from '@/lib/i18n';
 
-/** A driving licence card is 85.6 × 54 mm. */
+/** A driving licence / PAN / Aadhaar card is 85.6 × 54 mm. */
 const CARD_RATIO = 85.6 / 54;
 
 export type LicenceReading = 'idle' | 'busy' | 'filled' | 'unread';
 
 export interface LicencePhotoCardProps {
   uri: string | null;
-  reading: LicenceReading;
+  /** Legacy reading state (mapped to OCR status when `ocrStatus` is not passed). */
+  reading?: LicenceReading;
+  /** Strict on-device OCR gate status. */
+  ocrStatus?: OcrGateStatus;
+  ocrDetectedNumber?: string | null;
+  ocrEnteredNumber?: string | null;
+  ocrFieldLabel?: string;
   onPick: (source: 'camera' | 'library' | 'either') => void;
   disabled?: boolean;
   /** e.g. "Front of your PAN card". */
   label?: string;
   /** Under the frame: what happens with the photo. Left out when nothing is read from it. */
   helper?: string | null;
-  /** Shown under the photo when nothing could be read. */
+  /** Optional custom unreadable hint. */
   unreadMessage?: string;
 }
 
+function resolveStatus(ocrStatus?: OcrGateStatus, reading?: LicenceReading): OcrGateStatus {
+  if (ocrStatus) return ocrStatus;
+  if (reading === 'busy') return 'scanning';
+  if (reading === 'filled') return 'verified';
+  if (reading === 'unread') return 'unreadable';
+  return 'idle';
+}
+
 /**
- * The licence photo, shaped like the card. Empty: a scan frame with a button
- * for the camera and one for the gallery. Taken: the photo, a Retake chip, and "Reading…" on top
- * while the number and date are picked out.
+ * The card photo frame (ID / DL / RC). Empty: a scan frame with camera + gallery buttons.
+ * Taken: preview + live on-device OCR status pill (Scanning / Verified / Unreadable / Mismatch)
+ * with explicit Retake and Choose clearer photo buttons whenever unreadable or mismatched.
  */
 export function LicencePhotoCard({
   uri,
-  reading,
+  reading = 'idle',
+  ocrStatus,
+  ocrDetectedNumber,
+  ocrEnteredNumber,
+  ocrFieldLabel = 'document number',
   onPick,
   disabled,
   label = 'Front of your licence',
   helper = "We'll read the licence number and validity from the photo",
-  unreadMessage = "Couldn't read the details. Type them below, or retake in better light.",
+  unreadMessage,
 }: LicencePhotoCardProps) {
+  const { t } = useTranslation();
+  const status = resolveStatus(ocrStatus, reading);
+  const isScanning = status === 'scanning';
+  const isVerified = status === 'verified';
+  const isUnreadable = status === 'unreadable';
+  const isMismatch = status === 'mismatch';
+  const hasError = isUnreadable || isMismatch;
+
   if (uri) {
     return (
-      <AppView className="gap-2">
+      <AppView className="gap-2.5">
         <AppPressable
           onPress={() => onPick('either')}
-          disabled={disabled || reading === 'busy'}
-          accessibilityLabel={`${label} added. Retake photo`}
+          disabled={disabled || isScanning}
+          accessibilityLabel={`${label} added. ${t('ocr.retakePhoto')}`}
           style={{ aspectRatio: CARD_RATIO }}
-          className="w-full overflow-hidden rounded-[20px] border border-border bg-surface"
+          className={cn(
+            'w-full overflow-hidden rounded-[20px] border-2 bg-surface',
+            isVerified ? 'border-emerald-500' : hasError ? 'border-red-500' : 'border-border',
+          )}
         >
           <AppImage source={{ uri }} contentFit="cover" className="h-full w-full" />
           <AppView
             row
-            className="absolute right-3 top-3 items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5"
+            className="absolute right-3 top-3 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5"
           >
             <Icon name="camera" size={13} color="#ffffff" />
-            <AppText className="text-[12px] font-bold text-white">Retake</AppText>
+            <AppText className="text-[12px] font-bold text-white">{t('ocr.retakePhoto')}</AppText>
           </AppView>
-          {reading === 'busy' ? (
-            <AppView className="absolute inset-0 items-center justify-center gap-2 bg-black/45">
-              <AppSpinner size="large" tone="brand-foreground" />
-              <AppText className="text-[14px] font-bold text-white">Reading the card…</AppText>
+          {isScanning ? (
+            <AppView className="absolute inset-0 items-center justify-center gap-2 bg-black/50 px-4">
+              <AppView
+                row
+                className="items-center gap-2 rounded-full bg-white/95 px-4 py-2 shadow-sm"
+              >
+                <AppSpinner size="small" />
+                <AppText className="text-[13px] font-bold text-neutral-900">
+                  {t('ocr.scanning')}
+                </AppText>
+              </AppView>
             </AppView>
           ) : null}
         </AppPressable>
-        {reading === 'unread' ? (
-          <AppView row className="items-start gap-2 px-1">
-            <Icon name="exclamationmark.triangle.fill" size={14} color="#d97706" />
-            <AppText className="flex-1 text-[12px] leading-4 text-amber-700 dark:text-amber-400">
-              {unreadMessage}
+
+        {isVerified && ocrDetectedNumber ? (
+          <AppView
+            row
+            className="items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5"
+          >
+            <Icon name="checkmark.seal.fill" size={17} color="#059669" />
+            <AppText className="flex-1 text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
+              {t('ocr.verified', { number: ocrDetectedNumber })}
             </AppText>
+          </AppView>
+        ) : null}
+
+        {hasError ? (
+          <AppView className="gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 p-3.5">
+            <AppView row className="items-start gap-2.5">
+              <Icon name="exclamationmark.circle.fill" size={18} color="#dc2626" />
+              <AppView className="flex-1 gap-1">
+                <AppText className="text-[13px] font-extrabold text-red-700 dark:text-red-400">
+                  {isMismatch ? t('ocr.mismatchTitle') : t('ocr.unreadableTitle')}
+                </AppText>
+                <AppText className="text-[12px] leading-[17px] text-red-700/90 dark:text-red-300">
+                  {isMismatch
+                    ? t('ocr.mismatchBody', {
+                        detected: ocrDetectedNumber ?? '—',
+                        entered: ocrEnteredNumber ?? '—',
+                      })
+                    : (unreadMessage ?? t('ocr.unreadableBody', { field: ocrFieldLabel }))}
+                </AppText>
+              </AppView>
+            </AppView>
+            <AppView row className="gap-2">
+              <Button
+                variant="brand"
+                size="sm"
+                label={t('ocr.retakePhoto')}
+                leftIcon={<Icon name="camera" size={14} tone="brand-foreground" />}
+                onPress={() => onPick('camera')}
+                disabled={disabled}
+                className="flex-1 rounded-full"
+                textClassName="text-[12px] font-bold"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                label={t('ocr.chooseFromGallery')}
+                leftIcon={<Icon name="photo.on.rectangle" size={14} />}
+                onPress={() => onPick('library')}
+                disabled={disabled}
+                className="flex-1 rounded-full"
+                textClassName="text-[12px] font-bold"
+              />
+            </AppView>
           </AppView>
         ) : null}
       </AppView>
@@ -90,7 +176,7 @@ export function LicencePhotoCard({
         <ScanCorners />
         <AppView row className="items-center gap-2.5 rounded-full bg-card py-2 pl-2 pr-4 shadow-sm">
           <AppView className="size-9 items-center justify-center rounded-full bg-brand">
-            <Icon name="camera.fill" size={18} tone="brand-foreground" />
+            <Icon name="camera.viewfinder" size={18} tone="brand-foreground" />
           </AppView>
           <AppText className="text-[14px] font-extrabold text-foreground">{label}</AppText>
         </AppView>

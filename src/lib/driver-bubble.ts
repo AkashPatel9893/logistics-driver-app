@@ -13,7 +13,7 @@
 import { AppState } from 'react-native';
 
 import type { DriverJob, JobOffer } from '@/lib/api/models';
-import { formatEarning, formatDistance, formatMinutes, placeName } from '@/lib/format';
+import { formatDistance, formatMinutes, formatRupees, placeName } from '@/lib/format';
 
 import {
   canDrawOverlays,
@@ -32,6 +32,7 @@ const STAGE: Partial<Record<DriverJob['status'], string>> = {
   arrived_at_pickup: 'At pickup',
   pickup_complete: 'To drop',
   arrived_at_drop: 'At drop',
+  awaiting_payment: 'Collect payment',
 };
 
 const state = {
@@ -41,6 +42,11 @@ const state = {
   seenOfferIds: new Set<string>(),
   pendingAutoExpand: false,
 };
+
+function areaLabel(area: string | null | undefined, fullLabel: string): string {
+  const trimmed = area?.trim();
+  return trimmed || placeName(fullLabel);
+}
 
 function sync(): void {
   if (!isBubbleSupported) return;
@@ -71,9 +77,10 @@ function sync(): void {
     id: offer.id,
     orderNumber: offer.orderNumber,
     vehicleName: offer.vehicle.name,
-    earning: formatEarning(offer.driverEarning, offer.fare, offer.tipAmount),
-    pickupAddress: placeName(offer.pickup.label),
-    dropAddress: placeName(offer.drop.label),
+    // Single clean Total fare shown on all delivery offer surfaces.
+    earning: formatRupees(offer.fare + offer.tipAmount),
+    pickupAddress: areaLabel(offer.pickupAreaLabel, offer.pickup.label),
+    dropAddress: areaLabel(offer.dropAreaLabel, offer.drop.label),
     pickupDistance:
       offer.pickupDistanceKm !== null
         ? `${formatDistance(offer.pickupDistanceKm)} to pickup`
@@ -81,6 +88,7 @@ function sync(): void {
     tripDistance: `${formatDistance(offer.tripDistanceKm)} · ${formatMinutes(offer.estimatedMinutes)}`,
     estimatedTime: formatMinutes(offer.estimatedMinutes),
     deepLink: `${SCHEME}incoming-job?offerId=${offer.id}`,
+    isPriority: offer.isPriority,
   }));
 
   let formattedJob: BubbleActiveJobItem | null = null;
@@ -95,7 +103,7 @@ function sync(): void {
       stageTitle: STAGE[state.job.status] ?? 'On a trip',
       targetAddress: placeName(target.label),
       customerName: state.job.sender.name,
-      earning: formatEarning(state.job.driverEarning, state.job.fare, state.job.tipTotal),
+      earning: formatRupees(state.job.fare + state.job.tipTotal),
       deepLink: `${SCHEME}active-delivery`,
     };
   }

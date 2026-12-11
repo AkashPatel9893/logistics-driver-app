@@ -1,5 +1,6 @@
 import { BottomSheet, Host, RNHostView } from '@expo/ui';
 import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { cn } from '@/lib/cn';
@@ -38,6 +39,7 @@ export function OptionSheet({
 }: OptionSheetProps) {
   const surfaceColor = useThemeColor('surface');
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   if (!isPresented) return null;
 
@@ -52,7 +54,10 @@ export function OptionSheet({
       >
         {/* RN content must sit in an RNHostView, or Android's sheet never delivers taps. */}
         <RNHostView matchContents>
-          <AppView className="w-full bg-surface px-5 pb-8 pt-3" style={{ width }}>
+          <AppView
+            className="w-full bg-surface px-5 pt-3"
+            style={{ width, paddingBottom: Math.max(insets.bottom, 20) + 12 }}
+          >
             <AppText accessibilityRole="header" className="text-lg font-bold text-foreground">
               {title}
             </AppText>

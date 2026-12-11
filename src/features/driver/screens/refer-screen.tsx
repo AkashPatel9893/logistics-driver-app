@@ -9,9 +9,10 @@ import {
   Button,
   Icon,
 } from '@/components/ui';
+import { useReferral } from '@/hooks/use-growth';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { useReferral } from '@/hooks/use-earnings';
 import { formatRupees, formatShortDate } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
@@ -19,9 +20,11 @@ const STATUS_LABEL: Record<string, string> = {
   SIGNED_UP: 'Signed up',
   ONBOARDED: 'Verified',
   REWARDED: 'Reward paid',
+  EXPIRED: 'Expired',
 };
 
 export function ReferScreen() {
+  const { t } = useTranslation();
   const query = useReferral();
 
   const { refreshing, refresh } = usePullToRefresh();
@@ -43,40 +46,52 @@ export function ReferScreen() {
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >
-        {query.isLoading ? <AppSpinner /> : null}
+        {query.isLoading ? (
+          <AppView className="items-center py-12">
+            <AppSpinner size="large" />
+          </AppView>
+        ) : null}
+
         {query.isError ? (
-          <AppView className="items-center gap-3">
+          <AppView className="items-center gap-3 rounded-3xl border border-border bg-card p-6">
             <AppText className="text-center text-muted">
               Could not load your referral details.
             </AppText>
             <Button
-              label="Try again"
+              label={t('common.retry')}
               variant="outline"
               size="sm"
               onPress={() => void query.refetch()}
             />
           </AppView>
         ) : null}
+
         {data && !data.available ? (
           <AppView className="items-center rounded-3xl border border-dashed border-border bg-card p-8">
             <AppView className="h-16 w-16 items-center justify-center rounded-2xl bg-brand/10">
               <Icon name="person.badge.plus" size={30} tone="brand" />
             </AppView>
-            <AppText className="mt-4 text-center text-[16px] font-extrabold text-foreground">
-              Referrals are not available for now
+            <AppView className="mt-4 rounded-full bg-brand/15 px-3 py-1">
+              <AppText className="text-[11px] font-extrabold uppercase tracking-wider text-brand">
+                {t('common.comingSoon')}
+              </AppText>
+            </AppView>
+            <AppText className="mt-3 text-center text-[18px] font-extrabold text-foreground">
+              {t('refer.comingSoonTitle')}
             </AppText>
-            <AppText className="mt-1 text-center text-[13px] leading-5 text-muted">
-              Your referral code and rewards will show up here.
+            <AppText className="mt-1.5 text-center text-[13px] leading-5 text-muted">
+              {t('refer.comingSoonBody')}
             </AppText>
           </AppView>
         ) : null}
+
         {info ? (
           <>
             <AppView className="rounded-3xl bg-neutral-950 p-5">
               <AppText className="text-[13px] font-semibold text-neutral-400">
                 Your referral earnings
               </AppText>
-              <AppText className="mt-1 text-[30px] font-black text-white">
+              <AppText className="mt-1 text-[30px] font-black tabular-nums text-white">
                 {formatRupees(info.totalEarned)}
               </AppText>
             </AppView>
@@ -95,7 +110,7 @@ export function ReferScreen() {
                     <AppText className="text-[14px] font-bold text-foreground">
                       {reward.label}
                     </AppText>
-                    <AppText className="text-[15px] font-black text-brand">
+                    <AppText className="text-[15px] font-black tabular-nums text-brand">
                       {formatRupees(reward.amount)}
                     </AppText>
                   </AppView>
@@ -120,7 +135,7 @@ export function ReferScreen() {
                         {formatShortDate(r.createdAt)} · {STATUS_LABEL[r.status] ?? r.status}
                       </AppText>
                     </AppView>
-                    <AppText className="text-[14px] font-black text-foreground">
+                    <AppText className="text-[14px] font-black tabular-nums text-foreground">
                       {formatRupees(r.rewardAmount)}
                     </AppText>
                   </AppView>

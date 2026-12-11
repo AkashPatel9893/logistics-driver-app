@@ -1,16 +1,17 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppPressable, AppText, AppView, Icon, type IconName } from '@/components/ui';
 import type { ThemeColor } from '@/hooks/use-theme-color';
 import { cn } from '@/lib/cn';
 import { haptics } from '@/lib/haptics';
+import { useTranslation, type TranslationKey } from '@/lib/i18n';
 
 export type TabName = 'home' | 'orders' | 'account';
 
 interface TabConfig {
   name: TabName;
-  label: string;
+  labelKey: TranslationKey;
   icon: IconName;
   activeIcon: IconName;
   inactiveIconTone: ThemeColor;
@@ -20,7 +21,7 @@ interface TabConfig {
 const TABS: readonly TabConfig[] = [
   {
     name: 'home',
-    label: 'Home',
+    labelKey: 'tabs.home',
     icon: 'house',
     activeIcon: 'house.fill',
     inactiveIconTone: 'icon-strong',
@@ -28,7 +29,7 @@ const TABS: readonly TabConfig[] = [
   },
   {
     name: 'orders',
-    label: 'Trips',
+    labelKey: 'tabs.orders',
     icon: 'box.truck',
     activeIcon: 'box.truck.fill',
     inactiveIconTone: 'foreground-emphasis',
@@ -36,7 +37,7 @@ const TABS: readonly TabConfig[] = [
   },
   {
     name: 'account',
-    label: 'Account',
+    labelKey: 'tabs.account',
     icon: 'person.fill',
     activeIcon: 'person.fill',
     inactiveIconTone: 'foreground-emphasis',
@@ -49,6 +50,10 @@ const DOCK_GAP = 8;
 
 function useDockBottom() {
   const insets = useSafeAreaInsets();
+  if (Platform.OS === 'android') {
+    // Keep clear spacing above Android 3-button and gesture system navigation bars.
+    return Math.max(insets.bottom, 16) + 12;
+  }
   return Math.max(insets.bottom, 12) + 6;
 }
 
@@ -60,16 +65,17 @@ export function FloatingTabBarSpacer() {
 
 interface TabButtonProps {
   tab: TabConfig;
+  label: string;
   isActive: boolean;
   onPress: () => void;
 }
 
-function TabButton({ tab, isActive, onPress }: TabButtonProps) {
+function TabButton({ tab, label, isActive, onPress }: TabButtonProps) {
   return (
     <AppPressable
       onPress={onPress}
       accessibilityRole="tab"
-      accessibilityLabel={tab.label}
+      accessibilityLabel={label}
       accessibilityState={{ selected: isActive }}
       pressScale={0.94}
       className={cn(
@@ -83,12 +89,13 @@ function TabButton({ tab, isActive, onPress }: TabButtonProps) {
         tone={isActive ? 'brand' : tab.inactiveIconTone}
       />
       <AppText
+        numberOfLines={1}
         className={cn(
           'mt-0.5 text-[11px]',
           isActive ? 'font-semibold text-brand' : tab.inactiveLabelClassName,
         )}
       >
-        {tab.label}
+        {label}
       </AppText>
     </AppPressable>
   );
@@ -100,6 +107,7 @@ export interface FloatingTabBarProps {
 }
 
 export function FloatingTabBar({ activeTab, onTabChange }: FloatingTabBarProps) {
+  const { t } = useTranslation();
   const bottom = useDockBottom();
 
   return (
@@ -118,6 +126,7 @@ export function FloatingTabBar({ activeTab, onTabChange }: FloatingTabBarProps) 
           <TabButton
             key={tab.name}
             tab={tab}
+            label={t(tab.labelKey)}
             isActive={activeTab === tab.name}
             onPress={() => {
               if (activeTab !== tab.name) haptics.selection();

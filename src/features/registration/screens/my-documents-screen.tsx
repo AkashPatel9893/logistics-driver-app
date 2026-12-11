@@ -1,5 +1,6 @@
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Alert } from '@/lib/app-alert';
 
@@ -10,11 +11,13 @@ import {
   AppText,
   AppView,
   Button,
+  Icon,
 } from '@/components/ui';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { getErrorMessage } from '@/lib/api/api-error';
+import { useTranslation } from '@/lib/i18n';
 
 import { SubmittedPhotos } from '../components';
 import { readSubmittedPhoto } from '../drafts';
@@ -25,7 +28,7 @@ interface DocumentEntry {
   /** Backend document type. */
   type: 'DRIVING_LICENCE' | 'PAN' | 'AADHAAR' | 'SELFIE';
   title: string;
-  /** Keys of the photos this phone sent (see drafts.ts). */
+  /** Keys of the front/back photos this phone sent (see drafts.ts). */
   photoKeys: string[];
   /** The registration screen that adds or replaces it; `update` unlocks a verified one. */
   route: Href;
@@ -35,7 +38,7 @@ const DOCUMENTS: DocumentEntry[] = [
   {
     type: 'DRIVING_LICENCE',
     title: 'Driving licence',
-    photoKeys: ['licence.front'],
+    photoKeys: ['licence.front', 'licence.back'],
     route: '/register-licence?update=1' as Href,
   },
   {
@@ -47,7 +50,7 @@ const DOCUMENTS: DocumentEntry[] = [
   {
     type: 'AADHAAR',
     title: 'Aadhaar card',
-    photoKeys: ['aadhaar.front'],
+    photoKeys: ['aadhaar.front', 'aadhaar.back'],
     route: '/register-identity?update=1&type=AADHAAR' as Href,
   },
   {
@@ -83,9 +86,11 @@ function StatusBadge({ state }: { state: StepState }) {
   );
 }
 
-/** The documents on file, each with its status and its own Update button. */
+/** The documents on file, each with its status, signed photo thumbnails, and Update button. */
 export function MyDocumentsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const { data: docs, isPending, isError, error, refetch } = useDriverDocuments();
 
@@ -126,7 +131,8 @@ export function MyDocumentsScreen() {
     <SetupScreenLayout title="My documents" subtitle="What you have sent, and its status">
       <AppScrollView
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerClassName="gap-3 px-5 pb-16 pt-4"
+        contentContainerClassName="gap-3 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 28 }}
         showsVerticalScrollIndicator={false}
       >
         {isPending ? <AppSpinner size="large" /> : null}
@@ -141,13 +147,31 @@ export function MyDocumentsScreen() {
           ? entries.map((entry) => {
               const doc = findDocument(docs, entry.type);
               const state = documentState(doc?.status);
-              const photos = state === 'todo' ? [] : entry.photoKeys.map(readSubmittedPhoto);
+              const localFront = entry.photoKeys[0] ? readSubmittedPhoto(entry.photoKeys[0]) : null;
+              const localBack = entry.photoKeys[1] ? readSubmittedPhoto(entry.photoKeys[1]) : null;
+              // Prefer backend signed URLs so partners switching/reinstalling phones see thumbnails.
+              const frontThumb = state === 'todo' ? null : (doc?.frontUrl ?? localFront);
+              const backThumb = state === 'todo' ? null : (doc?.backUrl ?? localBack);
+              const photos = [frontThumb, backThumb];
+              const labels = backThumb
+                ? [t('ocr.frontSide'), t('ocr.backSide')]
+                : frontThumb && entry.photoKeys.length > 1
+                  ? [t('ocr.frontSide')]
+                  : undefined;
+
+              const verifiedDigitally =
+                !frontThumb &&
+                !backThumb &&
+                (doc?.verificationSource === 'DIGILOCKER' ||
+                  doc?.verificationSource === 'PROVIDER');
+
               const details = [
                 doc?.identifierMasked,
                 doc?.expiryDate
                   ? `Valid till ${doc.expiryDate.split('-').reverse().join('/')}`
                   : null,
               ].filter(Boolean);
+
               return (
                 <AppView
                   key={entry.type}
@@ -174,10 +198,22 @@ export function MyDocumentsScreen() {
                   ) : null}
 
                   {photos.some(Boolean) ? (
-                    <SubmittedPhotos uris={photos} />
+                    <SubmittedPhotos uris={photos} labels={labels} />
+                  ) : verifiedDigitally ? (
+                    <AppView
+                      row
+                      className="items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2"
+                    >
+                      <Icon name="checkmark.seal.fill" size={16} color="#059669" />
+                      <AppText className="flex-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        {doc?.verificationSource === 'DIGILOCKER'
+                          ? 'Verified digitally via DigiLocker'
+                          : 'Verified digitally with government records'}
+                      </AppText>
+                    </AppView>
                   ) : state !== 'todo' ? (
                     <AppText className="text-[12px] text-muted">
-                      Sent. This phone has no copy of the photo to show.
+                      Submitted and on file with RYNO.
                     </AppText>
                   ) : null}
 

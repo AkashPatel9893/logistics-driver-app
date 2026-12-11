@@ -1,5 +1,4 @@
 import { useCanGoBack, useRouter } from 'expo-router';
-import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,8 +11,10 @@ import {
   Icon,
   LiquidGlassBackButton,
 } from '@/components/ui';
+import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { goBack } from '@/lib/go-back';
+import { useTranslation } from '@/lib/i18n';
 
 export type RoleType = 'driver' | 'owner';
 
@@ -22,6 +23,7 @@ export function ChooseRoleScreen() {
   // This screen's own stack: no back button when it is the first screen (e.g. after a restart).
   const canGoBack = useCanGoBack();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const currentRole = useFleetStore((s) => s.dashboardRole);
 
   const [selectedRole, setSelectedRole] = useState<RoleType>(currentRole || 'driver');
@@ -45,19 +47,24 @@ export function ChooseRoleScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
       <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="flex-1 px-6 pb-8 justify-between"
+        style={{
+          paddingTop: Math.max(insets.top, 12) + 4,
+          paddingBottom: Math.max(insets.bottom, 16) + 8,
+        }}
+        className="flex-1 justify-between px-6"
       >
         <AppScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-6">
           {/* Header with back button */}
-          <AppView row className="items-center min-h-[48px] gap-3 mb-2">
+          <AppView row className="mb-2 min-h-[48px] items-center gap-3">
             {canGoBack ? <LiquidGlassBackButton onPress={() => goBack(router)} /> : null}
-            <AppText className="text-[22px] font-black text-foreground">Choose your role</AppText>
+            <AppText className="flex-1 text-[22px] font-black text-foreground">
+              {t('auth.roleTitle')}
+            </AppText>
           </AppView>
 
           {/* Subtitle */}
           <AppText className="mt-2 text-[15px] leading-5 text-muted">
-            {"Tell us how you'll use the app. We'll show options that fit your role."}
+            {t('auth.roleSubtitle')}
           </AppText>
 
           {/* Role Cards List */}
@@ -75,11 +82,13 @@ export function ChooseRoleScreen() {
               }`}
             >
               <AppView row className="items-center justify-between">
-                <AppText className="text-[18px] font-black text-foreground">Rider</AppText>
+                <AppText className="text-[18px] font-black text-foreground">
+                  {t('auth.roleDriverTitle')}
+                </AppText>
                 {isRider ? <Icon name="check" size={18} tone="brand" /> : null}
               </AppView>
               <AppText className="mt-1.5 text-[13px] leading-5 text-muted">
-                Drive a vehicle and earn with delivery jobs.
+                {t('auth.roleDriverDesc')}
               </AppText>
             </AppPressable>
 
@@ -97,31 +106,26 @@ export function ChooseRoleScreen() {
             >
               <AppView row className="items-center justify-between">
                 <AppText className="text-[17px] font-black text-foreground">
-                  Owner of Multiple Vehicles (Fleet)
+                  {t('auth.roleFleetTitle')}
                 </AppText>
                 {isFleet ? <Icon name="check" size={18} tone="brand" /> : null}
               </AppView>
               <AppText className="mt-1.5 text-[13px] leading-5 text-muted">
-                Add your vehicles and drivers, and manage your business.
+                {t('auth.roleFleetDesc')}
               </AppText>
             </AppPressable>
           </AppView>
-
-          {/* Centered guidance text */}
-          <AppText className="mt-8 text-center text-[13px] text-muted">
-            Select the role and continue
-          </AppText>
         </AppScrollView>
 
-        {/* Bottom Button & Hint */}
+        {/* Bottom Button */}
         <AppView className="pt-3">
           <AppPressable
             onPress={handleContinue}
             pressScale={0.97}
-            className="w-full items-center justify-center rounded-2xl bg-[#1A1A1A] dark:bg-white py-4 shadow-sm"
+            className="w-full items-center justify-center rounded-2xl bg-[#1A1A1A] py-4 shadow-sm dark:bg-white"
           >
             <AppText className="text-[16px] font-bold text-white dark:text-[#1A1A1A]">
-              Continue
+              {t('common.continue')}
             </AppText>
           </AppPressable>
         </AppView>

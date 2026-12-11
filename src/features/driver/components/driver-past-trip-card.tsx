@@ -3,12 +3,66 @@ import { useRouter } from 'expo-router';
 import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
 import type { TripSummary } from '@/lib/api/models';
 import { formatDayTime, formatDistance, formatRupees } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
+
+function formatSettlementBadge(
+  status: string,
+  t: ReturnType<typeof useTranslation>['t'],
+): { label: string; toneClass: string; textClass: string } {
+  switch (status) {
+    case 'FLEET_SETTLED':
+      return {
+        label: t('wallet.fleetSettled'),
+        toneClass: 'bg-brand/10',
+        textClass: 'text-brand',
+      };
+    case 'WALLET_SETTLED':
+      return {
+        label: t('wallet.walletSettled'),
+        toneClass: 'bg-emerald-500/10',
+        textClass: 'text-emerald-700 dark:text-emerald-400',
+      };
+    case 'PAID':
+      return {
+        label: 'Paid',
+        toneClass: 'bg-emerald-500/10',
+        textClass: 'text-emerald-700 dark:text-emerald-400',
+      };
+    case 'PENDING':
+    case 'PAYABLE':
+    case 'IN_PAYOUT':
+      return {
+        label: 'Processing',
+        toneClass: 'bg-amber-500/10',
+        textClass: 'text-amber-700 dark:text-amber-400',
+      };
+    case 'ON_HOLD':
+      return {
+        label: 'On hold',
+        toneClass: 'bg-amber-500/10',
+        textClass: 'text-amber-700 dark:text-amber-400',
+      };
+    default: {
+      const clean = status.replace(/_/g, ' ').toLowerCase();
+      return {
+        label: clean ? `${clean[0].toUpperCase()}${clean.slice(1)}` : 'Completed',
+        toneClass: 'bg-surface-muted',
+        textClass: 'text-muted',
+      };
+    }
+  }
+}
 
 export function DriverPastTripCard({ trip }: { trip: TripSummary }) {
   const router = useRouter();
+  const { t } = useTranslation();
+  const badge = formatSettlementBadge(trip.status, t);
+
   return (
     <AppPressable
-      onPress={() => router.push({ pathname: '/trip-details', params: { tripId: trip.id } })}
+      onPress={() =>
+        router.push({ pathname: '/trip-details', params: { tripId: trip.id, id: trip.orderId } })
+      }
       accessibilityRole="button"
       accessibilityHint="Opens trip details"
       pressScale={0.98}
@@ -38,14 +92,12 @@ export function DriverPastTripCard({ trip }: { trip: TripSummary }) {
             ) : null}
           </AppView>
         </AppView>
-        <AppView className="items-end">
-          <AppText className="text-[17px] font-black text-foreground">
+        <AppView className="items-end gap-1">
+          <AppText className="text-[17px] font-black tabular-nums text-foreground">
             {formatRupees(trip.driverEarning)}
           </AppText>
-          <AppView className="rounded-full bg-surface-muted px-2 py-0.5">
-            <AppText className="text-[10px] font-bold text-muted">
-              {trip.status.replace(/_/g, ' ')}
-            </AppText>
+          <AppView className={`rounded-full px-2.5 py-0.5 ${badge.toneClass}`}>
+            <AppText className={`text-[10px] font-bold ${badge.textClass}`}>{badge.label}</AppText>
           </AppView>
         </AppView>
       </AppView>

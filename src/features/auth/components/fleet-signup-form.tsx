@@ -1,6 +1,7 @@
 import { AppText, AppView, Button, Icon, TextField } from '@/components/ui';
 import { CompanyTypePicker } from '@/features/fleet/components/company-type-picker';
 import { normalizePhoneInput } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 import { useFleetSignupForm } from '../hooks/use-fleet-signup-form';
 import { AgeConfirmationCheckbox } from './age-confirmation-checkbox';
@@ -8,6 +9,7 @@ import { useCityStore } from '../use-city-store';
 
 /** Sign-up form for a fleet owner: their own details and the company's. */
 export function FleetSignupForm() {
+  const { t } = useTranslation();
   const cityName = useCityStore((state) => state.city?.name);
   const {
     isAdultConfirmed,
@@ -28,6 +30,8 @@ export function FleetSignupForm() {
     setRegisteredAddress,
     gstin,
     setGstin,
+    referralCode,
+    setReferralCode,
     gstinError,
     emailError,
     phoneError,
@@ -171,6 +175,20 @@ export function FleetSignupForm() {
           />
         </AppView>
 
+        {/* Optional Referral Code */}
+        <TextField
+          variant="outlined"
+          label={t('auth.referralLabel')}
+          value={referralCode}
+          onChangeText={setReferralCode}
+          placeholder={t('auth.referralPlaceholder')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={16}
+          leading={<Icon name="gift.fill" size={18} tone="icon-subtle" />}
+          inputClassName="ml-2 text-[15px]"
+        />
+
         <AgeConfirmationCheckbox checked={isAdultConfirmed} onToggle={toggleAdultConfirmed} />
       </AppView>
 
@@ -182,7 +200,7 @@ export function FleetSignupForm() {
         ) : null}
         <Button
           variant="brand"
-          label={companySubmitting ? 'Saving...' : 'Continue'}
+          label={companySubmitting ? t('common.loading') : t('common.continue')}
           onPress={handleCompanySubmit}
           disabled={!isCompanyValid || companySubmitting}
           loading={companySubmitting}

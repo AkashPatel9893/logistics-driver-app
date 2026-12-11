@@ -1,8 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
-
-import { Alert } from '@/lib/app-alert';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,26 +19,34 @@ import {
   OtpInput,
 } from '@/components/ui';
 import { OptionSheet } from '@/components/ui/option-sheet';
+import { useTripStatusSocket } from '@/hooks/use-driver-realtime';
 import {
   useActiveJob,
   useClearFinishedJob,
   useFailStop,
+  useJob,
   useResendDeliveryCode,
   useVerifyDrop,
   useVerifyPickup,
 } from '@/hooks/use-jobs';
 import { getErrorMessage } from '@/lib/api/api-error';
+import { getPersistedTripId } from '@/lib/api/jobs';
 import type { DriverJob } from '@/lib/api/models';
+import { Alert } from '@/lib/app-alert';
 import { formatRupees } from '@/lib/format';
+import { goBack } from '@/lib/go-back';
+import { useTranslation } from '@/lib/i18n';
+import { useLocationStore } from '@/stores/location-store';
 
 import { CollectionBreakdownCard } from '../components/collection-breakdown';
 import { PaymentCollectCard } from '../components/payment-collect-card';
 import { PhotoUploadBox } from '../components/photo-upload-box';
 import { WaitingBar } from '../components/waiting-bar';
 import { usePhotoUpload } from '../hooks/use-photo-upload';
-import { goBack } from '@/lib/go-back';
 
 type Stop = 'pickup' | 'drop';
+
+const PAYMENT_STATUS_POLL_MS = 4_000;
 
 const DELIVERY_FAILED_REASONS = [
   'Receiver not reachable',
@@ -80,14 +86,19 @@ const COPY: Record<
 function isPaymentDueAt(job: DriverJob, stop: Stop): boolean {
   const { payment } = job;
   if (payment.status !== 'pending') return false;
+  if (payment.mode !== 'cash') return false;
   if (payment.timing !== (stop === 'pickup' ? 'on-pickup' : 'on-delivery')) return false;
-  // Multi-stop: the fare is collected at the final drop only, not at the stops before it.
+  // Multi-stop: the fare is collected at the final drop only — never at waypoints or middle drops.
   if (stop === 'drop') {
-    const finalDrop = (job.stops ?? []).filter((s) => s.stopType === 'DROP').at(-1);
+    const current = job.stops?.find((s) => s.stopId === job.currentStopId);
+    if (current?.stopType === 'WAYPOINT') return false;
+    const deliveryStops = (job.stops ?? []).filter(
+      (s) => s.stopType === 'DROP' || s.stopType === 'WAYPOINT',
+    );
+    const finalDrop = deliveryStops.at(-1);
     if (finalDrop && job.currentStopId && finalDrop.stopId !== job.currentStopId) return false;
   }
-  // The backend reports an unpaid pay-on-delivery order as "prepaid" until a payment exists.
-  return payment.mode === 'cash' || stop === 'drop';
+  return true;
 }
 
 function leaveStop(router: ReturnType<typeof useRouter>, stop: Stop, jobId: string) {
@@ -118,12 +129,14 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
   const [otpAttempt, setOtpAttempt] = useState(0);
 
   const contact = stop === 'pickup' ? job.sender : (job.drop.contact ?? job.sender);
-  const arrivedAt = stop === 'pickup' ? job.arrivedAtPickupAt : job.arrivedAtDropAt;
-  const paymentDue = isPaymentDueAt(job, stop);
   const waitingStop =
     stop === 'pickup'
       ? job.stops?.find((s) => s.stopType === 'PICKUP')
       : job.stops?.find((s) => s.stopId === job.currentStopId);
+  const isWaypoint = stop === 'drop' && waitingStop?.stopType === 'WAYPOINT';
+  const arrivedAt =
+    waitingStop?.arrivedAt ?? (stop === 'pickup' ? job.arrivedAtPickupAt : job.arrivedAtDropAt);
+  const paymentDue = isPaymentDueAt(job, stop);
 
   /** `code` comes straight from the boxes on the fourth digit, before `otp` state catches up. */
   const handleConfirm = (code: string = otp) => {
@@ -135,18 +148,21 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
       );
       return;
     }
-    if (code.length < 4) {
+    if (!isWaypoint && code.length < 4) {
       setOtpError(`Enter the 4-digit code from the ${copy.who}.`);
       return;
     }
     // mutateAsync: the updated job no longer matches this screen, which unmounts it.
     verify
-      .mutateAsync({ id: job.id, otp: code, photoUrl: photo.url ?? undefined })
+      .mutateAsync({ id: job.id, otp: isWaypoint ? '' : code, photoUrl: photo.url ?? undefined })
       .then((updated) => {
-        // Payment is collected only once the code is verified, never before.
-        if (paymentDue) {
-          // The verify response carries what to collect (and its breakdown); keep it on the job.
-          onPaymentDue({ ...job, status: updated.status, payment: updated.payment });
+        if (paymentDue && updated.payment.status !== 'collected') {
+          onPaymentDue({
+            ...job,
+            tripId: updated.tripId ?? job.tripId,
+            status: updated.status,
+            payment: updated.payment,
+          });
           return;
         }
         // More stops to deliver: back to the trip for the next one.
@@ -159,7 +175,6 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
       .catch((error: unknown) => {
         const message = getErrorMessage(error);
         if (/invalid/i.test(message) && /otp|code/i.test(message)) {
-          // Ready to retype straight away: the boxes empty and the keyboard comes back.
           setOtp('');
           setOtpAttempt((attempt) => attempt + 1);
           setOtpError(`That code is not right. Check it with the ${copy.who} and try again.`);
@@ -183,7 +198,6 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
       ],
     );
 
-  // mutateAsync: the cache update can unmount this screen, which would drop mutate() callbacks.
   const reportFailedDelivery = (reason: string) => {
     setFailSheetOpen(false);
     Alert.alert(
@@ -206,7 +220,6 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
     );
   };
 
-  // It sends an SMS, so ask first: a stray tap shouldn't text the receiver.
   const handleResend = () =>
     Alert.alert('Send the code again?', `${contact.name} gets the delivery code by SMS.`, [
       { text: 'Cancel', style: 'cancel' },
@@ -233,7 +246,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           <LiquidGlassBackButton onPress={() => goBack(router)} />
           <AppView className="flex-1">
             <AppText className="text-[22px] font-black tracking-tight text-foreground">
-              {copy.title}
+              {isWaypoint ? 'Complete waypoint' : copy.title}
             </AppText>
             <AppText className="text-[13px] font-medium text-muted">Order #{job.number}</AppText>
           </AppView>
@@ -275,69 +288,92 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
             <WaitingBar
               arrivedAt={arrivedAt}
               freeWaitingUntil={waitingStop?.freeWaitingUntil}
+              freeWaitingMinutesTotal={waitingStop?.freeWaitingMinutesTotal}
+              freeWaitingMinutesUsed={waitingStop?.freeWaitingMinutesUsed}
               ratePerMinute={waitingStop?.waitingRatePerMinute}
               stopType={stop}
             />
           ) : null}
 
-          <AppView className="items-center gap-3 rounded-[24px] border border-border/80 bg-card px-4 py-5 shadow-sm">
-            <AppText className="text-center text-[17px] font-black text-foreground">
-              Enter {stop === 'pickup' ? 'pickup' : 'delivery'} code
-            </AppText>
-            <AppText className="text-center text-[13px] leading-5 text-muted">
-              {stop === 'pickup'
-                ? `Ask ${firstName} for the 4-digit code in their RYNO app.`
-                : `Ask ${firstName} for the 4-digit delivery code. The sender shares it in their RYNO app or by message.`}
-            </AppText>
-            {/* Above the boxes: the keyboard reopens after a wrong code and would cover it below. */}
-            {otpError ? (
-              <AppText className="text-center text-[13px] font-medium text-error">
-                {otpError}
+          {isWaypoint ? (
+            <AppView className="items-center gap-2.5 rounded-[24px] border border-border/80 bg-card px-5 py-5 shadow-sm">
+              <AppView className="size-12 items-center justify-center rounded-full bg-brand-soft">
+                <Icon name="checkmark.circle.fill" size={24} tone="brand" />
+              </AppView>
+              <AppText className="text-center text-[17px] font-black text-foreground">
+                Intermediate stop handover
               </AppText>
-            ) : null}
-            <OtpInput
-              key={otpAttempt}
-              length={4}
-              value={otp}
-              onChange={(value) => {
-                setOtp(value);
-                setOtpError(undefined);
-              }}
-              // Check the code as soon as it is in. Closing the keyboard moves the layout, and a tap
-              // aimed at the confirm button used to land on "Resend code" instead.
-              onComplete={(code) => {
-                KeyboardController.dismiss();
-                handleConfirm(code);
-              }}
-            />
-            <AppPressable onPress={showCodeHelp} hitSlop={8} className="py-1">
-              <AppText className="text-[13px] font-semibold text-brand">
-                Customer can&apos;t find the code?
+              <AppText className="text-center text-[13px] leading-5 text-muted">
+                No OTP or payment is collected at this waypoint. Confirm once loading or unloading
+                at this stop is finished.
               </AppText>
-            </AppPressable>
-            {stop === 'drop' ? (
-              <AppPressable
-                onPress={handleResend}
-                disabled={resend.isPending}
-                className="min-h-11 justify-center px-2"
-              >
-                <AppText className="text-[13px] font-semibold text-brand">
-                  {resend.isPending ? 'Sending…' : 'Resend code to receiver'}
-                </AppText>
-              </AppPressable>
-            ) : null}
-            {stop === 'drop' ? (
               <AppPressable
                 onPress={() => setFailSheetOpen(true)}
                 disabled={failStop.isPending}
                 className="min-h-11 justify-center px-2"
               >
                 <AppText className="text-[13px] font-semibold text-error">
-                  {failStop.isPending ? 'Updating…' : "Can't deliver this parcel?"}
+                  {failStop.isPending ? 'Updating…' : "Can't complete this stop?"}
                 </AppText>
               </AppPressable>
-            ) : null}
-          </AppView>
+            </AppView>
+          ) : (
+            <AppView className="items-center gap-3 rounded-[24px] border border-border/80 bg-card px-4 py-5 shadow-sm">
+              <AppText className="text-center text-[17px] font-black text-foreground">
+                Enter {stop === 'pickup' ? 'pickup' : 'delivery'} code
+              </AppText>
+              <AppText className="text-center text-[13px] leading-5 text-muted">
+                {stop === 'pickup'
+                  ? `Ask ${firstName} for the 4-digit code in their RYNO app.`
+                  : `Ask ${firstName} for the 4-digit delivery code. The sender shares it in their RYNO app or by message.`}
+              </AppText>
+              {otpError ? (
+                <AppText className="text-center text-[13px] font-medium text-error">
+                  {otpError}
+                </AppText>
+              ) : null}
+              <OtpInput
+                key={otpAttempt}
+                length={4}
+                value={otp}
+                onChange={(value) => {
+                  setOtp(value);
+                  setOtpError(undefined);
+                }}
+                onComplete={(code) => {
+                  KeyboardController.dismiss();
+                  handleConfirm(code);
+                }}
+              />
+              <AppPressable onPress={showCodeHelp} hitSlop={8} className="py-1">
+                <AppText className="text-[13px] font-semibold text-brand">
+                  Customer can&apos;t find the code?
+                </AppText>
+              </AppPressable>
+              {stop === 'drop' ? (
+                <AppPressable
+                  onPress={handleResend}
+                  disabled={resend.isPending}
+                  className="min-h-11 justify-center px-2"
+                >
+                  <AppText className="text-[13px] font-semibold text-brand">
+                    {resend.isPending ? 'Sending…' : 'Resend code to receiver'}
+                  </AppText>
+                </AppPressable>
+              ) : null}
+              {stop === 'drop' ? (
+                <AppPressable
+                  onPress={() => setFailSheetOpen(true)}
+                  disabled={failStop.isPending}
+                  className="min-h-11 justify-center px-2"
+                >
+                  <AppText className="text-[13px] font-semibold text-error">
+                    {failStop.isPending ? 'Updating…' : "Can't deliver this parcel?"}
+                  </AppText>
+                </AppPressable>
+              ) : null}
+            </AppView>
+          )}
 
           <AppView className="gap-2">
             <AppText className="px-1 text-[12px] font-bold uppercase tracking-wider text-muted">
@@ -355,9 +391,9 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           </AppView>
         </AppScrollView>
 
-        {/* Pinned, so the action is never below the fold or behind the keyboard. */}
+        {/* Pinned footer with Android 3-button nav safe-area clearance */}
         <AppView
-          style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+          style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
           className="gap-2 border-t border-border/60 bg-[#FBFBFC] px-5 pt-3 dark:bg-background"
         >
           {paymentDue ? (
@@ -375,10 +411,10 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           ) : null}
           <Button
             variant="brand"
-            label={paymentDue ? 'Verify code' : copy.cta}
+            label={isWaypoint ? 'Complete stop' : paymentDue ? 'Verify code' : copy.cta}
             onPress={() => handleConfirm()}
             loading={verify.isPending}
-            disabled={photo.uploading || otp.length < 4}
+            disabled={photo.uploading || (!isWaypoint && otp.length < 4)}
             size="lg"
             className="rounded-full shadow-lg shadow-brand/25"
             textClassName="font-extrabold text-[16px]"
@@ -400,32 +436,67 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
   );
 }
 
-/** Second step, reached only with a verified code: take the payment, then leave the stop. */
+/**
+ * Second step, reached only with a verified code: collect cash or UPI QR payment, then leave.
+ * Watches BOTH `WS /ws/trips/{tripId}` AND a 4-second poll on `GET /partner/jobs/{orderId}`
+ * (not just `/partner/jobs/active`, which becomes `null` as soon as UPI settles to `DELIVERED`!).
+ */
 function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // Cash is recorded by the card; a UPI payment lands on the live job over the socket.
+  const clearFinishedJob = useClearFinishedJob();
+  const storeTripId = useLocationStore((s) => s.activeTripId);
+
   const [paidJob, setPaidJob] = useState<DriverJob | null>(null);
   const { data: active } = useActiveJob();
-  const liveJob = active?.id === job.id && active.payment.status === 'collected' ? active : null;
-  const current = paidJob ?? liveJob ?? job;
-  const isCollected = current.payment.status === 'collected';
-  const clearFinishedJob = useClearFinishedJob();
 
-  // Once the money is in there is nothing left to do at this stop: move on by ourselves instead of
-  // showing a near-empty "Payment received" screen with one button. The drop summary repeats
-  // what was collected, so nothing is lost.
+  // Direct order-by-id polling catches UPI QR settlement even after /partner/jobs/active returns null.
+  const settledFromActive =
+    active?.id === job.id &&
+    (active.payment.status === 'collected' || active.status === 'delivered')
+      ? active
+      : null;
+  const { data: polledJob, refetch: refetchOrder } = useJob(job.id, {
+    refetchInterval: paidJob || settledFromActive ? false : PAYMENT_STATUS_POLL_MS,
+  });
+
+  const tripId = job.tripId ?? active?.tripId ?? getPersistedTripId(job.id) ?? storeTripId;
+  // Live WS subscription on /ws/trips/{tripId} for instant settlement wakeup.
+  useTripStatusSocket(tripId, job.id, () => {
+    void refetchOrder();
+  });
+
+  const settledFromPoll =
+    polledJob && (polledJob.payment.status === 'collected' || polledJob.status === 'delivered')
+      ? polledJob
+      : null;
+
+  const current = paidJob ?? settledFromPoll ?? settledFromActive ?? job;
+  const isCollected = current.payment.status === 'collected' || current.status === 'delivered';
+  const isCancelled = polledJob?.status === 'cancelled';
+
   const left = useRef(false);
   useEffect(() => {
-    if (!isCollected || left.current) return;
+    if (left.current) return;
+    if (isCancelled) {
+      left.current = true;
+      clearFinishedJob(job.id);
+      Alert.alert('Order cancelled', 'This order was cancelled.');
+      router.replace('/home');
+      return;
+    }
+    if (!isCollected) return;
     left.current = true;
-    // Cash at the drop ends the trip: Home must not show it as still awaiting payment.
     if (stop === 'drop') clearFinishedJob(job.id);
     leaveStop(router, stop, job.id);
-  }, [isCollected, stop, job.id, router, clearFinishedJob]);
+  }, [isCollected, isCancelled, stop, job.id, router, clearFinishedJob]);
 
   const payer = stop === 'pickup' ? job.sender : (job.drop.contact ?? job.sender);
   const payerName = payer.name.split(' ')[0] || 'the customer';
+  const collectedOnline =
+    current.payment.collectedVia === 'online' || current.payment.collectedVia === 'upi';
+  const displayAmount = current.payment.amount > 0 ? current.payment.amount : current.fare;
 
   return (
     <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
@@ -433,13 +504,14 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
 
       <AppView style={{ paddingTop: Math.max(insets.top, 12) + 4 }} className="px-5 pb-3">
         <AppText className="text-[22px] font-black tracking-tight text-foreground">
-          Collect payment
+          {t('trip.collectPayment')}
         </AppText>
         <AppText className="text-[13px] font-medium text-muted">Order #{job.number}</AppText>
       </AppView>
 
       <AppScrollView
-        contentContainerClassName="gap-4 px-5 pb-6 pt-1"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 24 }}
+        contentContainerClassName="gap-4 px-5 pt-1"
         showsVerticalScrollIndicator={false}
       >
         <AppView row className="items-center gap-2 rounded-2xl bg-emerald-500/10 px-3.5 py-3">
@@ -457,11 +529,11 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
           ) : null}
           <AppText className="text-[13px] font-semibold text-muted">
             {isCollected
-              ? `Received from ${payerName} in ${current.payment.collectedVia === 'upi' ? 'UPI' : 'cash'}`
+              ? `Received from ${payerName} via ${collectedOnline ? 'UPI / online' : 'cash'}`
               : `Collect from ${payerName}`}
           </AppText>
           <AppText className="mt-1 text-[40px] font-black tracking-tight text-foreground">
-            {formatRupees(current.payment.amount)}
+            {formatRupees(displayAmount)}
           </AppText>
           {isCollected ? null : (
             <AppText className="mt-2 text-center text-[12px] text-muted">
@@ -504,9 +576,10 @@ function StopVerificationScreen({ stop }: { stop: Stop }) {
   const [awaitingPayment, setAwaitingPayment] = useState<DriverJob | null>(null);
   const expected = stop === 'pickup' ? 'arrived_at_pickup' : 'arrived_at_drop';
 
-  // Verifying moves the job past this stop, so the payment step works from its own copy.
+  // Keep PaymentStep mounted with its own snapshot even if /partner/jobs/active flips to null on UPI settlement!
   if (awaitingPayment) return <PaymentStep job={awaitingPayment} stop={stop} />;
-  // Code already verified earlier (e.g. the app was reopened): go straight to collecting payment.
+
+  // Code already verified earlier (e.g. app killed & reopened at drop): hand off directly to PaymentStep.
   if (stop === 'drop' && job?.status === 'awaiting_payment') {
     return <PaymentStep job={job} stop={stop} />;
   }

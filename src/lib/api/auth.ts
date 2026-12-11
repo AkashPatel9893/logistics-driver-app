@@ -57,14 +57,19 @@ export const authApi = {
    * the token given (the app has already forgotten it) and never retried or refreshed: signing out
    * must not wait on the network, and a failure only leaves a token the phone no longer has.
    */
-  endSession: async (accessToken: string): Promise<void> => {
+  endSession: async (accessToken: string, allSessions = false): Promise<void> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5_000);
     try {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ all_sessions: false }),
+        headers: {
+          Accept: 'application/json',
+          'X-Client-App': 'driver',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ all_sessions: allSessions }),
         signal: controller.signal,
       });
     } catch {
@@ -211,6 +216,7 @@ export const authApi = {
       if (err?.status === 404 || err?.code === 'DRIVER_PROFILE_NOT_FOUND') {
         // The city chosen on Select City; the phone's location only as a fallback.
         const marketCode = input.marketCode ?? (await marketFromLocation());
+        const referralCode = input.referralCode?.trim();
         res = await request<any>({
           method: 'POST',
           url: '/partner/onboarding/start',
@@ -220,6 +226,7 @@ export const authApi = {
             date_of_birth: dobFormatted,
             ...(input.gender ? { gender: input.gender } : {}),
             market_code: marketCode,
+            ...(referralCode ? { referral_code: referralCode } : {}),
           },
         });
         // Onboarding start doesn't take the 18+ flag; the profile PATCH does.
@@ -262,8 +269,10 @@ export const authApi = {
     } catch {}
     return [
       { code: 'en', label: 'English', nativeLabel: 'English' },
-      { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' },
       { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ' },
+      { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' },
+      { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
+      { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు' },
     ];
   },
 };

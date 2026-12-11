@@ -10,10 +10,11 @@ import {
   Icon,
   SegmentedControl,
 } from '@/components/ui';
+import { useEarnings } from '@/hooks/use-earnings';
+import { useIncentives } from '@/hooks/use-incentives';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { useEarnings, useIncentives } from '@/hooks/use-earnings';
 import type { Incentive, IncentiveType } from '@/lib/api/incentives';
-import { formatMinutes, formatRupees, formatShortDate } from '@/lib/format';
+import { formatRupees, formatShortDate } from '@/lib/format';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
@@ -34,12 +35,12 @@ const CLAIM_LABEL: Record<string, string> = {
   PENDING: 'Under review',
   APPROVED: 'Approved',
   REJECTED: 'Not paid',
+  CAPPED: 'Partially paid',
   CREDITED: 'Paid to wallet',
 };
 
 function formatProgress({ current, target, unit }: Incentive['progress']): string {
   if (unit === 'EARNINGS') return `${formatRupees(current)} of ${formatRupees(target)}`;
-  if (unit === 'ONLINE_MINUTES') return `${formatMinutes(current)} of ${formatMinutes(target)}`;
   return `${current} of ${target} ${target === 1 ? 'trip' : 'trips'}`;
 }
 

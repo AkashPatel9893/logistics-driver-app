@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { Alert } from '@/lib/app-alert';
 
@@ -35,6 +36,7 @@ export function useFleetSignupForm() {
   const [companyType, setCompanyType] = useState(DEFAULT_COMPANY_TYPE);
   const [registeredAddress, setRegisteredAddress] = useState('');
   const [gstin, setGstin] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   // Required consent: the account holder confirms they are 18 or older.
   const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
 
@@ -85,8 +87,10 @@ export function useFleetSignupForm() {
     }
 
     if (companySubmitting) return;
+    void KeyboardController.dismiss();
     setCompanySubmitting(true);
     try {
+      const cleanReferral = referralCode.trim();
       // The company endpoint requires a partner profile. Keep the form open until both
       // steps succeed, so the user can retry if the second request fails.
       const profile = await authApi.updateProfile({
@@ -94,6 +98,7 @@ export function useFleetSignupForm() {
         dob: dobField.dob,
         marketCode: useCityStore.getState().city?.marketCode,
         ageConfirmed: true,
+        ...(cleanReferral ? { referralCode: cleanReferral } : {}),
       });
       const company = await fleetApi.getCompany();
       if (
@@ -151,6 +156,14 @@ export function useFleetSignupForm() {
     setRegisteredAddress,
     gstin,
     setGstin,
+    referralCode,
+    setReferralCode: (text: string) =>
+      setReferralCode(
+        text
+          .replace(/[^A-Za-z0-9_-]/g, '')
+          .toUpperCase()
+          .slice(0, 16),
+      ),
     gstinError,
     emailError,
     phoneError,

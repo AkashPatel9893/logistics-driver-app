@@ -15,11 +15,13 @@ import { hydrateAuth, refreshOnboardingStatus } from '@/features/auth/use-auth-s
 import { loadSelectedTheme } from '@/hooks/use-selected-theme';
 import { useStackAnimation } from '@/hooks/use-stack-animation';
 import { APIProvider } from '@/lib/api';
+import { loadSelectedLanguage } from '@/lib/i18n';
 import { hideSplashUnlessHeld } from '@/lib/splash';
 
 export { ErrorBoundary } from 'expo-router';
 
 loadSelectedTheme();
+loadSelectedLanguage();
 hydrateAuth();
 
 /** Re-reads the onboarding status (one light request) on launch and on return to the app. */
@@ -67,8 +69,13 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="support" />
+        <Stack.Screen name="support-chat" />
         <Stack.Screen name="support-tickets" />
         <Stack.Screen name="earnings" />
+        <Stack.Screen name="rate-card" />
+        <Stack.Screen name="daily-check" />
+        <Stack.Screen name="delete-account" />
+        <Stack.Screen name="partner-agreement" />
         <Stack.Screen name="incentives" />
         <Stack.Screen name="rewards" />
         <Stack.Screen name="refer" />

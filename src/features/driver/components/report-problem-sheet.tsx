@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Modal } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppKeyboardAvoidingView,
@@ -37,6 +38,7 @@ export interface ReportProblemSheetProps {
 
 /** Report something that happened on a trip. Mount it only while open, so it starts empty. */
 export function ReportProblemSheet({ orderId, onClose, onSent }: ReportProblemSheetProps) {
+  const insets = useSafeAreaInsets();
   const report = useReportIncident();
   const [type, setType] = useState<IncidentType>();
   const [description, setDescription] = useState('');
@@ -56,7 +58,10 @@ export function ReportProblemSheet({ orderId, onClose, onSent }: ReportProblemSh
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <AppKeyboardAvoidingView className="justify-end bg-black/40">
-        <AppView className="rounded-t-3xl bg-background px-5 pb-8 pt-5">
+        <AppView
+          style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
+          className="rounded-t-3xl bg-background px-5 pt-5"
+        >
           <AppText className="text-[18px] font-extrabold text-foreground">Report a problem</AppText>
           <AppText className="mb-4 mt-1 text-[13px] text-muted">
             Our safety team will look into it. In an emergency, call 112.

@@ -8,21 +8,33 @@ import { eligibilityMessage } from './eligibility-reason';
 import { request } from './client';
 import { onboardingApi, vehicleDocumentStatuses, type OnboardingStatus } from './onboarding';
 import type {
+  BankDetails,
   BankInput,
+  DailyCheckResult,
   DocumentAlert,
   DriverProfile,
-  Gender,
+  FleetMembership,
   FuelType,
+  Gender,
   GeoPoint,
-  BankDetails,
   KycDetails,
   OnboardingState,
   SetupStep,
-  VerificationStatus,
   VehicleDetails,
   VehicleInput,
   VehicleTypeOption,
+  VerificationStatus,
 } from './models';
+
+export interface SubmitDailyCheckInput {
+  vehicleId: string;
+  odometerKm: number;
+  photoUploadId: string;
+  brakesOk: boolean;
+  lightsOk: boolean;
+  tyresOk: boolean;
+  cargoDeckOk: boolean;
+}
 
 export interface LocationUpdate extends GeoPoint {
   heading: number | null;
@@ -157,6 +169,48 @@ function toBank(accounts: any[]): BankDetails | null {
   };
 }
 
+/** Parses raw GET /partner/onboarding/status payload into OnboardingStatus. */
+function parseOnboardingStatus(res: any): OnboardingStatus {
+  const steps: OnboardingStatus['steps'] = {};
+  for (const item of res?.checklist ?? []) {
+    steps[item.step] = { complete: Boolean(item.complete), detail: item.detail ?? {} };
+  }
+  return {
+    onboardingStatus: res?.onboarding_status ?? 'IN_PROGRESS',
+    canSubmit: Boolean(res?.can_submit),
+    rejectionReason: res?.rejection_reason ?? null,
+    steps,
+  };
+}
+
+/** Extracts active/requested fleet membership from /partner/profile or /partner/onboarding/status. */
+function toFleetMembership(rawProfile: any, rawOnboardingStatus: any): FleetMembership | null {
+  const fm = rawProfile?.fleet_membership ?? rawOnboardingStatus?.fleet_membership;
+  if (
+    fm &&
+    typeof fm === 'object' &&
+    fm.status &&
+    String(fm.status).toUpperCase() !== 'NONE' &&
+    (fm.fleet_company_id || fm.fleet_id || fm.company_name)
+  ) {
+    return {
+      fleetCompanyId: String(fm.fleet_company_id ?? fm.fleet_id ?? ''),
+      companyName: String(fm.company_name ?? ''),
+      status: String(fm.status),
+      joinedAt: typeof fm.joined_at === 'string' ? fm.joined_at : null,
+    };
+  }
+  if (rawProfile?.invited_by?.fleet_id && rawProfile?.invited_by?.company_name) {
+    return {
+      fleetCompanyId: String(rawProfile.invited_by.fleet_id),
+      companyName: String(rawProfile.invited_by.company_name),
+      status: 'INVITED',
+      joinedAt: null,
+    };
+  }
+  return null;
+}
+
 /** `document_alerts` from GET /partner/profile; unknown entries are skipped. */
 function toDocumentAlerts(raw: unknown): DocumentAlert[] {
   if (!Array.isArray(raw)) return [];
@@ -166,8 +220,18 @@ function toDocumentAlerts(raw: unknown): DocumentAlert[] {
     const daysRaw = a.days_left ?? a.days_until_expiry ?? a.days_remaining;
     const daysLeft = daysRaw == null || !Number.isFinite(Number(daysRaw)) ? null : Number(daysRaw);
     const status = String(a.status ?? a.level ?? '').toUpperCase();
+    const rawScope = String(a.scope ?? '').toUpperCase();
+    const scope: 'DRIVER' | 'VEHICLE' | null =
+      rawScope === 'DRIVER' || rawScope === 'VEHICLE' ? rawScope : null;
     return [
       {
+        documentId: a.document_id != null ? String(a.document_id) : null,
+        scope,
+        vehicleId: a.vehicle_id != null ? String(a.vehicle_id) : null,
+        vehicleRegistration:
+          typeof a.vehicle_registration === 'string' && a.vehicle_registration
+            ? a.vehicle_registration
+            : null,
         documentType,
         message: typeof a.message === 'string' && a.message ? a.message : null,
         expiryDate: a.expiry_date ?? a.expires_on ?? null,
@@ -186,16 +250,23 @@ export const driverApi = {
         const vehicle = await activeVehicle(p.active_vehicle?.id, signal);
         const isOnline = await isAvailable(signal);
         // The backend's checklist and eligibility decide what is left and whether the driver may work.
-        const [status, eligibility, documents, accounts, me] = await Promise.all([
-          onboardingApi.getStatus(signal),
+        const [rawStatus, eligibility, documents, accounts, me] = await Promise.all([
+          request<any>({ url: '/partner/onboarding/status', signal }),
           onboardingApi.getEligibility(signal),
           onboardingApi.listDocuments(signal),
           onboardingApi.listBankAccounts(signal),
           // The driver profile has no phone or email; the account (GET /auth/me) does.
           request<any>({ url: '/auth/me', signal }).catch(() => null),
         ]);
+        const status = parseOnboardingStatus(rawStatus);
         const vehicleDocs = vehicleDocumentStatuses(status);
         const fullName = [p.first_name, p.last_name].filter(Boolean).join(' ') || '';
+        const selfieDoc = (documents ?? []).find((d: any) => d?.document_type === 'SELFIE');
+        const selfieUrl =
+          (typeof p.selfie_url === 'string' && p.selfie_url ? p.selfie_url : null) ??
+          (typeof selfieDoc?.front_url === 'string' && selfieDoc.front_url
+            ? selfieDoc.front_url
+            : null);
         return {
           id: p.id,
           name: fullName,
@@ -205,8 +276,14 @@ export const driverApi = {
           dob: p.date_of_birth ? String(p.date_of_birth) : null,
           gender: ['MALE', 'FEMALE', 'OTHER'].includes(p.gender) ? p.gender : null,
           lockedFields: Array.isArray(p.locked_fields) ? p.locked_fields : [],
-          // Not sent by the backend yet (BACKEND_TODO: profile fields).
-          joinedAt: null,
+          joinedAt:
+            typeof p.joined_at === 'string'
+              ? p.joined_at
+              : typeof p.created_at === 'string'
+                ? p.created_at
+                : null,
+          selfieUrl,
+          fleetMembership: toFleetMembership(p, rawStatus),
           rating: p.rating != null && Number.isFinite(Number(p.rating)) ? Number(p.rating) : null,
           ratingCount: p.rating_count ?? 0,
           isOnline,
@@ -415,5 +492,62 @@ export const driverApi = {
   submitOnboarding: async (): Promise<DriverProfile> => {
     await onboardingApi.submit();
     return driverApi.getProfile();
+  },
+
+  /** POST /partner/daily-check — records today's vehicle safety inspection. */
+  submitDailyCheck: async (input: SubmitDailyCheckInput): Promise<DailyCheckResult> => {
+    const res = await request<any>({
+      method: 'POST',
+      url: '/partner/daily-check',
+      data: {
+        vehicle_id: input.vehicleId,
+        odometer_km: Math.max(0, Math.round(input.odometerKm)),
+        photo_upload_id: input.photoUploadId,
+        checklist: {
+          brakes_ok: Boolean(input.brakesOk),
+          lights_ok: Boolean(input.lightsOk),
+          tyres_ok: Boolean(input.tyresOk),
+          cargo_deck_ok: Boolean(input.cargoDeckOk),
+        },
+      },
+    });
+    return {
+      id: String(res.id),
+      passed: Boolean(res.passed),
+      checkedAt: String(res.checked_at ?? new Date().toISOString()),
+      validUntil: typeof res.valid_until === 'string' ? res.valid_until : null,
+    };
+  },
+
+  /** POST /auth/email/otp/request — sends a verification OTP to add/update the partner's email. */
+  requestEmailOtp: async (email: string): Promise<{ email: string; expiresInSeconds: number }> => {
+    const res = await request<any>({
+      method: 'POST',
+      url: '/auth/email/otp/request',
+      data: { email: email.trim() },
+    });
+    return {
+      email: typeof res?.email === 'string' ? res.email : email.trim(),
+      expiresInSeconds:
+        typeof res?.expires_in_seconds === 'number' && res.expires_in_seconds > 0
+          ? res.expires_in_seconds
+          : 300,
+    };
+  },
+
+  /** POST /auth/email/verify — verifies the email OTP and binds the email to the account. */
+  verifyEmailOtp: async (
+    email: string,
+    code: string,
+  ): Promise<{ email: string; emailVerified: boolean }> => {
+    const res = await request<any>({
+      method: 'POST',
+      url: '/auth/email/verify',
+      data: { email: email.trim(), code: code.trim() },
+    });
+    return {
+      email: typeof res?.email === 'string' ? res.email : email.trim(),
+      emailVerified: Boolean(res?.email_verified ?? true),
+    };
   },
 };

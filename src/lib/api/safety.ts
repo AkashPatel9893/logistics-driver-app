@@ -1,13 +1,41 @@
+import { registerSessionCleanup } from '@/lib/session-cleanup';
+import { kvStorage } from '@/lib/storage';
 import { useLocationStore } from '@/stores/location-store';
 
 import { request } from './client';
+import type { SafetyIncident } from './models';
 
-export interface Incident {
-  id: string;
+export interface Incident extends SafetyIncident {
   number: string;
   type: string;
-  status: string;
+  outcome: string | null;
+  closedAt: string | null;
 }
+
+/** What a driver can report after the fact; emergencies go through SOS. */
+export type IncidentType = 'ACCIDENT' | 'RUDE_BEHAVIOUR' | 'OTHER';
+
+export interface SosInput {
+  note?: string | null;
+}
+
+const ACTIVE_SOS_STORAGE_KEY = 'safety_active_sos_incident_id';
+
+export function getTrackedSosIncidentId(): string | null {
+  return kvStorage.getString(ACTIVE_SOS_STORAGE_KEY);
+}
+
+export function setTrackedSosIncidentId(incidentId: string): void {
+  kvStorage.setString(ACTIVE_SOS_STORAGE_KEY, incidentId);
+}
+
+export function clearTrackedSosIncidentId(): void {
+  kvStorage.delete(ACTIVE_SOS_STORAGE_KEY);
+}
+
+registerSessionCleanup(() => {
+  clearTrackedSosIncidentId();
+});
 
 /** The latest GPS fix, or nothing: safety calls still go out without a position. */
 function optionalPosition() {
@@ -21,20 +49,56 @@ function optionalPosition() {
 }
 
 function mapIncident(raw: any): Incident {
-  return { id: raw.id, number: raw.incident_number, type: raw.type, status: raw.status };
+  const closedAt = raw.closed_at ?? raw.resolved_at ?? null;
+  return {
+    id: String(raw.id),
+    number: String(raw.incident_number ?? ''),
+    type: String(raw.type ?? 'SOS'),
+    status: String(raw.status ?? 'OPEN'),
+    outcome: raw.outcome ?? null,
+    orderId: raw.order_id ? String(raw.order_id) : null,
+    createdAt: String(raw.created_at ?? ''),
+    closedAt,
+    resolvedAt: closedAt,
+    note: raw.note ?? raw.outcome ?? null,
+  };
 }
 
-/** What a driver can report after the fact; emergencies go through SOS. */
-export type IncidentType = 'ACCIDENT' | 'RUDE_BEHAVIOUR' | 'OTHER';
+async function triggerSosRequest(input?: SosInput | string): Promise<Incident> {
+  const rawNote = typeof input === 'string' ? input : input?.note;
+  const trimmedNote = rawNote?.trim();
+  const incident = mapIncident(
+    await request<any>({
+      method: 'POST',
+      url: '/partner/safety/sos',
+      data: {
+        ...optionalPosition(),
+        ...(trimmedNote ? { note: trimmedNote } : {}),
+      },
+    }),
+  );
+  setTrackedSosIncidentId(incident.id);
+  return incident;
+}
 
 export const safetyApi = {
   /**
-   * Raises an SOS on the current trip. Pressing it again while one is open returns the same
-   * incident, so a retry is safe. Fails with code NO_ACTIVE_TRIP when there is no trip.
+   * Raises an SOS on the current trip, with an optional short note (1..1000 chars).
+   * Pressing it again while one is open returns the same incident, so a retry is safe.
+   * Fails with code NO_ACTIVE_TRIP when there is no trip.
    */
-  sos: async (): Promise<Incident> =>
+  sos: triggerSosRequest,
+
+  /** Backwards-compatible alias for `sos`. */
+  triggerSos: triggerSosRequest,
+
+  /** Fetches the current status of an incident raised by this driver (`GET /partner/safety/incidents/{id}`). */
+  getIncident: async (incidentId: string, signal?: AbortSignal): Promise<Incident> =>
     mapIncident(
-      await request<any>({ method: 'POST', url: '/partner/safety/sos', data: optionalPosition() }),
+      await request<any>({
+        url: `/partner/safety/incidents/${incidentId}`,
+        signal,
+      }),
     ),
 
   /**

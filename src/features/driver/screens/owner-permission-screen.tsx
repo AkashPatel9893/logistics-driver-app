@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { KeyboardController } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AppScrollView,
+  AppKeyboardAwareScrollView,
   AppSpinner,
   AppText,
   AppView,
@@ -15,7 +17,7 @@ import { goToNextStep } from '@/features/registration/next-step';
 import { useAppRules } from '@/hooks/use-content';
 import { useDriverProfile, useMyVehicles, useOwnerPermission } from '@/hooks/use-driver';
 import { ApiError, getErrorMessage } from '@/lib/api/api-error';
-import { capturePhoto } from '@/lib/photo-capture';
+import { captureOrPickPhoto, capturePhoto, pickPhotoFromLibrary } from '@/lib/photo-capture';
 
 import { PhotoUploadBox } from '../components/photo-upload-box';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
@@ -48,6 +50,7 @@ function otpError(error: unknown) {
 export function OwnerPermissionScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ vehicleId?: string }>();
   const { data: profile } = useDriverProfile();
   // Digits the backend's OTPs use (`otp_length` in GET /config).
@@ -66,14 +69,21 @@ export function OwnerPermissionScreen() {
   const nocDone = auth?.noc_uploaded === true;
   const otpDone = auth?.owner_otp_verified === true;
 
-  const pickNoc = async () => {
-    const uri = await capturePhoto();
+  const uploadPickedNoc = async (source: 'camera' | 'library' | 'either') => {
+    const uri =
+      source === 'camera'
+        ? await capturePhoto()
+        : source === 'library'
+          ? await pickPhotoFromLibrary()
+          : await captureOrPickPhoto();
     if (!uri) return;
     setNocError(undefined);
     uploadNoc.mutate(uri, { onError: (e) => setNocError(getErrorMessage(e)) });
   };
 
   const sendCode = () => {
+    if (requestOtp.isPending) return;
+    KeyboardController.dismiss();
     setOtpMessage(undefined);
     requestOtp.mutate(undefined, {
       onSuccess: (res) => setSentTo(res.owner_phone_masked),
@@ -82,7 +92,9 @@ export function OwnerPermissionScreen() {
   };
 
   const verify = (value: string) => {
+    if (verifyOtp.isPending) return;
     if (value.length !== codeLength) return setOtpMessage(`Enter the ${codeLength}-digit code.`);
+    KeyboardController.dismiss();
     setOtpMessage(undefined);
     verifyOtp.mutate(value, {
       onError: (e) => {
@@ -95,7 +107,9 @@ export function OwnerPermissionScreen() {
   if (vehiclesQuery.isLoading) {
     return (
       <SetupScreenLayout title="Owner's permission" subtitle="For a vehicle you don't own">
-        <AppSpinner />
+        <AppView className="flex-1 items-center justify-center p-6">
+          <AppSpinner size="large" />
+        </AppView>
       </SetupScreenLayout>
     );
   }
@@ -115,7 +129,10 @@ export function OwnerPermissionScreen() {
       title="Owner's permission"
       subtitle={`${vehicle.registration_number} · owned by someone else`}
     >
-      <AppScrollView contentContainerClassName="gap-5 px-5 pb-16 pt-4">
+      <AppKeyboardAwareScrollView
+        contentContainerClassName="gap-5 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 28 }}
+      >
         <AppText className="text-[13px] text-muted">
           The owner must allow you to drive this vehicle. Both steps are needed before Ryno can
           review your application.
@@ -129,9 +146,11 @@ export function OwnerPermissionScreen() {
             <DoneRow text="Letter uploaded" />
           ) : (
             <PhotoUploadBox
-              title="Take a photo of the signed letter"
+              title="Add photo of the signed letter"
               hint="A letter from the owner saying you may drive this vehicle, with their signature."
-              onSelectPhoto={() => void pickNoc()}
+              onSelectPhoto={() => void uploadPickedNoc('either')}
+              onRetakePhoto={() => void uploadPickedNoc('camera')}
+              onChooseGallery={() => void uploadPickedNoc('library')}
               uploading={uploadNoc.isPending}
               error={nocError}
             />
@@ -149,7 +168,15 @@ export function OwnerPermissionScreen() {
               <AppText className="text-[13px] text-muted">
                 {`We sent a code to the owner's phone ${sentTo}. Ask them for it and enter it here.`}
               </AppText>
-              <OtpInput length={codeLength} value={code} onChange={setCode} onComplete={verify} />
+              <OtpInput
+                length={codeLength}
+                value={code}
+                onChange={(v) => {
+                  setCode(v);
+                  setOtpMessage(undefined);
+                }}
+                onComplete={verify}
+              />
               <Button
                 variant="brand"
                 label={verifyOtp.isPending ? 'Checking…' : 'Confirm code'}
@@ -179,7 +206,13 @@ export function OwnerPermissionScreen() {
             </>
           )}
           {otpMessage ? (
-            <AppText className="text-[13px] font-medium text-error">{otpMessage}</AppText>
+            <AppView
+              row
+              className="items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3"
+            >
+              <Icon name="exclamationmark.circle.fill" size={16} color="#dc2626" />
+              <AppText className="flex-1 text-[13px] font-medium text-error">{otpMessage}</AppText>
+            </AppView>
           ) : null}
         </AppView>
 
@@ -191,7 +224,7 @@ export function OwnerPermissionScreen() {
             onPress={() => void goToNextStep(router, queryClient, 'vehicle')}
           />
         ) : null}
-      </AppScrollView>
+      </AppKeyboardAwareScrollView>
     </SetupScreenLayout>
   );
 }

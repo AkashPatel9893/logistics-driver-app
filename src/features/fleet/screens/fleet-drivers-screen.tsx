@@ -29,6 +29,7 @@ import { getErrorMessage } from '@/lib/api/api-error';
 import type { FleetMemberResponse, LinkRequestResponse } from '@/lib/api/fleet';
 import { goBack } from '@/lib/go-back';
 
+import { AddFleetVehicleSheet } from '../components/add-fleet-vehicle-sheet';
 import { DriverOptionsSheet, type DriverOption } from '../components/driver-options-sheet';
 import { FleetMemberCard } from '../components/fleet-member-card';
 import { shareFleetInvite } from '../share-invite';
@@ -50,6 +51,7 @@ export function FleetDriversScreen() {
   const remove = useRemoveFleetDriver();
   const { refreshing, refresh } = usePullToRefresh();
   const [assigning, setAssigning] = useState<AssignTarget | null>(null);
+  const [addVehicleOpen, setAddVehicleOpen] = useState(false);
 
   // The owner appears on the vehicle they drive, not in this list.
   const members = (drivers.data ?? []).filter((member) => !member.is_owner_self);
@@ -70,7 +72,7 @@ export function FleetDriversScreen() {
     }
     Alert.alert('Add a vehicle first', `Your fleet has no vehicle for ${driver.name} yet.`, [
       { text: 'Not now', style: 'cancel' },
-      { text: 'Add vehicle', onPress: () => router.push('/setup-vehicle') },
+      { text: 'Add vehicle', onPress: () => setAddVehicleOpen(true) },
     ]);
   };
 
@@ -227,6 +229,13 @@ export function FleetDriversScreen() {
           options={vehicleOptions}
           busy={assign.isPending}
           onClose={() => setAssigning(null)}
+        />
+        <AddFleetVehicleSheet
+          visible={addVehicleOpen}
+          onClose={() => setAddVehicleOpen(false)}
+          onAdded={(created) =>
+            router.push({ pathname: '/vehicle-details' as any, params: { vehicleId: created.id } })
+          }
         />
       </AppScrollView>
     </AppView>

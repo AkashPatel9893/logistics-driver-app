@@ -9,6 +9,7 @@ export interface BubbleOfferItem {
   tripDistance: string;
   estimatedTime: string;
   deepLink: string;
+  isPriority?: boolean;
 }
 
 export interface BubbleActiveJobItem {

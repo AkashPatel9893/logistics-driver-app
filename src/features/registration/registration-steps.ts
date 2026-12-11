@@ -19,6 +19,11 @@ export interface DriverDocument {
   expiryDate: string | null;
   status: string;
   rejectionReason: string | null;
+  /** Short-lived signed URLs from backend so reinstalled phones still show thumbnails. */
+  frontUrl?: string | null;
+  backUrl?: string | null;
+  /** PROVIDER | MANUAL_ADMIN | DIGILOCKER */
+  verificationSource?: string | null;
 }
 
 export type StepState = 'todo' | 'selected' | 'review' | 'verified' | 'rejected';

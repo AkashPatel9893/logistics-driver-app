@@ -47,7 +47,8 @@ export function ProfilePhotoScreen() {
   // Taken on the selfie screen (round camera frame) and handed back through this store.
   // Fresh from the selfie screen, or the one kept on the phone if the app was closed in between.
   const [draftPhoto] = useState(() => readDraftPhoto('profile.photo'));
-  const photo = useSelfieStore((state) => state.uri) ?? draftPhoto;
+  const localPhoto = useSelfieStore((state) => state.uri) ?? draftPhoto;
+  const displayPhoto = localPhoto ?? current?.frontUrl ?? profile?.selfieUrl ?? null;
   // Null until the driver taps Edit: then the name shown is the one on the profile.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   // The signed-in user already has the name and DOB from Driver details: shown at once, without
@@ -82,8 +83,8 @@ export function ProfilePhotoScreen() {
   const nameLocked = onboardingStatus === 'submitted' || onboardingStatus === 'approved';
   const nameChanged = nameDraft !== null && nameDraft.trim() !== (profile?.name ?? '');
   const genderChanged = Boolean(gender) && genderDraft !== initialGender;
-  const hasChanges = nameChanged || genderChanged || Boolean(photo);
-  const canSave = hasSelfie ? hasChanges : Boolean(photo) && Boolean(gender);
+  const hasChanges = nameChanged || genderChanged || Boolean(localPhoto);
+  const canSave = hasSelfie ? hasChanges : Boolean(localPhoto) && Boolean(gender);
   const LOCKED_MESSAGE =
     "Your name and date of birth can't be changed after your application is submitted. Contact support if they are wrong.";
 
@@ -111,13 +112,13 @@ export function ProfilePhotoScreen() {
         } catch (e) {
           if (!(e instanceof ApiError && e.code === 'PROFILE_LOCKED')) throw e;
           // Locked: only a new photo can still go through; say so instead of failing silently.
-          if (!photo) {
+          if (!localPhoto) {
             setError(LOCKED_MESSAGE);
             return;
           }
         }
       }
-      if (photo) await submit.mutateAsync({ type: 'SELFIE', fileUri: photo });
+      if (localPhoto) await submit.mutateAsync({ type: 'SELFIE', fileUri: localPhoto });
       markSubmitted('profile.');
       // First time: on to the next registration step. An edit goes back to where it came from.
       if (hasSelfie) goBack(router);
@@ -152,11 +153,15 @@ export function ProfilePhotoScreen() {
             onPress={takeSelfie}
             disabled={saving}
             pressScale={0.96}
-            accessibilityLabel={photo ? 'Retake selfie' : 'Take a selfie'}
+            accessibilityLabel={displayPhoto ? 'Retake selfie' : 'Take a selfie'}
             className="h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-brand-soft bg-surface-muted"
           >
-            {photo ? (
-              <AppImage source={{ uri: photo }} contentFit="cover" className="h-full w-full" />
+            {displayPhoto ? (
+              <AppImage
+                source={{ uri: displayPhoto }}
+                contentFit="cover"
+                className="h-full w-full"
+              />
             ) : (
               <Icon name="person.crop.circle" size={72} tone="icon-faint" />
             )}
@@ -168,7 +173,7 @@ export function ProfilePhotoScreen() {
           >
             <Icon name="camera" size={15} color="#2563eb" />
             <AppText className="text-[14px] font-bold text-[#2563eb]">
-              {photo ? 'Edit profile photo' : 'Take profile photo'}
+              {displayPhoto ? 'Edit profile photo' : 'Take profile photo'}
             </AppText>
           </AppPressable>
         </AppView>

@@ -2,6 +2,7 @@ import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
 import { fetch } from 'react-native-nitro-fetch';
 
 import { getSessionVersion, getToken, setRefreshedToken } from '../auth/utils';
+import { getSelectedLanguage } from '../i18n/language-store';
 import { ApiError, httpError, toApiError } from './api-error';
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from './config';
 import { noteServerDate } from './server-clock';
@@ -60,6 +61,7 @@ async function send<T>(config: ApiRequestConfig, accessToken = getToken()?.acces
       method,
       headers: {
         ...CLIENT_HEADERS,
+        'Accept-Language': getSelectedLanguage(),
         'Content-Type': 'application/json',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...config.headers,
@@ -86,20 +88,37 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
-let refresh: { version: number; promise: Promise<string | null> } | null = null;
+type TokenRefreshedListener = (token: { accessToken: string; refreshToken: string }) => void;
+const tokenRefreshedListeners = new Set<TokenRefreshedListener>();
 
-async function refreshAccessToken(version: number): Promise<string | null> {
+/** Notifies stores and live sockets whenever the access/refresh token pair rotates. */
+export function onTokenRefreshed(listener: TokenRefreshedListener): () => void {
+  tokenRefreshedListeners.add(listener);
+  return () => tokenRefreshedListeners.delete(listener);
+}
+
+type RefreshResult =
+  { status: 'ok'; accessToken: string } | { status: 'unauthorized' } | { status: 'transient' };
+
+let refresh: { version: number; promise: Promise<RefreshResult> } | null = null;
+
+async function refreshAccessToken(version: number): Promise<RefreshResult> {
   const currentToken = getToken();
-  if (!currentToken?.refreshToken) return null;
+  if (!currentToken?.refreshToken) return { status: 'unauthorized' };
 
   try {
     const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
-      headers: { ...CLIENT_HEADERS, 'Content-Type': 'application/json' },
+      headers: {
+        ...CLIENT_HEADERS,
+        'Accept-Language': getSelectedLanguage(),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ refresh_token: currentToken.refreshToken }),
       timeoutMs: REQUEST_TIMEOUT_MS,
     });
-    if (!res.ok) return null;
+    if (res.status === 401 || res.status === 403) return { status: 'unauthorized' };
+    if (!res.ok) return { status: 'transient' };
     const data = unwrap<{ access_token?: string; refresh_token?: string } | null>(
       await readJson(res),
     );
@@ -108,16 +127,19 @@ async function refreshAccessToken(version: number): Promise<string | null> {
         accessToken: data.access_token,
         refreshToken: data.refresh_token ?? currentToken.refreshToken,
       };
-      return setRefreshedToken(newToken, version) ? data.access_token : null;
+      if (!setRefreshedToken(newToken, version)) return { status: 'transient' };
+      tokenRefreshedListeners.forEach((listener) => listener(newToken));
+      return { status: 'ok', accessToken: data.access_token };
     }
+    return { status: 'transient' };
   } catch {
-    // refresh failed
+    // Network drop, DNS timeout, or offline tunnel — never wipe a valid refresh token.
+    return { status: 'transient' };
   }
-  return null;
 }
 
 /** One refresh at a time: requests that need a new token while one is coming wait for it. */
-function sharedRefresh(version: number): Promise<string | null> {
+function sharedRefresh(version: number): Promise<RefreshResult> {
   if (!refresh || refresh.version !== version) {
     const pending = refreshAccessToken(version);
     refresh = { version, promise: pending };
@@ -129,15 +151,15 @@ function sharedRefresh(version: number): Promise<string | null> {
 }
 
 /**
- * For connections that don't go through `request` (the offer stream): gets a new access token after
- * the server said the session was revoked or the token expired. If that fails, the session ends
- * (login screen). Returns the new token, or null.
+ * For connections that don't go through `request` (SSE offer stream, WebSockets): gets a new access
+ * token after the server said the session was revoked or expired. Only signs out when `/auth/refresh`
+ * explicitly rejects the refresh token (401/403), never on transient network errors.
  */
 export async function renewSession(): Promise<string | null> {
   const version = getSessionVersion();
-  const token = await sharedRefresh(version);
-  if (!token && version === getSessionVersion()) onUnauthorized?.();
-  return token;
+  const result = await sharedRefresh(version);
+  if (result.status === 'unauthorized' && version === getSessionVersion()) onUnauthorized?.();
+  return result.status === 'ok' ? result.accessToken : null;
 }
 
 /** Seconds until the JWT access token expires, or null if it can't be read. */
@@ -184,15 +206,15 @@ export async function request<T>(config: ApiRequestConfig): Promise<T> {
       throw apiError;
     }
 
-    // Expired session: get a new token once and retry; if that fails, log out.
-    const newAccessToken = await sharedRefresh(version);
+    // Expired session: get a new token once and retry; only log out on explicit auth rejection.
+    const refreshResult = await sharedRefresh(version);
     if (version !== getSessionVersion()) throw apiError;
-    if (!newAccessToken) {
-      onUnauthorized?.();
+    if (refreshResult.status !== 'ok') {
+      if (refreshResult.status === 'unauthorized') onUnauthorized?.();
       throw apiError;
     }
     try {
-      return await send<T>(config, newAccessToken);
+      return await send<T>(config, refreshResult.accessToken);
     } catch (retryError) {
       const normalized = toApiError(retryError, config.signal);
       if (normalized.isUnauthorized && version === getSessionVersion()) onUnauthorized?.();
@@ -236,6 +258,7 @@ export async function uploadMultipart<T>(upload: MultipartUpload): Promise<T> {
         parameters: upload.fields,
         headers: {
           ...CLIENT_HEADERS,
+          'Accept-Language': getSelectedLanguage(),
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
       });
@@ -252,9 +275,13 @@ export async function uploadMultipart<T>(upload: MultipartUpload): Promise<T> {
 
   let response = await send(getToken()?.accessToken);
   if (response.status === 401 && version === getSessionVersion()) {
-    const newAccessToken = await sharedRefresh(version);
-    if (newAccessToken && version === getSessionVersion()) response = await send(newAccessToken);
-    if (response.status === 401 && version === getSessionVersion()) onUnauthorized?.();
+    const refreshResult = await sharedRefresh(version);
+    if (refreshResult.status === 'ok' && version === getSessionVersion()) {
+      response = await send(refreshResult.accessToken);
+      if (response.status === 401 && version === getSessionVersion()) onUnauthorized?.();
+    } else if (refreshResult.status === 'unauthorized' && version === getSessionVersion()) {
+      onUnauthorized?.();
+    }
   }
 
   let payload: any = null;

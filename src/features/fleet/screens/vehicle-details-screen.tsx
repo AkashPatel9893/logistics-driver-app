@@ -43,8 +43,7 @@ import { joinedDrivers } from '../fleet-members';
 import { shareFleetInvite } from '../share-invite';
 import { verifyFirstMessage } from '../vehicle-attention';
 import { DriverOptionsSheet, type DriverOption } from '../components/driver-options-sheet';
-import { EditFleetVehicleSheet } from '../components/edit-fleet-vehicle-sheet';
-import { vehicleDetailsEditable, vehicleDocumentsReady } from '../types';
+import { vehicleDocumentsReady } from '../types';
 
 const DOCUMENT_ROWS = [
   { type: 'RC', key: 'rc', label: 'Vehicle RC', icon: 'doc.text.fill' },
@@ -55,8 +54,7 @@ const DOCUMENT_ROWS = [
 export function VehicleDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // edit=1: opened from the vehicle card's Edit, so the edit sheet opens at once.
-  const params = useLocalSearchParams<{ vehicleId?: string; edit?: string }>();
+  const params = useLocalSearchParams<{ vehicleId?: string }>();
 
   const { data: vehicles, isLoading, refetch: refetchVehicles } = useFleetVehicles();
   const { data: company, refetch: refetchCompany } = useFleetCompany();
@@ -88,7 +86,6 @@ export function VehicleDetailsScreen() {
     );
 
   const [showDriverSheet, setShowDriverSheet] = useState(false);
-  const [editOpen, setEditOpen] = useState(params.edit === '1');
 
   if (isLoading) {
     return (
@@ -390,21 +387,9 @@ export function VehicleDetailsScreen() {
             </AppView>
 
             <AppView className="flex-1 justify-center">
-              <AppView row className="items-center justify-between">
-                <AppText className="text-[12px] font-semibold text-muted">
-                  {vehicle.vehicleTypeName || 'Mini truck'}
-                </AppText>
-                {vehicleDetailsEditable(vehicle) ? (
-                  <AppPressable
-                    onPress={() => setEditOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit vehicle"
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <AppText className="text-[13px] font-bold text-[#FF5722]">Edit</AppText>
-                  </AppPressable>
-                ) : null}
-              </AppView>
+              <AppText className="text-[12px] font-semibold text-muted">
+                {vehicle.vehicleTypeName || 'Mini truck'}
+              </AppText>
 
               <AppText className="text-[18px] font-black text-foreground">
                 {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
@@ -619,17 +604,6 @@ export function VehicleDetailsScreen() {
           />
         ) : null}
 
-        {editOpen && vehicleDetailsEditable(vehicle) ? (
-          <EditFleetVehicleSheet
-            visible
-            vehicle={vehicle}
-            onClose={() => setEditOpen(false)}
-            onSaved={() => {
-              setEditOpen(false);
-              Alert.alert('Vehicle updated');
-            }}
-          />
-        ) : null}
         <DriverOptionsSheet
           visible={showDriverSheet}
           title={`${driver ? 'Driver of' : 'Add a driver to'} ${vehicle.plateNumber}`}

@@ -1,5 +1,4 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useCallback, useState } from 'react';
 
 import { Alert } from '@/lib/app-alert';
@@ -17,9 +16,10 @@ import {
 } from '@/components/ui';
 import { logOut } from '@/features/auth/use-auth-store';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
+import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { StepRow } from '@/features/registration/components';
-import { useAutoStartStep } from '@/features/registration/use-auto-start-step';
 import { isStepDone } from '@/features/registration/registration-steps';
+import { useAutoStartStep } from '@/features/registration/use-auto-start-step';
 
 import { useFleetSetup, type FleetSetupStep } from '../use-fleet-setup';
 
@@ -76,6 +76,7 @@ export function FleetSetupScreen() {
   const done = setup.steps.filter(
     (s) => s.state === 'verified' || (s.id === 'bank' && s.state === 'review'),
   ).length;
+  const status = setup.setupStatus;
 
   if (holding && !setup.error) {
     return (
@@ -144,6 +145,50 @@ export function FleetSetupScreen() {
                   style={{ width: `${Math.round((done / setup.steps.length) * 100)}%` }}
                 />
               </AppView>
+              {status ? (
+                <AppView row className="mt-1 flex-wrap gap-2">
+                  <AppView
+                    className={`rounded-full px-2.5 py-1 ${status.companyComplete ? 'bg-emerald-500/10' : 'bg-surface-muted'}`}
+                  >
+                    <AppText
+                      className={`text-[11px] font-bold ${status.companyComplete ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted'}`}
+                    >
+                      {status.companyComplete ? 'Company ✓' : 'Company pending'}
+                    </AppText>
+                  </AppView>
+                  <AppView
+                    className={`rounded-full px-2.5 py-1 ${status.bankComplete ? 'bg-emerald-500/10' : 'bg-surface-muted'}`}
+                  >
+                    <AppText
+                      className={`text-[11px] font-bold ${status.bankComplete ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted'}`}
+                    >
+                      {status.bankVerified
+                        ? 'Bank ✓'
+                        : status.bankComplete
+                          ? 'Bank in review'
+                          : 'Bank pending'}
+                    </AppText>
+                  </AppView>
+                  <AppView
+                    className={`rounded-full px-2.5 py-1 ${status.hasVehicle ? 'bg-emerald-500/10' : 'bg-surface-muted'}`}
+                  >
+                    <AppText
+                      className={`text-[11px] font-bold ${status.hasVehicle ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted'}`}
+                    >
+                      {status.hasVehicle
+                        ? `${status.vehicleCount} ${status.vehicleCount === 1 ? 'vehicle' : 'vehicles'}`
+                        : 'No vehicles yet'}
+                    </AppText>
+                  </AppView>
+                  {status.hasDriver ? (
+                    <AppView className="rounded-full bg-emerald-500/10 px-2.5 py-1">
+                      <AppText className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                        Drivers added ✓
+                      </AppText>
+                    </AppView>
+                  ) : null}
+                </AppView>
+              ) : null}
             </AppView>
 
             {setup.steps.map((step) => (

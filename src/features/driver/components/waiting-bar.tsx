@@ -14,6 +14,7 @@ import {
 
 import { AnimatedView, AppText, AppView } from '@/components/ui';
 import { useNow } from '@/hooks/use-now';
+import { toDeviceTime } from '@/lib/api/server-clock';
 
 /** Used only when the backend sent no waiting plan for the stop. */
 const FALLBACK_FREE_WAIT_SECONDS = 10 * 60;
@@ -29,24 +30,33 @@ function formatRupees(amount: number): string {
   return `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
 }
 
-/** Slim waiting/loading timer for a stop: single countdown with a smoothly emptying bar until the free period ends. */
+/**
+ * Slim waiting/loading timer for a stop: converts server timestamps onto the device clock with
+ * `toDeviceTime()` to eliminate device clock drift, and displays shared multi-stop free allowance.
+ */
 export function WaitingBar({
   arrivedAt,
   freeWaitingUntil,
+  freeWaitingMinutesTotal,
+  freeWaitingMinutesUsed,
   ratePerMinute,
   stopType,
 }: {
   arrivedAt: string;
   freeWaitingUntil?: string | null;
+  freeWaitingMinutesTotal?: number | null;
+  freeWaitingMinutesUsed?: number | null;
   ratePerMinute?: number | null;
   stopType?: 'pickup' | 'drop';
 }) {
   const now = useNow(1_000);
   const reducedMotion = useReducedMotion();
 
-  const startMs = Date.parse(arrivedAt);
-  const freeEndMs = freeWaitingUntil
-    ? Date.parse(freeWaitingUntil)
+  const parsedStart = Date.parse(toDeviceTime(arrivedAt));
+  const startMs = Number.isFinite(parsedStart) ? parsedStart : now;
+  const parsedFreeEnd = freeWaitingUntil ? Date.parse(toDeviceTime(freeWaitingUntil)) : NaN;
+  const freeEndMs = Number.isFinite(parsedFreeEnd)
+    ? parsedFreeEnd
     : startMs + FALLBACK_FREE_WAIT_SECONDS * 1_000;
   const totalMs = Math.max(1_000, freeEndMs - startMs);
 
@@ -171,6 +181,14 @@ export function WaitingBar({
         ? 'Paid unloading time'
         : 'Waiting charges';
 
+  const hasSharedPool =
+    freeWaitingMinutesTotal != null && freeWaitingMinutesUsed != null && freeWaitingMinutesUsed > 0;
+  const poolNote = hasSharedPool
+    ? freeWaitingMinutesUsed >= freeWaitingMinutesTotal
+      ? `Shared ${freeWaitingMinutesTotal} min free allowance used at earlier stops`
+      : `Shared pool: ${freeWaitingMinutesUsed} of ${freeWaitingMinutesTotal} min used at earlier stops`
+    : null;
+
   const dotColorClass = overtime ? 'bg-red-500' : lowTime ? 'bg-amber-500' : 'bg-brand';
   const barColorClass = lowTime ? 'bg-amber-500' : 'bg-brand';
   const timerColorClass = overtime
@@ -231,6 +249,10 @@ export function WaitingBar({
             ? `${formatRupees(ratePerMinute)}/min waiting charge`
             : `${formatRupees(ratePerMinute)}/min after free time`}
         </AppText>
+      ) : null}
+
+      {poolNote ? (
+        <AppText className="mt-1 text-[11px] font-medium text-muted">{poolNote}</AppText>
       ) : null}
     </AppView>
   );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { AppPressable, AppText, AppView } from '@/components/ui';
+import { AppImage, AppPressable, AppText, AppView } from '@/components/ui';
 import {
   VehicleDocumentSheet,
   type VehicleDocumentSubmission,
@@ -12,6 +12,9 @@ export interface PaperInfo {
   status: string;
   /** ISO date, when the document has one. */
   expiryDate: string | null;
+  /** Optional signed front/back thumbnail URLs returned by the backend. */
+  frontUrl?: string | null;
+  backUrl?: string | null;
 }
 
 const PERMITS: VehicleDocumentType[] = ['STATE_PERMIT', 'NATIONAL_PERMIT'];
@@ -57,6 +60,7 @@ export function OtherVehiclePapers({
   papers,
   submitting,
   note,
+  expectedPlate,
   onSubmit,
 }: {
   needFitness: boolean;
@@ -65,6 +69,8 @@ export function OtherVehiclePapers({
   submitting: boolean;
   /** Line under the upload sheet's title. */
   note: string;
+  /** Optional registration plate for OCR cross-verification in the upload sheet. */
+  expectedPlate?: string | null;
   /** Resolves once sent; the sheet then closes. */
   onSubmit: (submission: VehicleDocumentSubmission) => Promise<boolean>;
 }) {
@@ -97,36 +103,44 @@ export function OtherVehiclePapers({
           return (
             <AppView
               key={row.key}
-              row
-              className={`items-center justify-between p-4 ${
+              className={`gap-2.5 p-4 ${
                 index < rows.length - 1 ? 'border-b border-border/60' : ''
               }`}
             >
-              <AppView className="flex-1">
-                <AppText className="text-[15px] font-bold text-foreground">{row.label}</AppText>
-                {row.doc?.expiryDate ? (
-                  <AppText className="text-[12px] text-muted">
-                    Valid till {formDate(row.doc.expiryDate)}
-                  </AppText>
-                ) : null}
-              </AppView>
-              <AppView className="items-end gap-1.5">
-                <AppText className={`text-[12px] font-bold ${TONE[state.tone]}`}>
-                  {state.label}
-                </AppText>
-                {state.canSend ? (
-                  <AppPressable
-                    onPress={() => setOpen(row.key)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Upload ${row.label.toLowerCase()}`}
-                  >
-                    <AppText className="text-[13px] font-bold text-[#FF5722]">
-                      {row.doc ? 'Upload again' : 'Upload'}
+              <AppView row className="items-center justify-between">
+                <AppView className="flex-1">
+                  <AppText className="text-[15px] font-bold text-foreground">{row.label}</AppText>
+                  {row.doc?.expiryDate ? (
+                    <AppText className="text-[12px] text-muted">
+                      Valid till {formDate(row.doc.expiryDate)}
                     </AppText>
-                  </AppPressable>
-                ) : null}
+                  ) : null}
+                </AppView>
+                <AppView className="items-end gap-1.5">
+                  <AppText className={`text-[12px] font-bold ${TONE[state.tone]}`}>
+                    {state.label}
+                  </AppText>
+                  {state.canSend ? (
+                    <AppPressable
+                      onPress={() => setOpen(row.key)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Upload ${row.label.toLowerCase()}`}
+                    >
+                      <AppText className="text-[13px] font-bold text-[#FF5722]">
+                        {row.doc ? 'Upload again' : 'Upload'}
+                      </AppText>
+                    </AppPressable>
+                  ) : null}
+                </AppView>
               </AppView>
+              {row.doc?.frontUrl ? (
+                <AppImage
+                  source={{ uri: row.doc.frontUrl }}
+                  contentFit="cover"
+                  className="h-24 w-full rounded-xl border border-border"
+                />
+              ) : null}
             </AppView>
           );
         })}
@@ -142,6 +156,7 @@ export function OtherVehiclePapers({
           }
           title={open === 'FITNESS' ? 'Fitness certificate' : 'Permit'}
           choices={open === 'PERMIT' ? PERMIT_CHOICES : undefined}
+          expectedPlate={expectedPlate}
           note={note}
           submitting={submitting}
           onSubmit={async (submission) => {

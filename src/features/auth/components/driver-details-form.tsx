@@ -1,13 +1,14 @@
 import { AppText, AppView, Button, Icon, TextField } from '@/components/ui';
+import { useRegistrationStore } from '@/features/registration/use-registration-store';
+import { useTranslation } from '@/lib/i18n';
 
 import { useOnboardingForm } from '../hooks/use-onboarding-form';
-import { AgeConfirmationCheckbox } from './age-confirmation-checkbox';
-import { useRegistrationStore } from '@/features/registration/use-registration-store';
-
 import { useCityStore } from '../use-city-store';
+import { AgeConfirmationCheckbox } from './age-confirmation-checkbox';
 
-/** Sign-up form for a rider: name and date of birth (the login number is read-only). */
+/** Sign-up form for a rider: name, date of birth, optional referral code (login number read-only). */
 export function DriverDetailsForm() {
+  const { t } = useTranslation();
   const form = useOnboardingForm();
   const cityName = useCityStore((state) => state.city?.name);
   const invitedBy = useRegistrationStore((s) => s.fleetInviteCompany);
@@ -16,12 +17,12 @@ export function DriverDetailsForm() {
     <>
       <AppView className="mb-8 mt-2">
         <AppText className="text-[28px] font-extrabold leading-8 tracking-tight text-foreground">
-          Driver details
+          {t('auth.profileTitle')}
         </AppText>
         <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
           {invitedBy
             ? `You are joining ${invitedBy} as a driver. Add your details to get started.`
-            : 'Tell us a little about yourself to set up your driver profile.'}
+            : t('auth.profileSubtitle')}
         </AppText>
       </AppView>
 
@@ -45,7 +46,7 @@ export function DriverDetailsForm() {
         <AppView className="opacity-60">
           <TextField
             variant="outlined"
-            label="Mobile number"
+            label={t('auth.phoneLabel')}
             required
             value={form.phone}
             editable={false}
@@ -78,6 +79,20 @@ export function DriverDetailsForm() {
           inputClassName="ml-2 text-[15px]"
         />
 
+        {/* Optional Referral Code */}
+        <TextField
+          variant="outlined"
+          label={t('auth.referralLabel')}
+          value={form.referralCode}
+          onChangeText={form.handleReferralCodeChange}
+          placeholder={t('auth.referralPlaceholder')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={16}
+          leading={<Icon name="gift.fill" size={18} tone="icon-subtle" />}
+          inputClassName="ml-2 text-[15px]"
+        />
+
         <AgeConfirmationCheckbox
           checked={form.isAdultConfirmed}
           onToggle={form.toggleAdultConfirmed}
@@ -95,7 +110,7 @@ export function DriverDetailsForm() {
 
       <AppView className="mt-10">
         <Button
-          label={form.isLoading ? 'Saving...' : 'Continue'}
+          label={form.isLoading ? t('common.loading') : t('common.continue')}
           onPress={form.handleSubmit}
           disabled={!form.isFormValid}
           loading={form.isLoading}

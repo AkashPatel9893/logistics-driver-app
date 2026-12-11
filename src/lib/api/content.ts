@@ -1,5 +1,6 @@
+import { getSelectedLanguage } from '../i18n/language-store';
 import { request } from './client';
-import type { SupportInfo } from './models';
+import type { ContentPage, SupportInfo } from './models';
 
 /** Server rules the app must follow (GET /config, public). */
 export interface AppRules {
@@ -33,6 +34,31 @@ export const contentApi = {
       email: res.email,
       whatsapp: typeof res.whatsapp === 'string' ? res.whatsapp.trim() : '',
       faqUrl: typeof res.faq_url === 'string' ? res.faq_url.trim() : '',
+    };
+  },
+
+  /**
+   * Public CMS content block (`GET /content/{key}?language=...`).
+   * Backend returns `{ key, language, title, steps: string[], version }` (and optionally `body` / `updated_at`).
+   */
+  getPage: async (key: string, signal?: AbortSignal): Promise<ContentPage> => {
+    const language = getSelectedLanguage();
+    const res = await request<any>({
+      url: `/content/${encodeURIComponent(key)}`,
+      params: { language },
+      signal,
+    });
+    const steps: string[] = Array.isArray(res?.steps)
+      ? res.steps.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+      : [];
+    const body =
+      typeof res?.body === 'string' && res.body.trim() ? res.body.trim() : steps.join('\n\n');
+    return {
+      key: typeof res?.key === 'string' && res.key ? res.key : key,
+      title: typeof res?.title === 'string' && res.title.trim() ? res.title.trim() : '',
+      body,
+      version: res?.version != null ? String(res.version) : null,
+      updatedAt: typeof res?.updated_at === 'string' ? res.updated_at : null,
     };
   },
 };

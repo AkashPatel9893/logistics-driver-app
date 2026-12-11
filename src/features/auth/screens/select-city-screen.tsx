@@ -23,6 +23,7 @@ import { getErrorMessage } from '@/lib/api/api-error';
 import { cityApi, type CityMatch, type CitySuggestion } from '@/lib/api/city';
 import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useRegistrationStore } from '@/features/registration/use-registration-store';
+import { useTranslation } from '@/lib/i18n';
 
 import { useCityStore } from '../use-city-store';
 
@@ -30,6 +31,7 @@ import { useCityStore } from '../use-city-store';
 export function SelectCityScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const saved = useCityStore((s) => s.city);
   const setCity = useCityStore((s) => s.setCity);
   const [picked, setPicked] = useState<CityMatch | null>(null);
@@ -68,7 +70,7 @@ export function SelectCityScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
       <AppView style={{ paddingTop: Math.max(insets.top, 12) + 4 }} className="px-5 pb-3 pt-2">
-        <AppText className="text-[20px] font-black text-foreground">Select City</AppText>
+        <AppText className="text-[20px] font-black text-foreground">{t('auth.cityTitle')}</AppText>
       </AppView>
 
       <AppView className="flex-1 px-5 pt-4">
@@ -89,7 +91,7 @@ export function SelectCityScreen() {
           <Icon name="mappin.circle.fill" size={34} tone="brand" />
         </AppView>
         <AppText className="mt-5 text-[18px] font-bold text-foreground">
-          Which city do you work in?
+          {t('auth.citySubtitle')}
         </AppText>
 
         <AppView
@@ -137,7 +139,7 @@ export function SelectCityScreen() {
       <AppView style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }} className="px-5 pt-3">
         <Button
           variant="brand"
-          label="Confirm City"
+          label={t('common.continue')}
           onPress={handleConfirm}
           disabled={!city?.marketCode}
           size="lg"

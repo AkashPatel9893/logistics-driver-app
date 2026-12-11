@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 
+import { Alert } from '@/lib/app-alert';
 import { AppPressable, AppSpinner, AppText, AppView, Icon } from '@/components/ui';
-import { useFleetVehicles } from '@/hooks/use-fleet';
+import { useFleetSetupStatus, useFleetVehicles } from '@/hooks/use-fleet';
 
-import { vehicleDetailsEditable } from '../types';
 import { useFleetStore } from '../use-fleet-store';
+import { AddFleetVehicleSheet } from './add-fleet-vehicle-sheet';
 import { FleetVehicleCard } from './fleet-vehicle-card';
 
 export interface FleetVehiclesSectionProps {
@@ -18,18 +20,31 @@ export function FleetVehiclesSection({
 }: FleetVehiclesSectionProps) {
   const router = useRouter();
   const { data: vehicles = [], isLoading } = useFleetVehicles();
+  const { data: setupStatus } = useFleetSetupStatus();
   const setSelectedVehicleId = useFleetStore((s) => s.setSelectedVehicleId);
+  const [addOpen, setAddOpen] = useState(false);
 
-  const handleOpenVehicle = (id: string, edit = false) => {
+  const handleOpenVehicle = (id: string) => {
     setSelectedVehicleId(id);
     router.push({
       pathname: '/vehicle-details' as any,
-      params: { vehicleId: id, ...(edit ? { edit: '1' } : {}) },
+      params: { vehicleId: id },
     });
   };
 
   const handleAddVehicle = () => {
-    router.push('/setup-vehicle');
+    if (setupStatus && !setupStatus.canAddVehicle) {
+      Alert.alert(
+        'Complete fleet KYC first',
+        'Verify your company profile, selfie and PAN before adding vehicles to your fleet.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'View setup', onPress: () => router.push('/fleet-setup') },
+        ],
+      );
+      return;
+    }
+    setAddOpen(true);
   };
 
   return (
@@ -60,7 +75,8 @@ export function FleetVehiclesSection({
             No vehicles in fleet yet
           </AppText>
           <AppText className="mt-1 text-center text-[12px] text-muted">
-            Add your first vehicle and assign drivers or drive yourself.
+            Add your first vehicle with instant RC verification and assign drivers or drive
+            yourself.
           </AppText>
           <AppPressable
             onPress={handleAddVehicle}
@@ -76,15 +92,16 @@ export function FleetVehiclesSection({
               key={vehicle.id}
               vehicle={vehicle}
               onPress={() => handleOpenVehicle(vehicle.id)}
-              onEdit={
-                vehicleDetailsEditable(vehicle)
-                  ? () => handleOpenVehicle(vehicle.id, true)
-                  : undefined
-              }
             />
           ))}
         </AppView>
       )}
+
+      <AddFleetVehicleSheet
+        visible={addOpen}
+        onClose={() => setAddOpen(false)}
+        onAdded={(created) => handleOpenVehicle(created.id)}
+      />
     </AppView>
   );
 }

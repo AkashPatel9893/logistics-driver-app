@@ -3,7 +3,7 @@ import { request } from './client';
 
 export type IncentiveType = 'DAILY' | 'WEEKLY' | 'BONUS';
 export type IncentiveStatus = 'ACTIVE' | 'ACHIEVED' | 'EXPIRED' | 'UPCOMING';
-export type IncentiveUnit = 'TRIPS' | 'EARNINGS' | 'ONLINE_MINUTES';
+export type IncentiveUnit = 'TRIPS' | 'EARNINGS';
 
 export interface Incentive {
   id: string;
@@ -23,7 +23,7 @@ export interface IncentiveClaim {
   id: string;
   title: string;
   amount: number;
-  /** PENDING, APPROVED, REJECTED or CREDITED (paid into the wallet). */
+  /** PENDING, APPROVED, REJECTED, CAPPED or CREDITED (paid into the wallet). */
   status: string;
   createdAt: string;
 }
@@ -38,6 +38,7 @@ export interface IncentivesResult {
 const UNAVAILABLE: IncentivesResult = { available: false, programmes: [], claims: [] };
 
 function mapIncentive(raw: any): Incentive {
+  const unit: IncentiveUnit = raw.progress?.unit === 'EARNINGS' ? 'EARNINGS' : 'TRIPS';
   return {
     id: raw.id,
     type: raw.type,
@@ -50,7 +51,7 @@ function mapIncentive(raw: any): Incentive {
     progress: {
       current: Number(raw.progress?.current) || 0,
       target: Number(raw.progress?.target) || 0,
-      unit: raw.progress?.unit ?? 'TRIPS',
+      unit,
     },
     conditions: Array.isArray(raw.conditions) ? raw.conditions : [],
   };

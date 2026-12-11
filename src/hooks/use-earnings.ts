@@ -1,15 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { earningsApi } from '@/lib/api/earnings';
-import { growthApi } from '@/lib/api/growth';
-import { incentivesApi, type IncentiveType } from '@/lib/api/incentives';
 import type { EarningsPeriod, TripOutcome, WalletSource } from '@/lib/api/models';
 import { queryKeys } from '@/lib/queries/keys';
 
-export function useEarnings(period: EarningsPeriod) {
+export { useReferral, useRewards } from './use-growth';
+export { useIncentives } from './use-incentives';
+
+export function useEarnings(period: EarningsPeriod, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.earnings(period),
     queryFn: ({ signal }) => earningsApi.getSummary(period, signal),
+    enabled: options.enabled ?? true,
+  });
+}
+
+export function useRateCard(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.rateCard,
+    queryFn: ({ signal }) => earningsApi.getRateCard(signal),
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -32,10 +42,11 @@ export function usePayouts(source: WalletSource = 'driver') {
   });
 }
 
-export function usePayoutLimits() {
+export function usePayoutLimits(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.payoutLimits,
     queryFn: ({ signal }) => earningsApi.getPayoutLimits(signal),
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -48,6 +59,9 @@ export function useRequestPayout(source: WalletSource = 'driver') {
       queryClient.invalidateQueries({ queryKey: payoutsKey(source) });
       queryClient.invalidateQueries({ queryKey: queryKeys.fleet.stats });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+      if (source === 'driver') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.payoutLimits });
+      }
     },
   });
 }
@@ -71,28 +85,5 @@ export function useTripOutcomes(
     queryKey: queryKeys.tripOutcomes(kind, from, to),
     queryFn: ({ signal }) => earningsApi.getTripOutcomes(kind, from, to, signal),
     enabled: options.enabled ?? true,
-  });
-}
-
-export function useIncentives(type: IncentiveType) {
-  return useQuery({
-    queryKey: queryKeys.incentives(type),
-    queryFn: ({ signal }) => incentivesApi.list(type, signal),
-  });
-}
-
-export function useRewards(options: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: queryKeys.rewards,
-    enabled: options.enabled ?? true,
-    queryFn: ({ signal }) => growthApi.getRewards(signal),
-  });
-}
-
-export function useReferral(options: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: queryKeys.referral,
-    enabled: options.enabled ?? true,
-    queryFn: ({ signal }) => growthApi.getReferral(signal),
   });
 }

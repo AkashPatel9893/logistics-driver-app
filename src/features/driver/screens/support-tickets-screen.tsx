@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-
-import { Alert } from '@/lib/app-alert';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppKeyboardAwareScrollView,
   AppPressable,
   AppRefreshControl,
+  AppScrollView,
   AppSpinner,
   AppText,
   AppView,
@@ -14,41 +15,82 @@ import {
   Icon,
   TextField,
 } from '@/components/ui';
+import { useTrips } from '@/hooks/use-earnings';
+import { useActiveJob } from '@/hooks/use-jobs';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import {
   useCreateTicket,
   useSendTicketMessage,
   useTicketMessages,
   useTickets,
 } from '@/hooks/use-support';
-import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { getErrorMessage } from '@/lib/api/api-error';
-import { queryKeys } from '@/lib/queries/keys';
-import type { SupportTicket, TicketCategory } from '@/lib/api/support';
+import {
+  isTicketPermanentlyClosed,
+  type SupportTicket,
+  type TicketCategory,
+} from '@/lib/api/support';
+import { Alert } from '@/lib/app-alert';
 import { formatDayTime } from '@/lib/format';
+import { queryKeys } from '@/lib/queries/keys';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
 const CATEGORIES: { value: TicketCategory; label: string }[] = [
-  { value: 'ORDER', label: 'A trip' },
+  { value: 'ORDER', label: 'Trip / Order' },
   { value: 'EARNINGS', label: 'Earnings' },
   { value: 'PAYMENT', label: 'Payment' },
+  { value: 'REFUND', label: 'Refund' },
+  { value: 'DAMAGE', label: 'Damage' },
+  { value: 'DRIVER_BEHAVIOUR', label: 'Behaviour' },
   { value: 'KYC', label: 'Documents' },
   { value: 'ACCOUNT', label: 'Account' },
   { value: 'OTHER', label: 'Other' },
 ];
 
-const CLOSED_STATUSES = ['RESOLVED', 'CLOSED'];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function statusLabel(status: string): string {
   const text = status.replace(/_/g, ' ').toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+interface OrderOption {
+  orderId: string;
+  label: string;
+  sublabel: string;
+}
+
 function NewRequestForm({ onDone }: { onDone: () => void }) {
   const create = useCreateTicket();
+  const { data: activeJob } = useActiveJob();
+  const { data: trips } = useTrips();
+
   const [category, setCategory] = useState<TicketCategory>('OTHER');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
+  const [orderIdInput, setOrderIdInput] = useState('');
+
+  const orderOptions: OrderOption[] = [];
+  const seenOrderIds = new Set<string>();
+  if (activeJob?.id) {
+    seenOrderIds.add(activeJob.id);
+    orderOptions.push({
+      orderId: activeJob.id,
+      label: `Active #${activeJob.number}`,
+      sublabel: activeJob.pickup.label || 'Current trip',
+    });
+  }
+  for (const trip of trips ?? []) {
+    if (!trip.orderId || seenOrderIds.has(trip.orderId)) continue;
+    seenOrderIds.add(trip.orderId);
+    orderOptions.push({
+      orderId: trip.orderId,
+      label: `#${trip.orderNumber ?? trip.number}`,
+      sublabel: trip.dropLabel ?? trip.pickupLabel ?? formatDayTime(trip.endedAt),
+    });
+    if (orderOptions.length >= 6) break;
+  }
 
   const submit = () => {
     if (subject.trim().length < 3 || description.trim().length < 10) {
@@ -58,8 +100,22 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
       );
       return;
     }
+    const trimmedOrderId = orderIdInput.trim();
+    if (trimmedOrderId && !UUID_PATTERN.test(trimmedOrderId)) {
+      Alert.alert(
+        'Invalid Order ID',
+        'Pick one of your recent trips or paste a valid order UUID (or leave it blank).',
+      );
+      return;
+    }
+
     create.mutate(
-      { category, subject, description },
+      {
+        category,
+        subject,
+        description,
+        orderId: trimmedOrderId || null,
+      },
       {
         onSuccess: (ticket) => {
           Alert.alert('Request sent', `Your reference is ${ticket.number}. We will reply here.`);
@@ -71,10 +127,16 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <AppView className="gap-3 rounded-3xl border border-brand/20 bg-card p-5">
-      <AppText className="text-[16px] font-extrabold text-foreground">
-        What do you need help with?
-      </AppText>
+    <AppView className="gap-3.5 rounded-3xl border border-brand-border bg-surface p-5 shadow-xs">
+      <AppView row className="items-center justify-between">
+        <AppText className="text-[16px] font-extrabold text-foreground">
+          What do you need help with?
+        </AppText>
+        <AppPressable onPress={onDone} className="px-2 py-1">
+          <AppText className="text-[12px] font-bold text-muted">Cancel</AppText>
+        </AppPressable>
+      </AppView>
+
       <AppView row className="flex-wrap gap-2">
         {CATEGORIES.map((c) => {
           const selected = category === c.value;
@@ -83,10 +145,14 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
               key={c.value}
               onPress={() => setCategory(c.value)}
               accessibilityState={{ selected }}
-              className={`rounded-full border px-3.5 py-2 ${selected ? 'border-brand bg-brand/10' : 'border-border bg-surface-muted'}`}
+              className={`rounded-full border px-3.5 py-2 ${
+                selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface-muted'
+              }`}
             >
               <AppText
-                className={`text-[13px] font-bold ${selected ? 'text-brand' : 'text-foreground'}`}
+                className={`text-[12px] font-bold ${
+                  selected ? 'text-brand-strong' : 'text-foreground'
+                }`}
               >
                 {c.label}
               </AppText>
@@ -94,7 +160,63 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
           );
         })}
       </AppView>
-      <TextField label="Title" value={subject} onChangeText={setSubject} maxLength={120} />
+
+      <AppView className="gap-2">
+        <AppView row className="items-center justify-between">
+          <AppText className="text-[12px] font-semibold text-muted">
+            Related order (optional)
+          </AppText>
+          {orderIdInput.trim() ? (
+            <AppPressable onPress={() => setOrderIdInput('')}>
+              <AppText className="text-[12px] font-bold text-brand">Clear</AppText>
+            </AppPressable>
+          ) : null}
+        </AppView>
+
+        {orderOptions.length > 0 ? (
+          <AppScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2"
+          >
+            {orderOptions.map((opt) => {
+              const selected = orderIdInput.trim() === opt.orderId;
+              return (
+                <AppPressable
+                  key={opt.orderId}
+                  onPress={() => setOrderIdInput(selected ? '' : opt.orderId)}
+                  pressScale={0.96}
+                  className={`max-w-[200px] rounded-2xl border px-3 py-2 ${
+                    selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface-muted'
+                  }`}
+                >
+                  <AppText
+                    numberOfLines={1}
+                    className={`text-[12px] font-bold ${
+                      selected ? 'text-brand-strong' : 'text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </AppText>
+                  <AppText numberOfLines={1} className="text-[11px] text-muted">
+                    {opt.sublabel}
+                  </AppText>
+                </AppPressable>
+              );
+            })}
+          </AppScrollView>
+        ) : null}
+
+        <TextField
+          value={orderIdInput}
+          onChangeText={setOrderIdInput}
+          placeholder="Order ID (optional UUID)"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </AppView>
+
+      <TextField label="Title" value={subject} onChangeText={setSubject} maxLength={200} />
       <TextField
         label="Describe the problem"
         value={description}
@@ -109,48 +231,131 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
 }
 
 function TicketThread({ ticket }: { ticket: SupportTicket }) {
-  const messages = useTicketMessages(ticket.id, true);
+  const messages = useTicketMessages(ticket.id, true, ticket.status);
   const send = useSendTicketMessage(ticket.id);
   const [text, setText] = useState('');
-  const closed = CLOSED_STATUSES.includes(ticket.status);
+  const [reopening, setReopening] = useState(false);
+
+  const isClosed = isTicketPermanentlyClosed(ticket.status);
+  const isResolved = ticket.status.toUpperCase() === 'RESOLVED';
+  const [prevResolved, setPrevResolved] = useState(isResolved);
+
+  if (isResolved !== prevResolved) {
+    setPrevResolved(isResolved);
+    if (!isResolved) setReopening(false);
+  }
 
   const reply = () => {
-    if (!text.trim()) return;
-    send.mutate(text, {
-      onSuccess: () => setText(''),
+    const body = text.trim();
+    if (!body || send.isPending) return;
+    send.mutate(body, {
+      onSuccess: () => {
+        setText('');
+        setReopening(false);
+      },
       onError: (error) => Alert.alert('Could not send', getErrorMessage(error)),
     });
   };
 
   return (
-    <AppView className="mt-3 gap-2 border-t border-border/60 pt-3">
+    <AppView className="mt-3 gap-2.5 border-t border-border/60 pt-3">
       {messages.isLoading ? <AppSpinner /> : null}
-      {messages.data?.map((m) => (
-        <AppView
-          key={m.id}
-          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${m.mine ? 'self-end bg-brand' : 'self-start bg-surface-muted'}`}
-        >
-          <AppText className={`text-[13px] ${m.mine ? 'text-white' : 'text-foreground'}`}>
-            {m.text}
+      {messages.data?.map((m) => {
+        if (m.senderType === 'SYSTEM') {
+          return (
+            <AppView key={m.id} className="my-0.5 items-center">
+              <AppView className="rounded-full bg-surface-muted px-3 py-1">
+                <AppText className="text-center text-[11px] font-medium text-muted">
+                  {m.text}
+                </AppText>
+              </AppView>
+            </AppView>
+          );
+        }
+
+        const isBot = m.senderType === 'BOT';
+        const isAgent = m.senderType === 'AGENT' || m.senderType === 'ADMIN';
+
+        return (
+          <AppView key={m.id} className={`max-w-[85%] ${m.mine ? 'self-end' : 'self-start'}`}>
+            {!m.mine ? (
+              <AppView row className="mb-1 ml-1 items-center gap-1">
+                <Icon
+                  name={isBot ? 'sparkles' : 'headphones'}
+                  size={11}
+                  tone={isBot ? 'brand' : 'success'}
+                />
+                <AppText className="text-[11px] font-semibold text-muted">
+                  {isBot ? 'RYNO Assistant' : isAgent ? 'Support Agent' : 'RYNO Support'}
+                </AppText>
+              </AppView>
+            ) : null}
+            <AppView
+              className={`rounded-2xl px-3.5 py-2.5 ${
+                m.mine ? 'rounded-br-sm bg-brand' : 'rounded-bl-sm bg-surface-muted'
+              }`}
+            >
+              <AppText
+                className={`text-[13px] leading-5 ${
+                  m.mine ? 'text-brand-foreground' : 'text-foreground'
+                }`}
+              >
+                {m.text}
+              </AppText>
+              {m.createdAt ? (
+                <AppText
+                  className={`mt-1 text-right text-[10px] ${
+                    m.mine ? 'text-brand-foreground/80' : 'text-muted'
+                  }`}
+                >
+                  {formatDayTime(m.createdAt)}
+                </AppText>
+              ) : null}
+            </AppView>
+          </AppView>
+        );
+      })}
+
+      {ticket.resolutionNote ? (
+        <AppView className="rounded-xl bg-surface-muted px-3 py-2">
+          <AppText className="text-[12px] font-semibold text-foreground">
+            Resolution:{' '}
+            <AppText className="font-normal text-muted">{ticket.resolutionNote}</AppText>
           </AppText>
         </AppView>
-      ))}
-      {ticket.resolutionNote ? (
-        <AppText className="text-[12px] text-muted">Resolution: {ticket.resolutionNote}</AppText>
       ) : null}
-      {closed ? (
+
+      {isClosed ? (
         <AppText className="text-[12px] text-muted">This request is closed.</AppText>
+      ) : isResolved && !reopening ? (
+        <AppView className="gap-2 pt-1">
+          <AppText className="text-[12px] text-muted">
+            This request was marked resolved. Need more help with it?
+          </AppText>
+          <Button
+            label="Reopen ticket"
+            variant="secondary"
+            size="sm"
+            onPress={() => setReopening(true)}
+          />
+        </AppView>
       ) : (
-        <AppView row className="items-end gap-2">
+        <AppView row className="items-end gap-2 pt-1">
           <TextField
             className="flex-1"
             value={text}
             onChangeText={setText}
-            placeholder="Write a reply"
+            placeholder={isResolved ? 'Add a message to reopen this request…' : 'Write a reply…'}
             multiline
             maxLength={2000}
           />
-          <Button label="Send" variant="brand" size="sm" onPress={reply} loading={send.isPending} />
+          <Button
+            label={isResolved ? 'Reopen' : 'Send'}
+            variant="brand"
+            size="sm"
+            onPress={reply}
+            loading={send.isPending}
+          />
         </AppView>
       )}
     </AppView>
@@ -158,11 +363,19 @@ function TicketThread({ ticket }: { ticket: SupportTicket }) {
 }
 
 export function SupportTicketsScreen() {
+  const insets = useSafeAreaInsets();
+  const { ticketId } = useLocalSearchParams<{ ticketId?: string }>();
   const tickets = useTickets();
   const [showForm, setShowForm] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(ticketId ?? null);
+  const [lastParamTicketId, setLastParamTicketId] = useState(ticketId);
   const queryClient = useQueryClient();
   const { refreshing, refresh } = usePullToRefresh();
+
+  if (ticketId !== lastParamTicketId) {
+    setLastParamTicketId(ticketId);
+    if (ticketId) setOpenId(ticketId);
+  }
 
   // Pull to refresh: the request list and the open thread's replies, now.
   const onRefresh = () =>
@@ -181,15 +394,16 @@ export function SupportTicketsScreen() {
     );
 
   return (
-    <SetupScreenLayout title="My requests" subtitle="Questions you sent to partner care">
+    <SetupScreenLayout title="My tickets" subtitle="Questions you sent to partner care">
       <AppKeyboardAwareScrollView
-        contentContainerClassName="gap-4 px-5 pb-16 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 32 }}
+        contentContainerClassName="gap-4 px-5 pt-4"
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {showForm ? (
           <NewRequestForm onDone={() => setShowForm(false)} />
         ) : (
-          <Button label="New request" variant="brand" onPress={() => setShowForm(true)} />
+          <Button label="New ticket" variant="brand" onPress={() => setShowForm(true)} />
         )}
 
         {tickets.isLoading ? <AppSpinner /> : null}
@@ -204,7 +418,7 @@ export function SupportTicketsScreen() {
         {tickets.data?.map((ticket) => {
           const isOpen = openId === ticket.id;
           return (
-            <AppView key={ticket.id} className="rounded-2xl border border-border bg-card p-4">
+            <AppView key={ticket.id} className="rounded-2xl border border-border bg-surface p-4">
               <AppPressable
                 onPress={() => setOpenId(isOpen ? null : ticket.id)}
                 accessibilityState={{ expanded: isOpen }}

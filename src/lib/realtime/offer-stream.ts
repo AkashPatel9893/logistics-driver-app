@@ -56,7 +56,7 @@ function toOffer(raw: unknown): JobOffer | null {
   }
 }
 
-function handleEvent(event: string, data: string) {
+function handleEvent(event: string, data: string, activeAbort: AbortController) {
   const payload = JSON.parse(data);
   if (event === 'snapshot' && Array.isArray(payload)) {
     // A fresh snapshot is the source of truth after every (re)connect.
@@ -79,16 +79,21 @@ function handleEvent(event: string, data: string) {
     const id = String(full?.id ?? payload?.offer_id ?? payload?.id ?? '');
     const tip = payload?.tip_amount;
     queryClient.setQueryData<JobOffer[]>(queryKeys.offers, (current = []) =>
-      current.map((o) =>
-        o.id !== id
-          ? o
-          : (full ?? { ...o, tipAmount: tip == null ? o.tipAmount : Number(tip) || 0 }),
+      sortOffers(
+        current.map((o) =>
+          o.id !== id
+            ? o
+            : (full ?? { ...o, tipAmount: tip == null ? o.tipAmount : Number(tip) || 0 }),
+        ),
       ),
     );
   } else if (event === 'error') {
-    // SESSION_REVOKED / TOKEN_EXPIRED: the server ends the stream next.
-    const code = String(payload?.code ?? payload?.error ?? payload?.error_code ?? '');
-    if (code === 'SESSION_REVOKED' || code === 'TOKEN_EXPIRED' || code === '') authFailed = true;
+    // SESSION_REVOKED / TOKEN_EXPIRED: immediately abort the stream rather than hanging until the 35s stall timeout.
+    const code = String(payload?.code ?? payload?.error ?? payload?.error_code ?? '').toUpperCase();
+    if (code === 'SESSION_REVOKED' || code === 'TOKEN_EXPIRED' || code === '') {
+      authFailed = true;
+      activeAbort.abort();
+    }
   } else if (event === 'offer_closed' && payload?.offer_id) {
     queryClient.setQueryData<JobOffer[]>(queryKeys.offers, (current = []) =>
       current.filter((o) => o.id !== String(payload.offer_id)),
@@ -97,10 +102,11 @@ function handleEvent(event: string, data: string) {
 }
 
 /** Splits the text stream into SSE events: blocks separated by a blank line. */
-function consume(buffer: string): string {
+function consume(buffer: string, activeAbort: AbortController): string {
   const blocks = buffer.split(/\r?\n\r?\n/);
   const rest = blocks.pop() ?? '';
   for (const block of blocks) {
+    if (activeAbort.signal.aborted) break;
     let event = 'message';
     const data: string[] = [];
     for (const line of block.split(/\r?\n/)) {
@@ -110,7 +116,7 @@ function consume(buffer: string): string {
     }
     if (data.length === 0) continue;
     try {
-      handleEvent(event, data.join('\n'));
+      handleEvent(event, data.join('\n'), activeAbort);
     } catch {
       // A malformed event is dropped; the next snapshot resyncs.
     }
@@ -132,6 +138,7 @@ async function connect() {
   if (!token || subscribers === 0) return;
   const abort = new AbortController();
   controller = abort;
+  authFailed = false;
   try {
     const sentAt = Date.now();
     const res = await fetch(`${API_BASE_URL}/partner/offers/stream`, {
@@ -150,34 +157,53 @@ async function connect() {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    // Aborting expo/fetch does not settle a pending read() on Android, so a silent stream would
-    // hang here forever while still counting as live. Time out each read on its own instead.
+    // Aborting expo/fetch does not settle a pending read() on Android, so race against both
+    // the stall timer and abort.signal so SESSION_REVOKED / TOKEN_EXPIRED breaks out immediately.
     const readOrStall = () =>
       new Promise<Awaited<ReturnType<typeof reader.read>>>((resolve, reject) => {
-        const stallTimer = setTimeout(() => reject(new Error('stalled')), STALL_TIMEOUT_MS);
+        if (abort.signal.aborted) {
+          reject(new Error('aborted'));
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(stallTimer);
+          reject(new Error('aborted'));
+        };
+        const stallTimer = setTimeout(() => {
+          abort.signal.removeEventListener('abort', onAbort);
+          reject(new Error('stalled'));
+        }, STALL_TIMEOUT_MS);
+        abort.signal.addEventListener('abort', onAbort, { once: true });
         reader.read().then(
           (result) => {
             clearTimeout(stallTimer);
+            abort.signal.removeEventListener('abort', onAbort);
             resolve(result);
           },
           (error: unknown) => {
             clearTimeout(stallTimer);
+            abort.signal.removeEventListener('abort', onAbort);
             reject(error);
           },
         );
       });
     try {
       for (;;) {
+        if (abort.signal.aborted || authFailed) break;
         const { value, done } = await readOrStall();
         if (done) break;
-        buffer = consume(buffer + decoder.decode(value, { stream: true }));
+        buffer = consume(buffer + decoder.decode(value, { stream: true }), abort);
+        if (abort.signal.aborted || authFailed) {
+          abort.abort();
+          break;
+        }
       }
     } finally {
       abort.abort();
       reader.cancel().catch(() => undefined);
     }
   } catch {
-    // Closed, offline or refused: handled below.
+    // Closed, offline, aborted or refused: handled below.
   }
   if (controller !== abort || subscribers === 0) return;
   if (authFailed) {
@@ -198,6 +224,7 @@ function disconnect() {
   controller?.abort();
   controller = null;
   failures = 0;
+  authFailed = false;
   setLive(false);
 }
 

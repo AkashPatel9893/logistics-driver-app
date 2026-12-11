@@ -82,6 +82,14 @@ export const kvStorage = {
     } catch {}
   },
 
+  getAllKeys: (): string[] => {
+    try {
+      return storage.getAllKeys();
+    } catch {
+      return [];
+    }
+  },
+
   clearAll: (): void => {
     try {
       storage.clearAll();

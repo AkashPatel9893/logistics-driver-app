@@ -470,6 +470,7 @@ internal class BubbleView(
     val dropAddress = offer.optString("dropAddress", "")
     val pickupDistance = offer.optString("pickupDistance", "")
     val tripDistance = offer.optString("tripDistance", "")
+    val isPriority = offer.optBoolean("isPriority", false)
 
     fun label(text: String, sp: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
       this.text = text
@@ -500,16 +501,30 @@ internal class BubbleView(
       background = roundRect(BG_CARD, dp(16).toFloat(), dp(1), 0x55FF5A1F.toInt())
       setOnClickListener { collapse(); onTap(deepLink) }
 
-      // Earning (big) and which request it is
+      if (isPriority) {
+        val priorityBadge = label("PRIORITY", 9f, Color.WHITE, true).apply {
+          setPadding(dp(8), dp(3), dp(8), dp(3))
+          background = roundRect(BRAND, dp(10).toFloat())
+        }
+        addView(
+          priorityBadge,
+          LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+          ).apply { bottomMargin = dp(8) },
+        )
+      }
+
+      // Total fare (big) and which request it is
       val top = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val earn = LinearLayout(context).apply {
+        val fareCol = LinearLayout(context).apply {
           orientation = LinearLayout.VERTICAL
-          addView(label("YOU EARN", 10f, 0xFF8E8E93.toInt(), true))
+          addView(label("TOTAL FARE", 10f, 0xFF8E8E93.toInt(), true))
           addView(label(earning, 26f, BRAND, true))
         }
-        addView(earn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(fareCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val meta = LinearLayout(context).apply {
           orientation = LinearLayout.VERTICAL
           gravity = Gravity.END

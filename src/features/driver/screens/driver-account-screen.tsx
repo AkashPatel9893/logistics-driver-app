@@ -1,13 +1,10 @@
-import { useWallet } from '@/hooks/use-earnings';
-import { switchDashboardRole } from '@/features/fleet/switch-role';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-
-import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  AppImage,
   AppPressable,
   AppRefreshControl,
   AppScrollView,
@@ -16,9 +13,9 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
+  LanguageSheet,
   type IconName,
 } from '@/components/ui';
-import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { logOut, useAuthStore } from '@/features/auth/use-auth-store';
 import { DriveVehiclePicker, RoleSwitcher } from '@/features/fleet/components';
 import {
@@ -26,20 +23,29 @@ import {
   registrationLinkLabel,
   showsDriverId,
 } from '@/features/fleet/mode-switch';
+import { switchDashboardRole } from '@/features/fleet/switch-role';
+import type { DashboardRole, FleetVehicle } from '@/features/fleet/types';
 import { useDriveVehicle } from '@/features/fleet/use-drive-vehicle';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
-import type { DashboardRole, FleetVehicle } from '@/features/fleet/types';
 import { useDriverProfile, useSetOnline } from '@/hooks/use-driver';
+import { useWallet } from '@/hooks/use-earnings';
 import { useFleetCompany, useFleetLinkRequests, useFleetVehicles } from '@/hooks/use-fleet';
 import { useActiveJob } from '@/hooks/use-jobs';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { Alert } from '@/lib/app-alert';
 import { formatPhone, formatRupees } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 interface MenuItem {
+  id: string;
   icon: IconName;
   label: string;
   sublabel?: string;
-  route: string;
+  route?: string;
   badge?: string;
+  trailingLabel?: string;
+  danger?: boolean;
+  onPress?: () => void;
 }
 
 const NEEDS_ATTENTION = 'Needs attention';
@@ -47,6 +53,7 @@ const NEEDS_ATTENTION = 'Needs attention';
 export function DriverAccountScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t, languageOption } = useTranslation();
 
   const profileQuery = useDriverProfile();
   const { data: profile } = profileQuery;
@@ -69,6 +76,8 @@ export function DriverAccountScreen() {
   const modeSwitch = modeSwitchState(profile);
   const { assigningVehicleId, driveVehicle } = useDriveVehicle();
   const [showVehiclePicker, setShowVehiclePicker] = useState(false);
+  const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   const { refreshing, refresh } = usePullToRefresh();
   const onRefresh = () =>
@@ -134,24 +143,31 @@ export function DriverAccountScreen() {
   // The backend may send the rating as a string (decimal) or a number.
   const rating = profile?.rating != null ? Number(profile.rating) : NaN;
   const hasRating = Number.isFinite(rating);
+  const avatarUri =
+    !isOwner && profile?.selfieUrl && profile.selfieUrl !== failedAvatarUrl
+      ? profile.selfieUrl
+      : null;
 
   // Company and fleet management: only in Fleet Owner mode.
-  const FLEET_ITEMS: MenuItem[] = [
+  const fleetItems: MenuItem[] = [
     {
+      id: 'company-details',
       icon: 'building.2',
       label: 'Company Details',
       sublabel: company?.companyName ? 'Your company details' : 'Register company profile',
       route: '/company-details',
     },
     {
+      id: 'fleet-vehicles',
       icon: 'box.truck.fill',
       label: 'My Fleet & Vehicles',
       sublabel: `${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'} in your fleet`,
       route: '/driver-profile',
     },
     {
+      id: 'fleet-drivers',
       icon: 'person.badge.plus',
-      label: 'Drivers',
+      label: t('tabs.drivers'),
       sublabel: joinRequests.length > 0 ? NEEDS_ATTENTION : 'Your drivers and join requests',
       route: '/fleet-drivers',
     },
@@ -160,34 +176,52 @@ export function DriverAccountScreen() {
   // Numbers and statuses are shown on their own screens; here only what needs the partner.
   const documentsNeedAttention = profile?.kyc?.status === 'rejected';
 
-  const VEHICLE_ITEM: MenuItem = {
+  const vehicleItem: MenuItem = {
+    id: 'vehicle',
     icon: 'box.truck.fill',
-    label: 'My vehicle',
+    label: t('account.vehicle'),
     sublabel:
       profile?.vehicle?.status === 'rejected' ? NEEDS_ATTENTION : 'Vehicle details and papers',
     route: '/setup-vehicle',
   };
 
-  const ID_CARD_ITEM: MenuItem = {
+  const dailyCheckItem: MenuItem = {
+    id: 'daily-check',
+    icon: 'checkmark.seal.fill',
+    label: t('account.dailyCheck'),
+    sublabel: t('home.dailyCheckSubtitle'),
+    route: '/daily-check',
+  };
+
+  const idCardItem: MenuItem = {
+    id: 'id-card',
     icon: 'person.text.rectangle',
-    label: 'Ryno ID card',
+    label: t('account.idCard'),
     sublabel: 'Your partner identity and approval status',
     route: '/driver-id-card',
   };
 
-  const MENU_ITEMS: MenuItem[] = [
-    ...(isOwner ? FLEET_ITEMS : []),
-    ...(isOwner ? [] : [VEHICLE_ITEM]),
+  const primaryMenuItems: MenuItem[] = [
+    ...(isOwner ? fleetItems : [vehicleItem, dailyCheckItem]),
     {
+      id: 'rate-card',
+      icon: 'indianrupeesign.circle',
+      label: t('account.rateCard'),
+      sublabel: 'Per-km fares, waiting & commission rates',
+      route: '/rate-card',
+    },
+    {
+      id: 'incentives',
       icon: 'gift.fill',
       label: 'Incentives',
       sublabel: 'Daily, weekly and bonus rewards',
       route: '/incentives',
     },
-    ...(showsDriverId(profile, isOwner) ? [ID_CARD_ITEM] : []),
+    ...(showsDriverId(profile, isOwner) ? [idCardItem] : []),
     {
+      id: 'documents',
       icon: 'checkmark.shield.fill',
-      label: 'My documents',
+      label: t('account.documents'),
       sublabel: documentsNeedAttention
         ? NEEDS_ATTENTION
         : isOwner
@@ -196,29 +230,139 @@ export function DriverAccountScreen() {
       route: '/setup-kyc',
     },
     {
+      id: 'bank',
       icon: 'banknote',
-      label: 'Bank Details & Payouts',
+      label: t('account.bank'),
       sublabel:
         profile?.bank?.status === 'rejected' ? NEEDS_ATTENTION : 'Account for wallet payouts',
       route: '/setup-bank',
     },
   ];
 
+  const preferenceMenuItems: MenuItem[] = [
+    {
+      id: 'language',
+      icon: 'globe',
+      label: t('language.rowLabel'),
+      sublabel: languageOption.englishName,
+      trailingLabel: languageOption.nativeName,
+      onPress: () => setLanguageSheetOpen(true),
+    },
+    {
+      id: 'partner-agreement',
+      icon: 'doc.text.fill',
+      label: t('account.partnerAgreement'),
+      sublabel: 'Terms & conditions for RYNO partners',
+      route: '/partner-agreement',
+    },
+    {
+      id: 'delete-account',
+      icon: 'trash',
+      label: t('account.deleteAccount'),
+      sublabel: 'Permanently close your partner account',
+      route: '/delete-account',
+      danger: true,
+    },
+  ];
+
+  const performSignOut = async (allSessions: boolean) => {
+    // Stop receiving offers before the session ends.
+    if (profile?.isOnline) await setOnline.mutateAsync(false).catch(() => undefined);
+    logOut(allSessions);
+    router.replace('/');
+  };
+
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of your driver account?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('account.signOut'), 'Are you sure you want to sign out of this device?', [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Log Out',
+        text: t('account.signOut'),
         style: 'destructive',
-        onPress: async () => {
-          // Stop receiving offers before the session ends.
-          if (profile?.isOnline) await setOnline.mutateAsync(false).catch(() => undefined);
-          logOut();
-          router.replace('/');
-        },
+        onPress: () => void performSignOut(false),
       },
     ]);
   };
+
+  const handleLogoutAll = () => {
+    Alert.alert(
+      t('account.signOutAll'),
+      'This will sign you out on this phone and every other device logged into your partner account.',
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('account.signOutAll'),
+          style: 'destructive',
+          onPress: () => void performSignOut(true),
+        },
+      ],
+    );
+  };
+
+  const renderMenuList = (items: MenuItem[]) => (
+    <AppView className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+      {items.map((item, idx) => (
+        <AppPressable
+          key={item.id}
+          onPress={() => {
+            if (item.onPress) {
+              item.onPress();
+            } else if (item.route) {
+              router.push(item.route as any);
+            }
+          }}
+          pressScale={0.98}
+          className={`flex-row items-center justify-between p-4 ${
+            idx !== items.length - 1 ? 'border-b border-border/60' : ''
+          } active:bg-neutral-100 dark:active:bg-neutral-800`}
+        >
+          <AppView row className="flex-1 items-center gap-3.5">
+            <AppView
+              className={`h-10 w-10 items-center justify-center rounded-xl ${
+                item.danger ? 'bg-red-500/10' : 'bg-surface-muted'
+              }`}
+            >
+              <Icon
+                name={item.icon}
+                size={18}
+                color={item.danger ? '#ef4444' : undefined}
+                tone={item.danger ? undefined : 'foreground'}
+              />
+            </AppView>
+            <AppView className="flex-1 pr-2">
+              <AppText
+                className={`text-[14px] font-bold ${
+                  item.danger ? 'text-red-600 dark:text-red-400' : 'text-foreground'
+                }`}
+              >
+                {item.label}
+              </AppText>
+              {item.sublabel ? (
+                <AppText className="text-[12px] text-muted" numberOfLines={1}>
+                  {item.sublabel}
+                </AppText>
+              ) : null}
+            </AppView>
+          </AppView>
+
+          <AppView row className="items-center gap-2">
+            {item.trailingLabel ? (
+              <AppView className="rounded-full bg-brand-soft px-2.5 py-1">
+                <AppText className="text-[12px] font-bold text-brand-strong">
+                  {item.trailingLabel}
+                </AppText>
+              </AppView>
+            ) : null}
+            {item.badge ? (
+              <AppView className="rounded-full bg-brand px-2 py-0.5">
+                <AppText className="text-[10px] font-black text-white">{item.badge}</AppText>
+              </AppView>
+            ) : null}
+            <Icon name="chevron.right" size={16} tone="icon-subtle" />
+          </AppView>
+        </AppPressable>
+      ))}
+    </AppView>
+  );
 
   return (
     <AppView className="flex-1 bg-background">
@@ -229,12 +373,13 @@ export function DriverAccountScreen() {
         style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
         className="border-b border-border/80 bg-background/95 px-5 pb-3.5 backdrop-blur-md"
       >
-        <AppText className="text-[24px] font-black text-foreground">My Account</AppText>
+        <AppText className="text-[24px] font-black text-foreground">{t('account.title')}</AppText>
       </AppView>
 
       <AppScrollView
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerClassName="px-5 pb-36 pt-4 gap-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 116 }}
+        contentContainerClassName="gap-4 px-5 pt-4"
         showsVerticalScrollIndicator={false}
       >
         {/* Who is signed in. A rider taps through to My profile; for an owner it is information
@@ -248,17 +393,26 @@ export function DriverAccountScreen() {
           className="rounded-3xl border border-border bg-card p-5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
         >
           <AppView row className="items-center gap-4">
-            <AppView className="h-16 w-16 items-center justify-center rounded-full bg-brand/10 border-2 border-brand/30">
-              <AppText className="text-[24px] font-black text-brand">
-                {name ? name.slice(0, 1).toUpperCase() : '?'}
-              </AppText>
-            </AppView>
+            {avatarUri ? (
+              <AppImage
+                source={{ uri: avatarUri }}
+                contentFit="cover"
+                onError={() => setFailedAvatarUrl(avatarUri)}
+                className="h-16 w-16 rounded-full border-2 border-brand/30 bg-surface-muted"
+              />
+            ) : (
+              <AppView className="h-16 w-16 items-center justify-center rounded-full border-2 border-brand/30 bg-brand/10">
+                <AppText className="text-[24px] font-black text-brand">
+                  {name ? name.slice(0, 1).toUpperCase() : '?'}
+                </AppText>
+              </AppView>
+            )}
 
             <AppView className="flex-1">
               <AppText className="text-[18px] font-black text-foreground">{name}</AppText>
               {user?.phone || profile?.phone ? (
                 <AppText className="text-[13px] text-muted">
-                  Phone: {formatPhone(user?.phone || profile?.phone)}
+                  {formatPhone(user?.phone || profile?.phone)}
                 </AppText>
               ) : null}
               {hasRating || (isOwner && vehicles.length > 0) ? (
@@ -334,7 +488,7 @@ export function DriverAccountScreen() {
               <Icon name="questionmark.circle" size={20} tone="brand" />
             </AppView>
             <AppText className="mt-2.5 text-[14px] font-bold text-foreground">
-              Help & Support
+              {t('account.support')}
             </AppText>
             <AppText className="mt-0.5 text-[11px] text-muted">FAQs & partner care</AppText>
           </AppPressable>
@@ -347,7 +501,9 @@ export function DriverAccountScreen() {
             <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10">
               <Icon name="banknote" size={20} color="#10b981" />
             </AppView>
-            <AppText className="mt-2.5 text-[14px] font-bold text-foreground">My Wallet</AppText>
+            <AppText className="mt-2.5 text-[14px] font-bold text-foreground">
+              {t('wallet.title')}
+            </AppText>
             {/* Negative: the driver owes Ryno, so it is never shown in "money in" green. */}
             <AppText
               className={`mt-0.5 text-[11px] font-bold ${
@@ -365,59 +521,52 @@ export function DriverAccountScreen() {
           </AppPressable>
         </AppView>
 
-        {/* Menu Items List */}
-        <AppView className="rounded-3xl border border-border bg-card overflow-hidden shadow-sm">
-          {MENU_ITEMS.map((item, idx) => (
-            <AppPressable
-              key={item.label}
-              onPress={() => router.push(item.route as any)}
-              pressScale={0.98}
-              className={`flex-row items-center justify-between p-4 ${
-                idx !== MENU_ITEMS.length - 1 ? 'border-b border-border/60' : ''
-              } active:bg-neutral-100 dark:active:bg-neutral-800`}
-            >
-              <AppView row className="flex-1 items-center gap-3.5">
-                <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-surface-muted">
-                  <Icon name={item.icon} size={18} tone="foreground" />
-                </AppView>
-                <AppView className="flex-1 pr-2">
-                  <AppText className="text-[14px] font-bold text-foreground">{item.label}</AppText>
-                  {item.sublabel ? (
-                    <AppText className="text-[12px] text-muted" numberOfLines={1}>
-                      {item.sublabel}
-                    </AppText>
-                  ) : null}
-                </AppView>
-              </AppView>
+        {/* Primary Menu Items */}
+        {renderMenuList(primaryMenuItems)}
 
-              <AppView row className="items-center gap-2">
-                {item.badge ? (
-                  <AppView className="rounded-full bg-brand px-2 py-0.5">
-                    <AppText className="text-[10px] font-black text-white">{item.badge}</AppText>
-                  </AppView>
-                ) : null}
-                <Icon name="chevron.right" size={16} tone="icon-subtle" />
-              </AppView>
-            </AppPressable>
-          ))}
+        {/* Language, Legal & Account Closure */}
+        {renderMenuList(preferenceMenuItems)}
+
+        {/* Sign Out Actions */}
+        <AppView className="gap-2.5">
+          <AppPressable
+            onPress={handleLogout}
+            pressScale={0.97}
+            className="flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 py-3.5 active:bg-red-500/20"
+          >
+            <Icon name="rectangle.portrait.and.arrow.right" size={16} color="#ef4444" />
+            <AppText className="text-[14px] font-bold text-red-600 dark:text-red-400">
+              {t('account.signOut')}
+            </AppText>
+          </AppPressable>
+
+          <AppPressable
+            onPress={handleLogoutAll}
+            pressScale={0.97}
+            className="flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 active:bg-neutral-100 dark:active:bg-neutral-800"
+          >
+            <Icon name="iphone" size={15} tone="muted" />
+            <AppText className="text-[13px] font-semibold text-muted">
+              {t('account.signOutAll')}
+            </AppText>
+          </AppPressable>
         </AppView>
 
-        {/* Logout Button */}
-        <AppPressable
-          onPress={handleLogout}
-          pressScale={0.97}
-          className="flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 py-3.5 active:bg-red-500/20"
-        >
-          <Icon name="xmark" size={16} color="#ef4444" />
-          <AppText className="text-[14px] font-bold text-red-600 dark:text-red-400">
-            Log Out
+        {/* Version & Proudly Made in India Footer */}
+        <AppView className="items-center gap-1 pt-2">
+          <AppText className="text-center text-[11px] text-muted">
+            RYNO Partner • Version {Constants.expoConfig?.version ?? '1.0.0'}
           </AppText>
-        </AppPressable>
-
-        <AppText className="text-center text-[11px] text-muted">
-          RYNO Partner • Version {Constants.expoConfig?.version ?? '1.0.0'}
-        </AppText>
+          <AppView row className="items-center gap-1.5">
+            <AppText className="text-[12px]">🇮🇳</AppText>
+            <AppText className="text-center text-[12px] font-semibold text-foreground-secondary">
+              {t('common.proudlyMadeInIndia')}
+            </AppText>
+          </AppView>
+        </AppView>
       </AppScrollView>
+
+      <LanguageSheet visible={languageSheetOpen} onClose={() => setLanguageSheetOpen(false)} />
     </AppView>
   );
 }

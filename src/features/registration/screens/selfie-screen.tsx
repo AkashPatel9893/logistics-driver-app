@@ -14,6 +14,9 @@ import {
   Icon,
 } from '@/components/ui';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
+import { getErrorMessage } from '@/lib/api/api-error';
+import { validateLocalUploadFile } from '@/lib/api/file-part';
+import { Alert } from '@/lib/app-alert';
 import { goBack } from '@/lib/go-back';
 
 import { saveDraftPhoto } from '../drafts';
@@ -87,10 +90,15 @@ export function SelfieScreen() {
     if (!camera.current || busy) return;
     setBusy(true);
     try {
-      const shot = await camera.current.takePictureAsync({ quality: 0.6, skipProcessing: false });
+      const shot = await camera.current.takePictureAsync({ quality: 0.85, skipProcessing: false });
       if (shot?.uri) {
-        setPhoto(shot.uri);
-        setStage('review');
+        try {
+          await validateLocalUploadFile(shot.uri);
+          setPhoto(shot.uri);
+          setStage('review');
+        } catch (err) {
+          Alert.alert('Photo cannot be used', getErrorMessage(err));
+        }
       }
     } finally {
       setBusy(false);

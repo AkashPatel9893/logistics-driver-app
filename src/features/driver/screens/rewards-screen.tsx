@@ -10,8 +10,8 @@ import {
   Button,
   Icon,
 } from '@/components/ui';
+import { useRewards } from '@/hooks/use-growth';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { useRewards } from '@/hooks/use-earnings';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 

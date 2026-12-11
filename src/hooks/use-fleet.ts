@@ -7,7 +7,6 @@ import {
   type CompanyCreateRequest,
   type CompanyUpdateRequest,
   type FleetVehicleCreateRequest,
-  type FleetVehicleUpdateRequest,
   type LinkRequestCreate,
 } from '@/lib/api/fleet';
 import { onboardingApi, type DocumentInput } from '@/lib/api/onboarding';
@@ -15,13 +14,14 @@ import { queryKeys } from '@/lib/queries/keys';
 import { toCompanyDetails, toFleetVehicle } from '@/features/fleet/types';
 
 /**
- * Anything that moves a vehicle or a driver changes the fleet lists, and can change the owner's own
- * driver profile too (the vehicle they drive, and whether they can go online).
+ * Anything that moves a vehicle or a driver changes the fleet lists, setup status, and can change
+ * the owner's own driver profile too (the vehicle they drive, and whether they can go online).
  */
 function invalidateFleetRoster(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: queryKeys.fleet.vehicles });
   queryClient.invalidateQueries({ queryKey: queryKeys.fleet.drivers });
   queryClient.invalidateQueries({ queryKey: queryKeys.fleet.stats });
+  queryClient.invalidateQueries({ queryKey: queryKeys.fleet.setupStatus });
   queryClient.invalidateQueries({ queryKey: queryKeys.profile });
 }
 
@@ -35,6 +35,14 @@ export function useFleetCompany() {
   });
 }
 
+export function useFleetSetupStatus(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.fleet.setupStatus,
+    enabled: options.enabled ?? true,
+    queryFn: ({ signal }) => fleetApi.getSetupStatus(signal),
+  });
+}
+
 export function useRegisterCompany() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -42,6 +50,7 @@ export function useRegisterCompany() {
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.fleet.company, toCompanyDetails(data));
       queryClient.invalidateQueries({ queryKey: queryKeys.fleet.stats });
+      queryClient.invalidateQueries({ queryKey: queryKeys.fleet.setupStatus });
     },
   });
 }
@@ -52,14 +61,27 @@ export function useUpdateCompany() {
     mutationFn: (body: CompanyUpdateRequest) => fleetApi.updateCompany(body),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.fleet.company, toCompanyDetails(data));
+      queryClient.invalidateQueries({ queryKey: queryKeys.fleet.setupStatus });
     },
   });
 }
 
-export function useFleetStats() {
+export function useFleetStats(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.fleet.stats,
+    enabled: options.enabled ?? true,
     queryFn: ({ signal }) => fleetApi.getStats(signal),
+  });
+}
+
+export function useFleetOrderWallet(
+  orderId: string | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: queryKeys.fleet.orderWallet(orderId ?? ''),
+    enabled: Boolean(orderId) && (options.enabled ?? true),
+    queryFn: ({ signal }) => fleetApi.getOrderWalletBreakdown(orderId!, signal),
   });
 }
 
@@ -74,10 +96,23 @@ export function useFleetVehicles(options: { enabled?: boolean } = {}) {
   });
 }
 
-export function useFleetDrivers() {
+export function useFleetDrivers(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.fleet.drivers,
+    enabled: options.enabled ?? true,
     queryFn: ({ signal }) => fleetApi.listDrivers(signal),
+  });
+}
+
+export function useFleetRcLookup() {
+  return useMutation({
+    mutationFn: ({
+      registrationNumber,
+      consent,
+    }: {
+      registrationNumber: string;
+      consent: boolean;
+    }) => fleetApi.rcLookup(registrationNumber, consent),
   });
 }
 
@@ -154,15 +189,6 @@ export function useRemoveFleetDriver() {
   });
 }
 
-export function useUpdateFleetVehicle() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ vehicleId, body }: { vehicleId: string; body: FleetVehicleUpdateRequest }) =>
-      fleetApi.updateVehicle(vehicleId, body),
-    onSuccess: () => invalidateFleetRoster(queryClient),
-  });
-}
-
 export function useRemoveFleetVehicle() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -207,17 +233,5 @@ export function useRejectLinkRequest() {
 export function useRequestFleetLink() {
   return useMutation({
     mutationFn: (body: LinkRequestCreate) => fleetApi.requestLink(body),
-  });
-}
-
-export function useFleetTopup() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ amount, idempotencyKey }: { amount: number; idempotencyKey?: string }) =>
-      fleetApi.topupWallet(amount, idempotencyKey),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.fleet.wallet });
-      queryClient.invalidateQueries({ queryKey: queryKeys.fleet.stats });
-    },
   });
 }

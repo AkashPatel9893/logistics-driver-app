@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { jobsApi } from '@/lib/api/jobs';
+import { clearJobCache, jobsApi } from '@/lib/api/jobs';
 import type { ChatMessage, DriverJob, JobOffer, VerifyStopInput } from '@/lib/api/models';
 import { queryKeys } from '@/lib/queries/keys';
 import {
@@ -13,7 +13,7 @@ import {
 /*
  * Polling rules: only the signed-in session (DriverSession in the tabs layout) polls offers and
  * the active job, so one timer runs however many screens read them. Screens pass nothing and just
- * read the cache, which server pushes (offer.new, job.updated) keep current.
+ * read the cache, which server pushes (SSE offers + WS /ws/trips/{tripId}) keep current.
  */
 /**
  * Offer stream connected: polling only backs it up. An offer lives ~30 s and a push can be late or
@@ -23,8 +23,10 @@ import {
 const OFFERS_BACKUP_POLL_MS = 5_000;
 /** Offer stream down: an offer lives ~30 s, so check often. */
 const OFFERS_NO_STREAM_POLL_MS = 4_000;
-/** On a trip: job.updated pushes changes; this catches a missed push (customer cancel, ops change). */
+/** On a trip: WS /ws/trips/{tripId} pushes live status; this catches any missed push. */
 const ACTIVE_JOB_ON_TRIP_POLL_MS = 30_000;
+/** Awaiting payment at drop: faster fallback check alongside WS /ws/trips/{tripId} and GET /partner/jobs/{id}. */
+const ACTIVE_JOB_PAYMENT_POLL_MS = 4_000;
 /** No trip: new jobs arrive as offers, so a slow check is enough. */
 const ACTIVE_JOB_IDLE_POLL_MS = 60_000;
 
@@ -48,21 +50,30 @@ export function useOffers(enabled: boolean, { poll = false }: { poll?: boolean }
 
 export function useActiveJob({ poll = false }: { poll?: boolean } = {}) {
   const queryClient = useQueryClient();
-  const onTrip = Boolean(queryClient.getQueryData(queryKeys.activeJob));
+  const cached = queryClient.getQueryData<DriverJob | null>(queryKeys.activeJob);
+  const onTrip = Boolean(cached);
   return useQuery({
     queryKey: queryKeys.activeJob,
     queryFn: ({ signal }) => jobsApi.getActiveJob(signal),
-    refetchInterval: poll ? (onTrip ? ACTIVE_JOB_ON_TRIP_POLL_MS : ACTIVE_JOB_IDLE_POLL_MS) : false,
-    // Keep checking in the background only during a trip, when a cancellation matters.
+    refetchInterval: poll
+      ? (query) => {
+          const job = query.state.data;
+          if (!job) return ACTIVE_JOB_IDLE_POLL_MS;
+          if (job.status === 'awaiting_payment') return ACTIVE_JOB_PAYMENT_POLL_MS;
+          return ACTIVE_JOB_ON_TRIP_POLL_MS;
+        }
+      : false,
+    // Keep checking in the background only during a trip, when a cancellation or payment matters.
     refetchIntervalInBackground: poll && onTrip,
   });
 }
 
-export function useJob(id: string | undefined) {
+export function useJob(id: string | undefined, options?: { refetchInterval?: number | false }) {
   return useQuery({
     queryKey: queryKeys.job(id ?? ''),
     queryFn: ({ signal }) => jobsApi.getJob(id!, signal),
     enabled: Boolean(id),
+    refetchInterval: options?.refetchInterval ?? false,
   });
 }
 
@@ -73,7 +84,10 @@ export function useCacheJob() {
     queryClient.setQueryData(queryKeys.job(job.id), job);
     const isActive = job.status !== 'delivered' && job.status !== 'cancelled';
     queryClient.setQueryData(queryKeys.activeJob, isActive ? job : null);
-    if (!isActive) invalidateTripTotals(queryClient);
+    if (!isActive) {
+      clearJobCache(job.id);
+      invalidateTripTotals(queryClient);
+    }
   };
 }
 
@@ -89,6 +103,7 @@ function invalidateTripTotals(queryClient: ReturnType<typeof useQueryClient>) {
 export function useClearFinishedJob() {
   const queryClient = useQueryClient();
   return (jobId: string) => {
+    clearJobCache(jobId);
     queryClient.setQueryData(queryKeys.activeJob, null);
     queryClient.invalidateQueries({ queryKey: queryKeys.activeJob });
     // The summary screen needs the delivery time, which the cached job doesn't have yet.
@@ -110,7 +125,7 @@ export function useAcceptOffer() {
     mutationFn: (offer: Pick<JobOffer, 'id' | 'orderId'>) =>
       jobsApi.acceptOffer(offer.id, offer.orderId),
     onSuccess: (job) => {
-      // Accepting one offer cancels the driver's other open offer too.
+      // Accepting one offer cancels the driver's other open offers too.
       queryClient.setQueryData<JobOffer[]>(queryKeys.offers, []);
       cacheJob(job);
     },

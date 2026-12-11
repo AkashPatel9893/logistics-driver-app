@@ -58,3 +58,49 @@
 - **Verification Run:** Read-only codebase audit; no app build or tests run yet.
 - **Open Blockers / Handoff Notes:**
   - Ready for implementation sprint once prioritized by user (see `../TODO.md` §§0, 1, 2, 4, 5, 7).
+
+---
+
+## CP-20261212-001 — Complete Backend Parity Audit, Easebuzz KYC, Strict OCR Gate, 5-Language i18n, Live WebSockets, Total-Fare Offer Redesign & Account Deletion
+
+- **Timestamp:** 2026-12-12 02:10 IST
+- **Agent / API / Author:** Antigravity (Conversation `77450815-595d-4ad2-9715-4dca958dab28`, orchestrated with 5 parallel research auditors + 5 parallel implementation engineers)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261211-001`
+- **Work Summary:**
+  - **1. Shared Foundations, Auth, Uploads, White Icon & Android Config:**
+    - Fixed `src/lib/api/client.ts` refresh tri-state (`ok` / `unauthorized` / `transient`) so transient network/5xx errors during token refresh never sign drivers out; added `onTokenRefreshed` listener registry + `Accept-Language` header on every request & upload.
+    - Updated `src/features/auth/use-auth-store.ts` & `src/lib/api/auth.ts` so `logOut(allSessions)` reads the freshest rotated token from storage, supports `"Sign out of all devices"` (`all_sessions: true`), cleans up `pending_payout:*` / `pending_fleet_payout:*` and feature caches via `src/lib/session-cleanup.ts`, and forwards `referral_code` on `POST /partner/onboarding/start`.
+    - Upgraded `src/lib/api/api-error.ts` to extract Pydantic 422 `details.errors[]` messages; fixed `src/lib/api/uploads.ts` (`upload_id`, exact backend `UploadKind` enum, `GET /uploads/{id}`); added real magic-byte MIME sniffing (JPG/PNG/WebP/PDF) + 10 MB guard in `src/lib/api/file-part.ts`.
+    - Built shared zero-dependency 5-language i18n (`src/lib/i18n/` — `en`, `kn`, `hi`, `ta`, `te`, 157 keys × 5 locales) + `LanguagePill`/`LanguageSheet` (`src/components/ui/language-sheet.tsx`) and shared authenticated WebSocket helper (`src/lib/realtime/authed-socket.ts`).
+    - Added `plugins/with-android-config-changes.js` (`fontScale|density|layoutDirection|locale`) in `app.config.ts` & `AndroidManifest.xml`; changed `DROP_PIN_COLOR` in `src/components/map-pin.tsx` to `#FF5A1F`; replaced black app icons with crisp white background + white arrow + dark `"DRIVER"` text across Expo, Android `mipmap-*`/`colors.xml`/`splashscreen_logo.png`, and iOS `AppIcon`/`SplashScreenLogo`.
+  - **2. PR #31 Easebuzz KYC Suite & Strict On-Device OCR Clean-Image Gate:**
+    - Fixed `drafts.ts:86` hardcoded `.jpg` bug causing 422 `UNSUPPORTED_FILE_TYPE` on PNG/WebP gallery photos; raised capture quality `0.6 → 0.85`.
+    - Wired Easebuzz DigiLocker Aadhaar (`POST /partner/kyc/aadhaar/digilocker`, `/complete`, `GET /{id}` via `expo-web-browser` + `AppState` resume), Instant DL Lookup (`POST /partner/driving-licence/lookup`), Instant RC Lookup (`POST /partner/vehicles/rc-lookup` & `/fleet/vehicles/rc-lookup` passing `rc_lookup_id` to solve Electric PUC deadlock & auto-fill make/model/fuel), front+back (`?side=back`) fallback, backend signed `front_url`/`back_url` previews on `MyDocumentsScreen`, and PR #31 comma-joined `rejection-reason.ts` / `eligibility-reason.ts`.
+    - Built `src/lib/document-ocr.ts` (PAN, full/masked Aadhaar, DL, standard/BH RC plates, Insurance/PUC/Fitness/Permit) and hard-blocked Continue/Submit in `identity-screen.tsx`, `driving-licence-screen.tsx`, `setup-vehicle-screen.tsx`, `other-vehicle-papers.tsx`, and `vehicle-document-sheet.tsx` whenever OCR is `'scanning'`, `'unreadable'`, or mismatches typed text — showing clear localized red error + Retake/Gallery retry + green verified pill.
+  - **3. Offers, Single "Total fare", Active Trip, UPI QR, GPS & Nav Insets:**
+    - Fixed P0 Decimal string-concatenation on `driverEarning`/`fare`/`tipAmount` in `jobs.ts`; switched offer hero across `incoming-job-screen.tsx`, `delivery-request-card.tsx`, `active-delivery-card.tsx`, `driver-bubble.ts`, and Android Kotlin `BubbleView.kt` (`"TOTAL FARE"`) to a single **"Total fare"** (removing `"You earn"` and duplicate secondary fare line).
+    - Built compact multi-offer queue (≥3 compact cards, timer inside card, Priority pinned, haptics on new offers, `area_label` privacy) and aborted SSE immediately on `event: error` in `offer-stream.ts`.
+    - Fixed fatal UPI QR settlement trap by wiring `WS /ws/trips/{tripId}` + 4s `GET /partner/jobs/{id}` polling + manual `"Check payment status"` + fixing `collectedVia === 'online'`; normalized `NONE` payment; hid middle-drop amounts; persisted `tripId`/`amountToCollect`/`collectionBreakdown` in MMKV; included `WAYPOINT` stops & `items` goods summary; used `toDeviceTime()` in `waiting-bar.tsx`; fixed adaptive GPS cadence (`atStop` / 3-min waiting + `heading`/`accuracy_meters`/`recorded_at`/`trip_id`); added Emergency SOS on Active Delivery; replaced pre-KYC hard-redirect loop with in-place `PreKycStatusCard`; fixed Home greeting truncation, `DocumentAlertsCard` routing, and Android 3-button nav overlaps across all trip/offer sheets.
+  - **4. Earnings, Wallet, Rate Card, Fleet Owner & Coming Soon Referrals:**
+    - Fixed negative `tripEarnings` P0 and permanent `pending_payout:*` lockout P0 on 409/4xx rejections; stopped gating Fleet withdrawals by Driver weekly `usePayoutLimits()`; added custom partial withdrawal amount sheet; made wallet rows tappable with `balanceAfter` & driver `minimumBalance`; humanized `"Settled via fleet"`/`"Settled via wallet"` & `"Cash settlement due"`; filtered `MyEarningsScreen` trips by period and fixed 31-day chart labels.
+    - Created `/rate-card` (`GET /partner/rate-card`); wired `GET /fleet/wallet/orders/{id}` on `TripDetailsScreen`, `GET /fleet/setup-status`, and `AddFleetVehicleSheet` (`POST /fleet/vehicles/rc-lookup`); routed Fleet Owner earnings to `/wallet`; removed dead `EditFleetVehicleSheet` no-op, dev `topupWallet`, and unbacked `'ONLINE_MINUTES'`; displayed `request.created_at` on `JoinRequestCard`; allowed clearing GSTIN (`null`); marked 501 Driver Referrals as **`Soon` / Coming soon** cleanly without launch-time 501 calls; added `"Proudly made in India"` footers.
+  - **5. Live Support Bot WS, Order Chat WS, Safety, Account Deletion, Daily Check & Auth/Account i18n:**
+    - Fixed dead `CustomerChatScreen` via `src/lib/api/order-chat.ts` (`WS /ws/orders/{id}/chat`, `before`/`older_cursor` pagination, draft-stable `client_message_id`, `maxLength={1000}`, `chat_open` closure).
+    - Built 24×7 Live Support Bot (`/support-chat`, all 6 `/support/chats*` routes + `WS /ws/support/chats/{id}`), upgraded ticket threads to live WS, fixed `BOT` sender misclassification, enabled reopening `RESOLVED` tickets, added all 9 categories & order selector, and wired `GET /partner/safety/incidents/{id}` + optional SOS note.
+    - Built `/delete-account` (`GET/POST /me/deletion`, `POST /me/deletion/otp`, `Idempotency-Key`, all 9 partner/fleet blocker codes + CTAs), `/daily-check` (`POST /partner/daily-check`), `/partner-agreement` (`GET /content/partner_agreement`), email OTP verification on `MyProfileScreen`, remote `selfieUrl` + `formatPhone()` on Profile & ID card, and 5-language picker on Auth & Account.
+- **Files Touched / Created:** 137 modified/created/deleted files across `app.config.ts`, `android/`, `ios/`, `assets/images/`, `plugins/`, `modules/floating-bubble/`, `src/app/`, `src/components/`, `src/features/{auth,driver,fleet,registration}/`, `src/hooks/`, `src/lib/`, `src/stores/`, and `README.md`. (`ryno-logis-fastapi-backend` completely untouched.)
+- **API / Schema / Contract Impact:** Wired 26 previously uncalled driver/fleet backend routes (`DigiLocker`, `DL/RC Lookup`, `Account Deletion`, `Support Bot + WS`, `Order Chat WS`, `Trip WS`, `Rate Card`, `Daily Check`, `Fleet Setup Status`, `Fleet Order Wallet`, `Partner Agreement`, `Safety Incident Status`, `Uploads Signed URL`, `Email OTP`, `Logout All Sessions`). Marked 501 Driver Referrals as Coming Soon; removed dead no-op `PATCH /fleet/vehicles/{id}` and dev-only wallet topup callers.
+- **Verification Run:**
+  - `pnpm run format` → PASS
+  - `pnpm run typecheck` (`tsc --noEmit`) → PASS (0 errors)
+  - `pnpm run lint:strict` (`eslint . --max-warnings=0`) → PASS (0 errors, 0 warnings)
+  - `pnpm run format:check` → PASS
+  - 5-locale translation parity (`en`, `kn`, `hi`, `ta`, `te`) → PASS (157 keys × 5 locales, 0 missing keys or placeholder mismatches)
+  - OCR & PR #31 reason-code unit assertions → 18/18 PASS
+  - Live Android QA on `emulator-5554` (`com.ryno.driver.app` against Metro `:8082` + `adb reverse tcp:8082 tcp:8082`): bundled cleanly (`3274 modules`), verified Login screen, 5-language `LanguageSheet`, instant live Kannada localization, `/partner-agreement`, and zero 3-button nav overlaps.
+  - `git -C ../ryno-logis-fastapi-backend status -s` → empty (untouched).
+- **Open Blockers / Handoff Notes:**
+  - Native Android rebuild (`pnpm android`) is needed to bake updated `AndroidManifest.xml` (`configChanges`), Kotlin `BubbleView.kt` (`"TOTAL FARE"`), and white launcher icons into the installed APK.
+  - Items still awaiting backend work remain tracked in `../TODO.md` & `../BACKEND_TODO.md` (bank `rejection_reason`, `PUT /auth/device` push tokens, `DriverProfile.preferred_language`, driver-rates-customer endpoint, POD `photo_upload_id`, and Admin CMS PR #31 KYC evidence panel).

@@ -111,4 +111,4 @@ export function MapPin({ color, arrow }: { color: string; arrow: 'up' | 'down' }
 }
 
 export const PICKUP_PIN_COLOR = '#16A34A';
-export const DROP_PIN_COLOR = '#E5484D';
+export const DROP_PIN_COLOR = '#FF5A1F';

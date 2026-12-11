@@ -20,36 +20,51 @@ import { useJob } from '@/hooks/use-jobs';
 import { earningsApi } from '@/lib/api/earnings';
 import type { DriverJob } from '@/lib/api/models';
 import { formatDayTime, formatDistance, formatMinutes, formatRupees } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 const ORDER_WALLET_LABEL: Record<string, string> = {
   TRIP_EARNING: 'Trip earning',
   CASH_COLLECTED: 'Cash collected',
 };
 
-/** What happened to the customer's money, in the driver's words. */
-function paymentSummary(job: DriverJob): { title: string; detail: string; icon: IconName } {
+function cleanMethodLabel(label: string | null | undefined): string {
+  const trimmed = (label ?? '').trim();
+  if (!trimmed || trimmed.toUpperCase() === 'NONE' || trimmed === '—') return '';
+  return trimmed;
+}
+
+/** What happened to the customer's money, in clear driver-facing terms. */
+function paymentSummary(
+  job: DriverJob,
+  isFleetSettlement: boolean,
+): { title: string; detail: string; icon: IconName } {
   const { payment } = job;
-  const amount = formatRupees(payment.amount);
-  if (payment.collectedVia === 'upi') {
+  const paidAmount = payment.amount > 0 ? payment.amount : job.fare;
+  const amount = formatRupees(paidAmount);
+  const method = cleanMethodLabel(payment.methodLabel);
+  const collectedOnline = payment.collectedVia === 'online' || payment.collectedVia === 'upi';
+
+  if (collectedOnline) {
+    const isUpi = payment.collectedVia === 'upi' || method.toUpperCase() === 'UPI';
     return {
-      title: `${amount} received by UPI`,
-      detail: 'Paid to Ryno · nothing to hand over',
-      icon: 'qrcode',
+      title: isUpi ? `${amount} received by UPI` : `${amount} paid online`,
+      detail:
+        method && !isUpi ? `${method} · nothing to collect` : 'Paid to RYNO · nothing to hand over',
+      icon: isUpi ? 'qrcode' : 'creditcard',
     };
   }
   if (payment.collectedVia === 'cash') {
     return {
       title: `${amount} collected in cash`,
-      detail: "You keep the cash · it's settled in your wallet",
+      detail: isFleetSettlement
+        ? 'You keep the cash · settled via fleet wallet'
+        : "You keep the cash · it's settled in your wallet",
       icon: 'banknote',
     };
   }
   return {
     title: 'Paid online by customer',
-    detail:
-      payment.methodLabel && payment.methodLabel !== '—'
-        ? payment.methodLabel
-        : 'Nothing to collect',
+    detail: method ? `${method} · nothing to collect` : 'Prepaid · nothing to collect',
     icon: 'creditcard',
   };
 }
@@ -63,10 +78,11 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
         {label}
       </AppText>
       <AppText
+        style={{ fontVariant: ['tabular-nums'] }}
         className={
           strong
-            ? 'text-[15px] font-black tabular-nums text-foreground'
-            : 'text-[14px] font-semibold tabular-nums text-foreground'
+            ? 'text-[15px] font-black text-foreground'
+            : 'text-[14px] font-semibold text-foreground'
         }
       >
         {value}
@@ -78,6 +94,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 const signed = (amount: number) => `${amount < 0 ? '−' : '+'}${formatRupees(Math.abs(amount))}`;
 
 export function TripCompleteScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -85,6 +102,7 @@ export function TripCompleteScreen() {
   const { data: profile } = useDriverProfile();
   const { data: trips } = useTrips();
   const earning = trips?.find((trip) => trip.orderId === id);
+
   // Fetched fresh so wallet data from before delivery is never presented as current.
   const { data: orderWallet } = useQuery({
     queryKey: ['driver', 'order-wallet', id],
@@ -104,7 +122,6 @@ export function TripCompleteScreen() {
     );
   }
 
-  // The job response may not carry the accept time; pickup to drop is then the trip.
   const startedAt = job.acceptedAt ?? job.pickedUpAt;
   const tripMinutes =
     job.deliveredAt && startedAt
@@ -112,14 +129,27 @@ export function TripCompleteScreen() {
       : null;
   const firstName = profile?.name.split(' ')[0];
   const receiver = job.drop.contact?.name ?? 'the receiver';
-  const pay = paymentSummary(job);
-  const settledNote = earning
-    ? earning.paidTo === 'FLEET' && earning.status === 'FLEET_SETTLED'
-      ? `Paid to ${earning.fleetName || 'your fleet owner'}`
-      : earning.status === 'WALLET_SETTLED'
-        ? 'Added to your wallet'
+
+  const isFleetSettlement =
+    earning?.paidTo === 'FLEET' ||
+    orderWallet?.ownerType === 'FLEET' ||
+    profile?.vehicle?.isFleet === true;
+  const fleetName = earning?.fleetName || profile?.vehicle?.fleetName || null;
+
+  const pay = paymentSummary(job, isFleetSettlement);
+  const settledNote = isFleetSettlement
+    ? earning?.status === 'FLEET_SETTLED'
+      ? `${t('wallet.fleetSettled')}${fleetName ? ` · ${fleetName}` : ''}`
+      : fleetName
+        ? `Payable to ${fleetName}`
+        : 'Net to fleet wallet'
+    : earning
+      ? earning.status === 'WALLET_SETTLED'
+        ? t('wallet.walletSettled')
         : 'Being processed'
-    : null;
+      : null;
+
+  const headlineTotal = job.driverEarning !== null ? job.driverEarning : job.fare + job.tipTotal;
 
   return (
     <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
@@ -136,7 +166,7 @@ export function TripCompleteScreen() {
             <Icon name="checkmark" size={34} color="#16a34a" weight="bold" />
           </AppView>
           <AppText className="mt-3 text-center text-[26px] font-black tracking-tight text-foreground">
-            Delivery complete
+            {t('trip.completeTitle')}
           </AppText>
           <AppText className="mt-0.5 text-center text-[14px] font-medium text-muted">
             {firstName ? `Great work, ${firstName}. ` : ''}Delivered to {receiver}
@@ -144,7 +174,7 @@ export function TripCompleteScreen() {
           </AppText>
         </AppView>
 
-        {/* Payment: what used to be its own "Payment received" screen. */}
+        {/* Payment status summary */}
         <AppView row className="items-center gap-3 rounded-[22px] bg-emerald-500/10 p-4">
           <AppView className="size-10 items-center justify-center rounded-full bg-emerald-500/15">
             <Icon name={pay.icon} size={18} color="#059669" />
@@ -159,18 +189,40 @@ export function TripCompleteScreen() {
           </AppView>
         </AppView>
 
-        {/* Earnings, with the wallet maths as aligned rows. */}
+        {/* Fleet settlement callout when driving a fleet-assigned vehicle */}
+        {isFleetSettlement ? (
+          <AppView
+            row
+            className="items-center gap-3 rounded-[20px] border border-brand/25 bg-brand-soft px-4 py-3"
+          >
+            <Icon name="building.2" size={18} tone="brand" />
+            <AppText className="flex-1 text-[13px] font-semibold text-foreground">
+              Fleet vehicle trip · earnings settle to{' '}
+              {fleetName ? `${fleetName}'s fleet wallet` : 'the fleet wallet'}.
+            </AppText>
+          </AppView>
+        ) : null}
+
+        {/* Clean single total + wallet ledger math */}
         <AppView className="rounded-[24px] border border-border/80 bg-card p-5 shadow-sm">
-          <AppView row className="items-end justify-between">
+          <AppView row className="items-end justify-between gap-2">
             <AppView>
-              <AppText className="text-[13px] font-semibold text-muted">You earned</AppText>
+              <AppText className="text-[13px] font-semibold text-muted">
+                {job.driverEarning !== null
+                  ? isFleetSettlement
+                    ? 'Fleet trip earning'
+                    : 'Trip earning'
+                  : t('offer.totalFare')}
+              </AppText>
               <AppText className="text-[36px] font-black leading-tight tracking-tight text-brand">
-                {job.driverEarning !== null ? formatRupees(job.driverEarning) : '—'}
+                {formatRupees(headlineTotal)}
               </AppText>
             </AppView>
             {settledNote ? (
-              <AppView className="mb-2 rounded-full bg-surface-muted px-2.5 py-1">
-                <AppText className="text-[11.5px] font-semibold text-muted">{settledNote}</AppText>
+              <AppView className="mb-2 max-w-[52%] rounded-full bg-surface-muted px-2.5 py-1">
+                <AppText className="text-[11.5px] font-semibold text-muted" numberOfLines={1}>
+                  {settledNote}
+                </AppText>
               </AppView>
             ) : null}
           </AppView>
@@ -185,7 +237,11 @@ export function TripCompleteScreen() {
               ))}
               {orderWallet.entries.length > 1 ? (
                 <AppView className="mt-1 border-t border-dashed border-border/80 pt-1">
-                  <Row label="Net to your wallet" value={signed(orderWallet.netAmount)} strong />
+                  <Row
+                    label={isFleetSettlement ? 'Net to fleet wallet' : 'Net to your wallet'}
+                    value={signed(orderWallet.netAmount)}
+                    strong
+                  />
                 </AppView>
               ) : null}
             </AppView>
@@ -248,7 +304,7 @@ export function TripCompleteScreen() {
       </AppScrollView>
 
       <AppView
-        style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+        style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
         className="gap-1 border-t border-border/60 bg-[#FBFBFC] px-5 pt-3 dark:bg-background"
       >
         <Button

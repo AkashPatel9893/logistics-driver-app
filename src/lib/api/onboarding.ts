@@ -1,6 +1,6 @@
 import { ApiError } from './api-error';
 import { request, uploadMultipart } from './client';
-import { filePart } from './file-part';
+import { validateLocalUploadFile } from './file-part';
 import type { FuelType, VehicleOwnerInput } from './models';
 import { rejectionMessage } from './rejection-reason';
 
@@ -37,6 +37,125 @@ export interface DocumentInput {
   backFileUri?: string | null;
 }
 
+/** Shared response shape for driver and vehicle documents, including signed image URLs. */
+export interface BackendDocumentRecord {
+  id: string;
+  document_type: string;
+  identifier_masked: string | null;
+  name_on_document?: string | null;
+  issue_date?: string | null;
+  expiry_date: string | null;
+  verification_status: string;
+  verification_source?: string | null;
+  verified_at?: string | null;
+  rejection_reason: string | null;
+  has_front?: boolean;
+  has_back?: boolean;
+  front_url?: string | null;
+  back_url?: string | null;
+  urls_expire_at?: string | null;
+}
+
+/** PR #31 Aadhaar via DigiLocker session state. */
+export interface DigiLockerSession {
+  session_id: string;
+  status:
+    | 'CREATED'
+    | 'INITIATED'
+    | 'IN_PROCESS'
+    | 'VERIFIED'
+    | 'MANUAL_REVIEW'
+    | 'FAILED'
+    | 'EXPIRED'
+    | string;
+  url: string | null;
+  url_expires_at: string | null;
+  failure_reason: string | null;
+  aadhaar_document_status: string | null;
+}
+
+export interface LookupProblem {
+  code: string;
+  message: string;
+  date: string | null;
+}
+
+export interface DlVehicleClass {
+  vehicle_class: string;
+  issue_date: string | null;
+}
+
+/** PR #31 Driving Licence instant lookup response (`POST /partner/driving-licence/lookup`). */
+export interface DlLookupResponse {
+  lookup_id: string;
+  reused: boolean;
+  dl_number_masked: string;
+  name: string | null;
+  license_status: string | null;
+  date_of_issue: string | null;
+  vehicle_classes: DlVehicleClass[];
+  transport_validity_from: string | null;
+  transport_validity_to: string | null;
+  non_transport_validity_from: string | null;
+  non_transport_validity_to: string | null;
+  decision: 'OK' | 'MANUAL_REVIEW' | 'REFUSED';
+  problems: LookupProblem[];
+  document: BackendDocumentRecord;
+}
+
+/** PR #31 Vehicle RC instant lookup response (`POST /partner/vehicles/rc-lookup` & `/fleet/vehicles/rc-lookup`). */
+export interface RcLookupResponse {
+  lookup_id: string;
+  reused: boolean;
+  registration_number: string;
+  owner_name: string | null;
+  make: string | null;
+  model: string | null;
+  fuel_type: FuelType | null;
+  fuel_raw: string | null;
+  emission_norms: string | null;
+  vehicle_class: string | null;
+  vehicle_category: string | null;
+  is_commercial: boolean | null;
+  registration_date: string | null;
+  rc_status: string | null;
+  rc_expiry_date: string | null;
+  insurance: {
+    company: string | null;
+    policy_number_masked: string | null;
+    valid_till: string | null;
+  };
+  puc: {
+    number_masked: string | null;
+    valid_till: string | null;
+  };
+  permit: {
+    type: string | null;
+    number_masked: string | null;
+    valid_till: string | null;
+    national_valid_till: string | null;
+  };
+  decision: 'OK' | 'MANUAL_REVIEW' | 'REFUSED';
+  problems: LookupProblem[];
+  usable_until: string;
+}
+
+export interface SaveDriverVehicleInput {
+  vehicleTypeCode: string;
+  plateNumber: string;
+  fuelType: FuelType | null;
+  make?: string;
+  model?: string;
+  rcLookupId?: string | null;
+  rcPhotoUri?: string | null;
+  rcBackPhotoUri?: string | null;
+  insurancePhotoUri?: string | null;
+  insuranceExpiry?: string | null;
+  pucPhotoUri?: string | null;
+  pucExpiry?: string | null;
+  owner?: VehicleOwnerInput;
+}
+
 /** Formats digits as DD/MM/YYYY while they are typed. */
 export function formatDateInput(value: string): string {
   const digits = value.replace(/\D/g, '').slice(0, 8);
@@ -53,20 +172,20 @@ export function toIsoDate(text: string): string | null {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso ? null : iso;
 }
 
-function uploadFile(url: string, fileUri: string, side: 'front' | 'back' = 'front') {
+async function uploadFile(url: string, fileUri: string, side: 'front' | 'back' = 'front') {
+  const { mimeType } = await validateLocalUploadFile(fileUri);
   return uploadMultipart<any>({
     url,
     fileUri,
-    mimeType: filePart(fileUri, 'document').type,
+    mimeType,
     params: { side },
   });
 }
 
-/** Creates the document record, uploads its photo, then asks the backend to verify it. */
 /**
- * Creates the document, uploads its photo(s) and asks for verification. Resolves with the
- * backend's verification status (e.g. VERIFIED, PENDING, MANUAL_REVIEW) so the screen can say
- * what really happened; a refusal throws.
+ * Creates the document, uploads its photo(s) with validated MIME type, and asks for verification.
+ * Resolves with the backend's verification status (e.g. VERIFIED, PENDING, MANUAL_REVIEW) so the
+ * screen can say what really happened; a refusal throws.
  */
 export async function submitDocument(baseUrl: string, input: DocumentInput): Promise<string> {
   const doc = await request<any>({
@@ -78,8 +197,10 @@ export async function submitDocument(baseUrl: string, input: DocumentInput): Pro
       ...(input.expiryDate ? { expiry_date: input.expiryDate } : {}),
     },
   });
-  await uploadFile(`${baseUrl}/${doc.id}/files`, input.fileUri);
-  if (input.backFileUri) await uploadFile(`${baseUrl}/${doc.id}/files`, input.backFileUri, 'back');
+  await uploadFile(`${baseUrl}/${doc.id}/files`, input.fileUri, 'front');
+  if (input.backFileUri) {
+    await uploadFile(`${baseUrl}/${doc.id}/files`, input.backFileUri, 'back');
+  }
   const result = await request<any>({ method: 'POST', url: `${baseUrl}/${doc.id}/verify` });
   if (['FAILED', 'REJECTED', 'RESUBMISSION_REQUIRED'].includes(result.verification_status)) {
     // An ApiError, so the screen shows this text instead of the general fallback.
@@ -153,7 +274,8 @@ export const onboardingApi = {
     return { allowed: Boolean(res.online_allowed), reasons: res.reasons ?? [] };
   },
 
-  listDocuments: (signal?: AbortSignal) => request<any[]>({ url: '/partner/documents', signal }),
+  listDocuments: (signal?: AbortSignal) =>
+    request<BackendDocumentRecord[]>({ url: '/partner/documents', signal }),
 
   listBankAccounts: (signal?: AbortSignal) =>
     request<any[]>({ url: '/partner/bank-accounts', signal }),
@@ -162,6 +284,50 @@ export const onboardingApi = {
 
   submitVehicleDocument: (vehicleId: string, input: DocumentInput) =>
     submitDocument(`/partner/vehicles/${vehicleId}/documents`, input),
+
+  // ─── PR #31 Easebuzz KYC Suite ───────────────────────────────────────────
+
+  startAadhaarDigilocker: () =>
+    request<DigiLockerSession>({
+      method: 'POST',
+      url: '/partner/kyc/aadhaar/digilocker',
+      data: { consent: true },
+    }),
+
+  completeAadhaarDigilocker: (sessionId: string) =>
+    request<DigiLockerSession>({
+      method: 'POST',
+      url: `/partner/kyc/aadhaar/digilocker/${sessionId}/complete`,
+    }),
+
+  getAadhaarDigilocker: (sessionId: string, signal?: AbortSignal) =>
+    request<DigiLockerSession>({
+      url: `/partner/kyc/aadhaar/digilocker/${sessionId}`,
+      signal,
+    }),
+
+  lookupDrivingLicence: (data: { dl_number: string; dob: string; consent: true }) =>
+    request<DlLookupResponse>({
+      method: 'POST',
+      url: '/partner/driving-licence/lookup',
+      data,
+    }),
+
+  lookupVehicleRc: (data: { registration_number: string; consent: true }) =>
+    request<RcLookupResponse>({
+      method: 'POST',
+      url: '/partner/vehicles/rc-lookup',
+      data,
+    }),
+
+  lookupFleetVehicleRc: (data: { registration_number: string; consent: true }) =>
+    request<RcLookupResponse>({
+      method: 'POST',
+      url: '/fleet/vehicles/rc-lookup',
+      data,
+    }),
+
+  // ─── Vehicles & Owner Authorization ──────────────────────────────────────
 
   /** The vehicles the driver has now. The server also returns ended assignments (history). */
   listVehicles: async (signal?: AbortSignal) => {
@@ -177,14 +343,16 @@ export const onboardingApi = {
       data: { vehicle_id: vehicleId },
     }),
 
-  listVehicleDocuments: (vehicleId: string) =>
-    request<any[]>({ url: `/partner/vehicles/${vehicleId}/documents` }),
+  listVehicleDocuments: (vehicleId: string, signal?: AbortSignal) =>
+    request<BackendDocumentRecord[]>({ url: `/partner/vehicles/${vehicleId}/documents`, signal }),
 
   registerVehicle: (data: {
     vehicle_type_code: string;
     registration_number: string;
     is_owner: boolean;
     owner?: VehicleOwnerInput;
+    /** Verified Easebuzz RC lookup ID (POST /partner/vehicles/rc-lookup). */
+    rc_lookup_id?: string;
     /** Optional: decides whether PUC is required. Only taken at registration. */
     fuel_type?: FuelType;
     /** 1-100 characters; optional, but without them approval waits for an admin. */
@@ -192,13 +360,94 @@ export const onboardingApi = {
     model?: string;
   }) => request<any>({ method: 'POST', url: '/partner/vehicles', data }),
 
+  registerFleetVehicle: (data: {
+    registration_number: string;
+    vehicle_type_code: string;
+    rc_lookup_id?: string;
+    make?: string;
+    model?: string;
+    fuel_type?: FuelType;
+    capacity_kg?: number;
+  }) => request<{ id: string }>({ method: 'POST', url: '/fleet/vehicles', data }),
+
+  /**
+   * Registers (or reuses) a driver vehicle with optional `rc_lookup_id`, sets it active,
+   * and uploads only the manual vehicle documents not already satisfied by the RC record.
+   */
+  saveDriverVehicle: async (input: SaveDriverVehicleInput): Promise<{ vehicleId: string }> => {
+    const plate = input.plateNumber.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const existing = (await onboardingApi.listVehicles()).find(
+      (v) =>
+        String(v.registration_number)
+          .replace(/[^A-Z0-9]/gi, '')
+          .toUpperCase() === plate,
+    );
+    const vehicle =
+      existing ??
+      (await onboardingApi.registerVehicle({
+        vehicle_type_code: input.vehicleTypeCode,
+        registration_number: plate,
+        is_owner: !input.owner,
+        ...(input.owner ? { owner: input.owner } : {}),
+        ...(input.rcLookupId ? { rc_lookup_id: input.rcLookupId } : {}),
+        ...(input.fuelType ? { fuel_type: input.fuelType } : {}),
+        ...(input.make ? { make: input.make } : {}),
+        ...(input.model ? { model: input.model } : {}),
+      }));
+    await onboardingApi.setActiveVehicle(vehicle.id);
+
+    // Always inspect current docs: when rc_lookup_id was sent, backend already created RC
+    // (and Insurance / PUC if valid on RTO record). Never overwrite valid provider-verified docs.
+    const docs = await onboardingApi.listVehicleDocuments(vehicle.id);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const isSatisfied = (type: string, checkExpiry = false) =>
+      docs.some((doc) => {
+        if (doc.document_type !== type) return false;
+        if (!['VERIFIED', 'MANUAL_REVIEW'].includes(doc.verification_status)) return false;
+        if (checkExpiry && doc.expiry_date && doc.expiry_date < todayIso) return false;
+        return true;
+      });
+
+    if (!isSatisfied('RC') && input.rcPhotoUri) {
+      await onboardingApi.submitVehicleDocument(vehicle.id, {
+        type: 'RC',
+        identifier: plate,
+        fileUri: input.rcPhotoUri,
+        ...(input.rcBackPhotoUri ? { backFileUri: input.rcBackPhotoUri } : {}),
+      });
+    }
+    if (!isSatisfied('INSURANCE', true) && input.insurancePhotoUri && input.insuranceExpiry) {
+      await onboardingApi.submitVehicleDocument(vehicle.id, {
+        type: 'INSURANCE',
+        expiryDate: input.insuranceExpiry,
+        fileUri: input.insurancePhotoUri,
+      });
+    }
+    const resolvedFuel = (vehicle.fuel_type ?? input.fuelType ?? '').toUpperCase();
+    if (
+      resolvedFuel !== 'ELECTRIC' &&
+      !isSatisfied('PUC', true) &&
+      input.pucPhotoUri &&
+      input.pucExpiry
+    ) {
+      await onboardingApi.submitVehicleDocument(vehicle.id, {
+        type: 'PUC',
+        expiryDate: input.pucExpiry,
+        fileUri: input.pucPhotoUri,
+      });
+    }
+    return { vehicleId: vehicle.id };
+  },
+
   /** The owner's signed NOC letter (a photo). */
-  uploadOwnerNoc: (vehicleId: string, fileUri: string) =>
-    uploadMultipart<OwnerAuthorization>({
+  uploadOwnerNoc: async (vehicleId: string, fileUri: string) => {
+    const { mimeType } = await validateLocalUploadFile(fileUri);
+    return uploadMultipart<OwnerAuthorization>({
       url: `/partner/vehicles/${vehicleId}/owner-authorization/noc`,
       fileUri,
-      mimeType: filePart(fileUri, 'noc').type,
-    }),
+      mimeType,
+    });
+  },
 
   /** Texts a code to the owner's phone. */
   requestOwnerOtp: (vehicleId: string) =>

@@ -1,8 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking } from 'react-native';
-
-import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -18,10 +16,15 @@ import {
 import { OptionSheet } from '@/components/ui/option-sheet';
 import { useAppRules } from '@/hooks/use-content';
 import { useActiveJob, useArriveAtDrop, useArriveAtPickup, useCancelJob } from '@/hooks/use-jobs';
+import { useSos } from '@/hooks/use-support';
 import { getErrorMessage } from '@/lib/api/api-error';
 import type { DriverJob } from '@/lib/api/models';
-import { formatDistance, formatEarning, formatRupees } from '@/lib/format';
+import type { Incident } from '@/lib/api/safety';
+import { Alert } from '@/lib/app-alert';
+import { formatDistance, formatRupees } from '@/lib/format';
 import { distanceKm } from '@/lib/geo';
+import { haptics } from '@/lib/haptics';
+import { useTranslation } from '@/lib/i18n';
 import { openGoogleMapsDirections } from '@/lib/navigation-apps';
 import { useLocationStore } from '@/stores/location-store';
 
@@ -51,8 +54,7 @@ function addressLines(job: DriverJob, stop: 'pickup' | 'drop', label: string, ho
     stop === 'pickup'
       ? stops.find((s) => s.stopType === 'PICKUP')
       : (stops.find((s) => s.stopId === job.currentStopId) ??
-        [...stops].reverse().find((s) => s.stopType === 'DROP'));
-  // The backend appends the city to a line that may already end with it ("Koramangala, Bengaluru, Bengaluru").
+        [...stops].reverse().find((s) => s.stopType === 'DROP' || s.stopType === 'WAYPOINT'));
   const dedupe = (text: string) =>
     text
       .split(', ')
@@ -67,19 +69,34 @@ function addressLines(job: DriverJob, stop: 'pickup' | 'drop', label: string, ho
   ].filter((line, i, all): line is string => Boolean(line) && all.indexOf(line) === i);
 }
 
-/** Pending delivery stops before the final one, for the map. */
+/** Pending intermediate delivery & waypoint stops before the final drop, for the map. */
 function viaStops(job: DriverJob) {
-  const drops = (job.stops ?? []).filter((s) => s.stopType === 'DROP');
-  return drops
+  const deliveryStops = (job.stops ?? []).filter(
+    (s) => s.stopType === 'DROP' || s.stopType === 'WAYPOINT',
+  );
+  return deliveryStops
     .slice(0, -1)
-    .filter((s) => s.status !== 'COMPLETED' && s.stopId !== job.currentStopId && s.location)
+    .filter(
+      (s) =>
+        s.status !== 'COMPLETED' &&
+        s.status !== 'FAILED' &&
+        s.stopId !== job.currentStopId &&
+        s.location,
+    )
     .map((s) => ({
       latitude: Number(s.location?.latitude),
       longitude: Number(s.location?.longitude),
     }));
 }
 
+function normalizeMethodLabel(label: string | null | undefined): string {
+  const trimmed = (label ?? '').trim();
+  if (!trimmed || trimmed.toUpperCase() === 'NONE' || trimmed === '—') return '';
+  return trimmed;
+}
+
 function ActiveDelivery({ job }: { job: DriverJob }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const leg = useLeg(job);
@@ -87,8 +104,10 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
   const arriveAtPickup = useArriveAtPickup();
   const arriveAtDrop = useArriveAtDrop();
   const cancelJob = useCancelJob();
+  const sos = useSos();
   const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [activeSos, setActiveSos] = useState<Incident | null>(null);
 
   const isPickup = leg.stop === 'pickup';
   const contact = isPickup ? job.sender : (job.drop.contact ?? job.sender);
@@ -97,6 +116,22 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
     job.status === 'arrived_at_drop' ||
     job.status === 'awaiting_payment';
   const busy = arriveAtPickup.isPending || arriveAtDrop.isPending;
+
+  const deliveryStops = (job.stops ?? []).filter(
+    (s) => s.stopType === 'DROP' || s.stopType === 'WAYPOINT',
+  );
+  const activeStopDetail = job.stops?.find((s) => s.stopId === job.currentStopId) ?? null;
+  const activeDeliveryIndex = activeStopDetail
+    ? deliveryStops.findIndex((s) => s.stopId === activeStopDetail.stopId)
+    : -1;
+  const isWaypointStop = !isPickup && activeStopDetail?.stopType === 'WAYPOINT';
+  const finalDrop = deliveryStops.at(-1);
+  const isMiddleDrop =
+    !isPickup &&
+    (isWaypointStop ||
+      (Boolean(finalDrop) &&
+        Boolean(job.currentStopId) &&
+        finalDrop?.stopId !== job.currentStopId));
 
   const markArrived = () => {
     const mutation = isPickup ? arriveAtPickup : arriveAtDrop;
@@ -111,11 +146,10 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
       router.push(isPickup ? '/pickup-verification' : '/drop-verification');
       return;
     }
-    // The backend refuses an arrival beyond arrival_geofence_meters, so warn before calling it.
     if (leg.straightKm !== null && leg.straightKm * 1000 > arrivalGeofenceMeters) {
       Alert.alert(
         'Not at the location yet',
-        `You are about ${formatDistance(leg.straightKm)} from the ${isPickup ? 'pickup' : 'drop'} point. Get within ${arrivalGeofenceMeters} m to mark arrival. If you are already there, contact support.`,
+        `You are about ${formatDistance(leg.straightKm)} from the ${isPickup ? 'pickup' : isWaypointStop ? 'stop' : 'drop'} point. Get within ${arrivalGeofenceMeters} m to mark arrival. If you are already there, contact support.`,
         [
           { text: 'Get help', onPress: () => router.push('/support') },
           { text: 'Keep driving', style: 'cancel' },
@@ -126,13 +160,57 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
     markArrived();
   };
 
-  // Cancellation is only allowed BEFORE pickup has occurred. Once picked up, the driver must complete the delivery.
+  const handleSosPress = () => {
+    Alert.alert(
+      t('trip.emergencySos'),
+      `Trigger an emergency SOS alert for Order #${job.number}? Our safety team will receive your live GPS location immediately.`,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: 'Call 112', onPress: () => Linking.openURL('tel:112') },
+        {
+          text: 'Send SOS',
+          style: 'destructive',
+          onPress: () => {
+            haptics.error();
+            sos.mutate(undefined, {
+              onSuccess: (incident) => {
+                setActiveSos(incident);
+                Alert.alert(
+                  'SOS alert sent',
+                  `Emergency incident #${incident.number} is active. Our safety team has your live location and will reach out immediately.`,
+                  [
+                    { text: 'Call 112', onPress: () => Linking.openURL('tel:112') },
+                    { text: t('common.ok'), style: 'cancel' },
+                  ],
+                );
+              },
+              onError: (error) => {
+                Alert.alert(
+                  'Could not send SOS',
+                  `${getErrorMessage(error)}\n\nIf you are in immediate danger, call 112 now.`,
+                  [
+                    {
+                      text: 'Call 112',
+                      style: 'destructive',
+                      onPress: () => Linking.openURL('tel:112'),
+                    },
+                    { text: t('common.ok'), style: 'cancel' },
+                  ],
+                );
+              },
+            });
+          },
+        },
+      ],
+    );
+  };
+
+  // Cancellation is only allowed BEFORE pickup has occurred.
   const canCancel =
     !job.pickedUpAt &&
     isPickup &&
     (job.status === 'heading_to_pickup' || job.status === 'arrived_at_pickup');
 
-  // mutateAsync: the cache update unmounts this view, which would drop mutate() callbacks.
   const cancelWithReason = async (reason: string) => {
     if (!canCancel) {
       Alert.alert(
@@ -151,27 +229,55 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
 
   const primaryLabel = hasArrived
     ? isPickup
-      ? 'Verify pickup'
+      ? t('trip.verifyPickup')
       : job.status === 'awaiting_payment'
-        ? 'Collect payment'
-        : 'Verify delivery'
+        ? t('trip.collectPayment')
+        : isWaypointStop
+          ? 'Complete stop'
+          : t('trip.verifyDrop')
     : isPickup
-      ? "I've arrived at pickup"
-      : "I've arrived at drop";
+      ? t('trip.arrivedPickup')
+      : isWaypointStop || isMiddleDrop
+        ? t('trip.arrivedStop')
+        : t('trip.arrivedDrop');
 
   const payment = job.payment;
-  // On a multi-stop trip only the final drop takes payment; earlier drops just hand over.
-  const finalDrop = (job.stops ?? []).filter((s) => s.stopType === 'DROP').at(-1);
-  const isMiddleDrop =
-    !isPickup && !!finalDrop && !!job.currentStopId && finalDrop.stopId !== job.currentStopId;
+  const cleanMethod = normalizeMethodLabel(payment.methodLabel);
+  const collectedOnline = payment.collectedVia === 'online' || payment.collectedVia === 'upi';
+  const showCollectAmount =
+    payment.mode === 'cash' &&
+    payment.status !== 'collected' &&
+    !isMiddleDrop &&
+    ((isPickup && payment.timing === 'on-pickup') ||
+      (!isPickup && payment.timing === 'on-delivery'));
+
   const paymentNote =
     payment.mode === 'prepaid'
-      ? `Paid online · ${payment.methodLabel}`
+      ? cleanMethod
+        ? `Paid online · ${cleanMethod}`
+        : 'Prepaid · Online'
       : payment.status === 'collected'
-        ? `Collected via ${payment.collectedVia === 'upi' ? 'UPI' : 'cash'}`
+        ? `Collected via ${collectedOnline ? cleanMethod || 'UPI' : 'cash'}`
         : isMiddleDrop
           ? 'No payment at this stop · collect at the final drop'
-          : `Collect ${payment.chosenMethod === 'UPI' ? 'by UPI' : 'cash'} ${payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'}`;
+          : `Collect ${payment.chosenMethod === 'UPI' ? 'by UPI' : 'cash'} ${
+              payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'
+            }`;
+
+  const stopStepTitle = isPickup
+    ? 'Pickup address'
+    : deliveryStops.length > 1 && activeDeliveryIndex >= 0
+      ? isMiddleDrop
+        ? `Stop ${activeDeliveryIndex + 1} of ${deliveryStops.length}${isWaypointStop ? ' · Waypoint' : ''}`
+        : `Final drop (${activeDeliveryIndex + 1} of ${deliveryStops.length})`
+      : 'Drop address';
+
+  const items = job.items;
+  const goodsSummaryLine = items
+    ? [items.goodsTypeName, items.declaredWeightKg != null ? `${items.declaredWeightKg} kg` : null]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
   return (
     <AppView className="flex-1 bg-background">
@@ -189,28 +295,67 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
       <AppView
         row
         style={{ top: insets.top + 8 }}
-        className="absolute left-4 right-4 z-20 items-center justify-between"
+        className="absolute left-4 right-4 z-20 items-center justify-between gap-2"
       >
         <LiquidGlassBackButton onPress={() => router.replace('/home')} />
-        {!hasArrived && leg.target.location ? (
+
+        <AppView row className="items-center gap-2">
           <AppPressable
-            onPress={() =>
-              leg.target.location && openGoogleMapsDirections(leg.target.location, leg.target.label)
-            }
-            pressScale={0.95}
-            accessibilityLabel="Open directions in Google Maps"
-            className="flex-row items-center gap-2 rounded-full bg-brand px-4 py-3 shadow-lg"
+            onPress={handleSosPress}
+            disabled={sos.isPending}
+            pressScale={0.94}
+            accessibilityRole="button"
+            accessibilityLabel={t('trip.emergencySos')}
+            className="flex-row items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-2.5 shadow-lg"
           >
-            <Icon name="location.north.fill" size={16} color="#ffffff" />
-            <AppText className="text-[14px] font-black text-white">Navigate</AppText>
+            {sos.isPending ? (
+              <AppSpinner size="small" tone="brand-foreground" />
+            ) : (
+              <Icon name="exclamationmark.shield.fill" size={16} color="#ffffff" />
+            )}
+            <AppText className="text-[13px] font-black tracking-wide text-white">
+              {t('home.sos')}
+            </AppText>
           </AppPressable>
-        ) : null}
+
+          {!hasArrived && leg.target.location ? (
+            <AppPressable
+              onPress={() =>
+                leg.target.location &&
+                openGoogleMapsDirections(leg.target.location, leg.target.label)
+              }
+              pressScale={0.95}
+              accessibilityLabel="Open directions in Google Maps"
+              className="flex-row items-center gap-2 rounded-full bg-brand px-4 py-2.5 shadow-lg"
+            >
+              <Icon name="location.north.fill" size={16} color="#ffffff" />
+              <AppText className="text-[14px] font-black text-white">{t('trip.navigate')}</AppText>
+            </AppPressable>
+          ) : null}
+        </AppView>
       </AppView>
 
       <AppView
-        style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
-        className="rounded-t-3xl border-t border-border bg-card px-5 pt-5 shadow-2xl"
+        style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
+        className="rounded-t-3xl border-t border-border bg-card px-5 pt-4 shadow-2xl"
       >
+        {activeSos ? (
+          <AppView
+            row
+            className="mb-3 items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5"
+          >
+            <Icon name="exclamationmark.shield.fill" size={16} color="#dc2626" />
+            <AppText className="flex-1 text-[12.5px] font-bold text-red-700 dark:text-red-400">
+              SOS active (#{activeSos.number}) · Safety team alerted
+            </AppText>
+            <AppPressable onPress={() => Linking.openURL('tel:112')} hitSlop={8}>
+              <AppText className="text-[12px] font-black text-red-700 underline dark:text-red-400">
+                112
+              </AppText>
+            </AppPressable>
+          </AppView>
+        ) : null}
+
         <AppView row className="items-center justify-between border-b border-border/60 pb-3">
           <AppView row className="flex-1 items-center gap-3">
             <AppView className="h-10 w-10 items-center justify-center rounded-full bg-brand/10">
@@ -223,7 +368,6 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
                 {contact.name}
               </AppText>
               <AppText className="text-[12px] text-muted">
-                {/* No receiver details for this stop yet: the contact shown is the sender. */}
                 {isPickup || !job.drop.contact ? 'Sender' : 'Receiver'} · #{job.number}
               </AppText>
             </AppView>
@@ -256,9 +400,9 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
           </AppView>
         </AppView>
 
-        <AppView className="my-3.5 gap-1">
+        <AppView className="my-3 gap-1">
           <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
-            {isPickup ? 'Pickup address' : 'Drop address'}
+            {stopStepTitle}
           </AppText>
           {addressLines(job, leg.stop, leg.target.label, leg.target.houseNumber).map((line, i) => (
             <AppText
@@ -272,15 +416,48 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
           ))}
         </AppView>
 
-        <AppView row className="mb-4 items-center justify-between rounded-2xl bg-surface-muted p-3">
-          <AppText className="text-[13px] font-semibold text-foreground-secondary">
+        {items ? (
+          <AppView
+            row
+            className="mb-3 items-start gap-2.5 rounded-2xl border border-border/60 bg-background px-3 py-2.5"
+          >
+            <AppView className="mt-0.5">
+              <Icon name="shippingbox.fill" size={16} tone="brand" />
+            </AppView>
+            <AppView className="flex-1 gap-0.5">
+              {goodsSummaryLine ? (
+                <AppText className="text-[13px] font-bold text-foreground" numberOfLines={1}>
+                  {goodsSummaryLine}
+                </AppText>
+              ) : null}
+              {items.description ? (
+                <AppText className="text-[12px] text-muted" numberOfLines={2}>
+                  {items.description}
+                </AppText>
+              ) : null}
+              {items.notes ? (
+                <AppText className="text-[11.5px] font-semibold text-amber-700 dark:text-amber-400">
+                  {items.notes}
+                </AppText>
+              ) : null}
+            </AppView>
+          </AppView>
+        ) : null}
+
+        <AppView
+          row
+          className="mb-4 items-center justify-between gap-2 rounded-2xl bg-surface-muted p-3"
+        >
+          <AppText className="flex-1 text-[13px] font-semibold text-foreground-secondary">
             {paymentNote}
           </AppText>
-          <AppText className="text-[16px] font-black text-foreground">
-            {payment.mode === 'cash' && payment.status !== 'collected'
-              ? formatRupees(payment.amount)
-              : formatEarning(job.driverEarning, job.fare, job.tipTotal)}
-          </AppText>
+          {isMiddleDrop ? null : (
+            <AppText className="text-[16px] font-black text-foreground">
+              {showCollectAmount
+                ? formatRupees(payment.amount)
+                : formatRupees(job.fare + job.tipTotal)}
+            </AppText>
+          )}
         </AppView>
 
         <Button

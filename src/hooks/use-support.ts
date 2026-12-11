@@ -1,9 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
+import { useEffect, useState } from 'react';
 
-import { safetyApi, type IncidentType } from '@/lib/api/safety';
-import { supportApi, type TicketCategory } from '@/lib/api/support';
+import { ApiError } from '@/lib/api/api-error';
+import { safetyApi, type Incident, type IncidentType, type SosInput } from '@/lib/api/safety';
+import {
+  isSupportChatClosed,
+  mergeSupportMessages,
+  subscribeSupportChat,
+  supportApi,
+  type SupportChatSession,
+  type TicketCategory,
+  type TicketMessage,
+} from '@/lib/api/support';
 import { queryKeys } from '@/lib/queries/keys';
+
+/** Fallback poll interval ONLY when the live WebSocket is not connected and the thread is still open. */
+const SUPPORT_FALLBACK_POLL_MS = 30_000;
+/** Poll active SOS incident status every 15s while focused and not resolved/closed. */
+const INCIDENT_STATUS_POLL_MS = 15_000;
 
 export function useTickets() {
   return useQuery({
@@ -25,17 +40,67 @@ export function useCreateTicket() {
   });
 }
 
-/** Support answers in minutes, not seconds: a slow check is enough. */
-const TICKET_MESSAGES_POLL_MS = 30_000;
+/**
+ * Ticket message thread backed by live `WS /ws/support/chats/{ticketId}`.
+ * Stops WS and fallback polling once `chat_closed` arrives (or the ticket is RESOLVED/CLOSED).
+ * Re-subscribes automatically if a RESOLVED ticket is reopened by replying.
+ */
+export function useTicketMessages(ticketId: string, enabled: boolean, status?: string) {
+  const queryClient = useQueryClient();
+  const isFocused = useIsFocused();
+  const [wsLive, setWsLive] = useState(false);
+  const [socketClosed, setSocketClosed] = useState(false);
+  const [trackedId, setTrackedId] = useState(ticketId);
+  const [prevStatus, setPrevStatus] = useState(status);
 
-export function useTicketMessages(ticketId: string, enabled: boolean) {
+  if (ticketId !== trackedId) {
+    setTrackedId(ticketId);
+    setSocketClosed(false);
+    setWsLive(false);
+  }
+  if (status !== prevStatus) {
+    setPrevStatus(status);
+    if (status && !isSupportChatClosed(status)) {
+      setSocketClosed(false);
+    }
+  }
+
+  const isSettled = socketClosed || isSupportChatClosed(status);
+
+  useEffect(() => {
+    if (!enabled || !ticketId || !isFocused || isSettled) return;
+    const key = queryKeys.ticketMessages(ticketId);
+    const unsubscribe = subscribeSupportChat(ticketId, {
+      onSnapshot: (session) => {
+        queryClient.setQueryData<TicketMessage[]>(key, session.messages);
+        if (isSupportChatClosed(session.status)) {
+          setSocketClosed(true);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+        }
+      },
+      onMessage: (message) => {
+        queryClient.setQueryData<TicketMessage[]>(key, (prev) =>
+          mergeSupportMessages(prev ?? [], [message]),
+        );
+      },
+      onClosed: () => {
+        setSocketClosed(true);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+      },
+      onLiveChange: setWsLive,
+    });
+    return () => {
+      unsubscribe();
+      setWsLive(false);
+    };
+  }, [enabled, ticketId, isFocused, isSettled, queryClient]);
+
   return useQuery({
     queryKey: queryKeys.ticketMessages(ticketId),
     queryFn: ({ signal }) => supportApi.getMessages(ticketId, signal),
     enabled,
-    // Picks up the support team's reply while the thread is open and its screen is in front.
-    subscribed: useIsFocused(),
-    refetchInterval: enabled ? TICKET_MESSAGES_POLL_MS : false,
+    subscribed: isFocused,
+    refetchInterval: enabled && !wsLive && !isSettled ? SUPPORT_FALLBACK_POLL_MS : false,
   });
 }
 
@@ -43,13 +108,199 @@ export function useSendTicketMessage(ticketId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (message: string) => supportApi.sendMessage(ticketId, message),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.ticketMessages(ticketId) }),
+    onSuccess: (message) => {
+      queryClient.setQueryData<TicketMessage[]>(queryKeys.ticketMessages(ticketId), (prev) =>
+        mergeSupportMessages(prev ?? [], [message]),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.ticketMessages(ticketId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+    },
   });
 }
 
+// ─── 24×7 Live Support Chat ───────────────────────────────────────────────────
+
+export function useOpenSupportChat() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId?: string | null) => supportApi.openChat(orderId),
+    onSuccess: (session) => {
+      queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(session.id), session);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+    },
+  });
+}
+
+/**
+ * Live 24×7 support chat session synced via `WS /ws/support/chats/{chatId}`.
+ * Tears down permanently on `chat_closed` (`isFinal`) so fallback polling stops completely.
+ */
+export function useSupportChat(chatId: string | undefined) {
+  const queryClient = useQueryClient();
+  const isFocused = useIsFocused();
+  const [wsLive, setWsLive] = useState(false);
+  const [socketClosed, setSocketClosed] = useState(false);
+  const [trackedId, setTrackedId] = useState(chatId);
+
+  if (chatId !== trackedId) {
+    setTrackedId(chatId);
+    setSocketClosed(false);
+    setWsLive(false);
+  }
+
+  const query = useQuery({
+    queryKey: queryKeys.supportChat(chatId ?? ''),
+    queryFn: ({ signal }) => supportApi.getChat(chatId!, signal),
+    enabled: Boolean(chatId),
+    subscribed: isFocused,
+    refetchInterval: (q) => {
+      if (wsLive || socketClosed || isSupportChatClosed(q.state.data?.status)) {
+        return false;
+      }
+      return SUPPORT_FALLBACK_POLL_MS;
+    },
+  });
+
+  const isClosed = socketClosed || isSupportChatClosed(query.data?.status);
+
+  useEffect(() => {
+    if (!chatId || !isFocused || isClosed) return;
+    const key = queryKeys.supportChat(chatId);
+    const unsubscribe = subscribeSupportChat(chatId, {
+      onSnapshot: (session) => {
+        queryClient.setQueryData<SupportChatSession>(key, session);
+        if (isSupportChatClosed(session.status)) {
+          setSocketClosed(true);
+        }
+      },
+      onMessage: (message) => {
+        queryClient.setQueryData<SupportChatSession>(key, (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            agentJoined: prev.agentJoined || message.senderType === 'AGENT',
+            messages: mergeSupportMessages(prev.messages, [message]),
+          };
+        });
+        if (message.senderType === 'AGENT' || message.senderType === 'SYSTEM') {
+          void queryClient.invalidateQueries({ queryKey: key, exact: true });
+        }
+      },
+      onClosed: () => {
+        setSocketClosed(true);
+        queryClient.setQueryData<SupportChatSession>(key, (prev) =>
+          prev
+            ? {
+                ...prev,
+                status: isSupportChatClosed(prev.status) ? prev.status : 'RESOLVED',
+              }
+            : prev,
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+      },
+      onLiveChange: setWsLive,
+    });
+    return () => {
+      unsubscribe();
+      setWsLive(false);
+    };
+  }, [chatId, isFocused, isClosed, queryClient]);
+
+  return { ...query, isLive: wsLive, isClosed };
+}
+
+export function useSendSupportChatMessage(chatId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ body, clientMessageId }: { body: string; clientMessageId: string }) =>
+      supportApi.sendChatMessage(chatId, body, clientMessageId),
+    onSuccess: (message) => {
+      const key = queryKeys.supportChat(chatId);
+      queryClient.setQueryData<SupportChatSession>(key, (prev) =>
+        prev ? { ...prev, messages: mergeSupportMessages(prev.messages, [message]) } : prev,
+      );
+      // Refetch so any immediate bot nudge & quick-reply actions also appear if WS is offline.
+      void queryClient.invalidateQueries({ queryKey: key, exact: true });
+    },
+  });
+}
+
+export function useChooseSupportChatTopic(chatId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) => supportApi.chooseChatTopic(chatId, code),
+    onSuccess: (session) => {
+      queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(chatId), session);
+    },
+  });
+}
+
+export function useHandoffSupportChat(chatId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => supportApi.requestChatHandoff(chatId),
+    onSuccess: (session) => {
+      queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(chatId), session);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+    },
+  });
+}
+
+export function useRaiseSupportChatTicket(chatId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { category: TicketCategory; subject: string; description: string }) =>
+      supportApi.raiseChatTicket(chatId, input),
+    onSuccess: (session) => {
+      queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(chatId), session);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+    },
+  });
+}
+
+// ─── Safety ───────────────────────────────────────────────────────────────────
+
 export function useSos() {
-  return useMutation({ mutationFn: () => safetyApi.sos() });
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input?: SosInput | string | void) =>
+      safetyApi.sos(
+        typeof input === 'string' || (input !== null && typeof input === 'object')
+          ? input
+          : undefined,
+      ),
+    onSuccess: (incident) => {
+      queryClient.setQueryData<Incident>(queryKeys.incidentStatus(incident.id), incident);
+    },
+  });
+}
+
+function isIncidentTerminal(status: string | undefined): boolean {
+  const upper = String(status ?? '').toUpperCase();
+  return upper === 'RESOLVED' || upper === 'CLOSED';
+}
+
+export function useIncidentStatus(incidentId: string | null | undefined) {
+  const isFocused = useIsFocused();
+  return useQuery({
+    queryKey: queryKeys.incidentStatus(incidentId ?? ''),
+    queryFn: ({ signal }) => safetyApi.getIncident(incidentId!, signal),
+    enabled: Boolean(incidentId),
+    subscribed: isFocused,
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.code === 'INCIDENT_NOT_FOUND')
+      ) {
+        return false;
+      }
+      return failureCount < 2;
+    },
+    refetchInterval: (q) => {
+      if (!incidentId || isIncidentTerminal(q.state.data?.status)) return false;
+      return INCIDENT_STATUS_POLL_MS;
+    },
+  });
 }
 
 export function useReportIncident() {

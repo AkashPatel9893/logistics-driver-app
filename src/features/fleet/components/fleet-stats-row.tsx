@@ -35,7 +35,8 @@ export function FleetStatsRow({
     {
       label: 'Total Earning',
       value: formatRupees(earnings),
-      onPress: () => router.push('/earnings'),
+      // Route Fleet Owners to their Fleet Wallet/Earnings view instead of the driver-only /earnings screen.
+      onPress: () => router.push('/wallet'),
     },
     {
       label: 'BALANCE',
@@ -58,7 +59,10 @@ export function FleetStatsRow({
             <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
               {stat.label}
             </AppText>
-            <AppText className="mt-1.5 text-[20px] font-black text-foreground" numberOfLines={1}>
+            <AppText
+              className="mt-1.5 text-[20px] font-black tabular-nums text-foreground"
+              numberOfLines={1}
+            >
               {stat.value}
             </AppText>
           </AppPressable>

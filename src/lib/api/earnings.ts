@@ -8,9 +8,11 @@ import type {
   EarningsPeriod,
   EarningsSummary,
   PayoutLimits,
+  RateCard,
+  RateCardVehicleRate,
   TripOutcome,
-  WalletSource,
   TripSummary,
+  WalletSource,
 } from './models';
 
 /** Pages read per tab and period; the rest is not shown (about 300 trips). */
@@ -23,6 +25,71 @@ export type OrderWallet = {
   complete: boolean;
   entries: OrderWalletEntry[];
 };
+
+export interface RateCardDistanceSlab {
+  fromKm: number;
+  toKm: number | null;
+  perKm: number;
+}
+
+export interface RateCardNightWindow {
+  start: string;
+  end: string;
+  percent: number;
+}
+
+export interface RateCardDetailItem extends RateCardVehicleRate {
+  distanceSlabs: RateCardDistanceSlab[];
+  extraStopFee: number | null;
+  night: RateCardNightWindow | null;
+  /** Priority surcharge percentage (e.g. 15 = +15%), when configured on the rate card. */
+  priorityPercent: number | null;
+  cancellationCompPerKm: number | null;
+  commissionFreeComponents: string[];
+  cardVersion: number | null;
+  effectiveFrom: string | null;
+}
+
+export interface DriverRateCard extends RateCard {
+  rates: RateCardDetailItem[];
+}
+
+/**
+ * True when a failed payout request definitely did NOT create a payout on the server,
+ * so the stored idempotency key must be cleared immediately to avoid permanently locking
+ * the partner out of future withdrawals.
+ */
+export function shouldClearPendingPayoutKey(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status === null) return false;
+  if (error.status < 400 || error.status >= 500) return false;
+  // 408 Request Timeout has an uncertain server outcome — keep the key so retry is idempotent.
+  if (error.status === 408) return false;
+  // Preserve the key on 409 only when an identical payout is actively in flight.
+  if (error.status === 409 && error.code === 'PAYOUT_IN_PROGRESS') return false;
+  // All other 4xx business rejections (409 INSUFFICIENT_BALANCE, BANK_NOT_VERIFIED,
+  // PAYOUT_LIMIT_REACHED, 422 BELOW_MINIMUM_WITHDRAWAL / BELOW_MINIMUM_PAYOUT /
+  // IDEMPOTENCY_KEY_REUSED, 429, etc.) mean no payout was created — release the lock.
+  return true;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Formats "YYYY-MM-DD" → "11 Dec" cleanly without timezone shift. */
+function formatIsoDayLabel(isoDay: string): string {
+  const parts = isoDay.split('-');
+  if (parts.length !== 3) return isoDay.slice(5);
+  const monthIdx = Number(parts[1]) - 1;
+  const dayNum = Number(parts[2]);
+  if (!Number.isFinite(dayNum) || monthIdx < 0 || monthIdx > 11) return isoDay.slice(5);
+  return `${dayNum} ${MONTHS[monthIdx]}`;
+}
+
+/** Converts an ISO timestamp to local YYYY-MM-DD for matching summary date ranges. */
+function toLocalIsoDay(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 /** Completed trips, newest first: up to two pages of 100, as many as the earnings list holds. */
 async function completedTrips(signal?: AbortSignal): Promise<any[]> {
@@ -49,29 +116,99 @@ export const earningsApi = {
       signal,
     });
     const summary = res.summary;
-    // The period summary has no tip/priority totals; the per-trip items do, so add those up.
+    const fromDate = String(summary.from_date ?? '');
+    const toDate = String(summary.to_date ?? '');
+    // `summary.total_net_earnings` is the sum of per-trip net_amount; wallet incentives and
+    // referral credits are returned separately and are NOT included inside total_net_earnings.
+    const tripEarnings = Math.max(0, Number(summary.total_net_earnings) || 0);
+    const incentives = Math.max(0, Number(summary.incentives) || 0);
+    const referralEarnings = Math.max(0, Number(summary.referral_earnings) || 0);
+    const totalEarnings = tripEarnings + incentives + referralEarnings;
+
+    // `res.items` is unfiltered by period on the backend; clip to summary.from_date..to_date
+    // when computing fallback tip/priority totals.
+    const periodItems = ((res.items ?? []) as any[]).filter((item) => {
+      if (!fromDate || !toDate || !item.calculated_at) return true;
+      const day = toLocalIsoDay(String(item.calculated_at));
+      return day >= fromDate && day <= toDate;
+    });
     const sumItems = (field: 'priority_earning' | 'tip_earning') =>
-      ((res.items ?? []) as any[]).reduce((total, item) => total + (Number(item[field]) || 0), 0);
+      periodItems.reduce((total, item) => total + (Number(item[field]) || 0), 0);
+
     return {
       period,
-      from: summary.from_date,
-      to: summary.to_date,
-      trips: summary.trips_count,
-      totalEarnings: Number(summary.total_net_earnings),
-      tripEarnings: Number(summary.total_net_earnings) - Number(summary.incentives),
-      incentives: Number(summary.incentives),
-      cashCollected: Number(summary.cash_collected),
-      paidToFleet: Number(summary.paid_to_fleet ?? 0),
+      from: fromDate,
+      to: toDate,
+      trips: Number(summary.trips_count) || 0,
+      totalEarnings,
+      tripEarnings,
+      incentives,
+      cashCollected: Math.max(0, Number(summary.cash_collected) || 0),
+      paidToFleet: Math.max(0, Number(summary.paid_to_fleet ?? 0) || 0),
       priorityEarnings:
         Number(summary.priority_earning ?? summary.total_priority_earning ?? 0) ||
         sumItems('priority_earning'),
       tipEarnings:
         Number(summary.tip_earning ?? summary.total_tip_earning ?? 0) || sumItems('tip_earning'),
-      onlineMinutes: summary.online_minutes,
-      buckets: summary.daily.map((day: { date: string; amount: string | number }) => ({
-        label: day.date.slice(5),
-        amount: Number(day.amount),
+      onlineMinutes: summary.online_minutes ?? null,
+      buckets: (summary.daily ?? []).map((day: { date: string; amount: string | number }) => ({
+        label: formatIsoDayLabel(String(day.date)),
+        amount: Math.max(0, Number(day.amount) || 0),
       })),
+    };
+  },
+
+  getRateCard: async (signal?: AbortSignal): Promise<DriverRateCard> => {
+    const res = await request<any>({ url: '/partner/rate-card', signal });
+    const rawItems: any[] = Array.isArray(res?.items) ? res.items : [];
+    const rates: RateCardDetailItem[] = rawItems.map((item) => {
+      const distanceSlabs: RateCardDistanceSlab[] = Array.isArray(item.distance_slabs)
+        ? item.distance_slabs.map((slab: any) => ({
+            fromKm: Number(slab.from_km) || 0,
+            toKm: slab.to_km != null ? Number(slab.to_km) : null,
+            perKm: Number(slab.per_km) || 0,
+          }))
+        : [];
+      const night: RateCardNightWindow | null = item.night
+        ? {
+            start: String(item.night.start ?? ''),
+            end: String(item.night.end ?? ''),
+            percent: Number(item.night.percent) || 0,
+          }
+        : null;
+      const priorityPercent = item.priority_percent != null ? Number(item.priority_percent) : null;
+      return {
+        vehicleTypeCode: String(item.vehicle_type_code ?? ''),
+        vehicleTypeName: String(item.vehicle_type ?? item.vehicle_type_code ?? ''),
+        baseFare: Number(item.base_fare ?? 0) || 0,
+        baseDistanceKm: Number(item.km_included_in_base ?? 0) || 0,
+        perKmRate: distanceSlabs[0]?.perKm ?? 0,
+        minimumFare: Number(item.minimum_fare ?? 0) || 0,
+        freeWaitingMinutes: Number(item.waiting?.free_minutes ?? 0) || 0,
+        waitingRatePerMinute: Number(item.waiting?.per_minute ?? 0) || 0,
+        commissionPercent: item.commission_percent != null ? Number(item.commission_percent) : null,
+        nightMultiplier: night ? night.percent : null,
+        priorityFee: priorityPercent,
+        distanceSlabs,
+        extraStopFee: item.extra_stop_fee != null ? Number(item.extra_stop_fee) : null,
+        night,
+        priorityPercent,
+        cancellationCompPerKm:
+          item.cancellation?.driver_compensation_per_km != null
+            ? Number(item.cancellation.driver_compensation_per_km)
+            : null,
+        commissionFreeComponents: Array.isArray(item.commission_free_components)
+          ? item.commission_free_components.map(String)
+          : [],
+        cardVersion: item.card_version != null ? Number(item.card_version) : null,
+        effectiveFrom: item.effective_from ? String(item.effective_from) : null,
+      };
+    });
+    return {
+      marketCode: res?.market_code ?? null,
+      cityName: res?.city_name ?? null,
+      currency: rawItems[0]?.currency ?? 'INR',
+      rates,
     };
   },
 
@@ -83,14 +220,13 @@ export const earningsApi = {
     ]);
     return {
       balance: Number(res.balance),
-      ...(source === 'fleet' && res.minimum_balance != null
-        ? { minimumBalance: Number(res.minimum_balance) }
-        : {}),
-      transactions: txs.map((t: any) => ({
+      ...(res.minimum_balance != null ? { minimumBalance: Number(res.minimum_balance) } : {}),
+      transactions: (txs ?? []).map((t: any) => ({
         id: t.id,
         kind: t.kind,
         title: t.title,
         amount: Number(t.amount),
+        balanceAfter: t.balance_after != null ? Number(t.balance_after) : null,
         createdAt: t.created_at,
         // The backend's own transaction title already names the order; never invent a number from the id.
         orderNumber: null,
@@ -171,15 +307,7 @@ export const earningsApi = {
       });
       storage.remove(storageKey);
     } catch (error) {
-      // Preserve the key for uncertain outcomes so a retry cannot pay twice. "No transfers left"
-      // is a clear refusal (nothing was paid), so its key is dropped too.
-      if (
-        error instanceof ApiError &&
-        error.status !== null &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        (![408, 409, 429].includes(error.status) || error.code === 'PAYOUT_LIMIT_REACHED')
-      ) {
+      if (shouldClearPendingPayoutKey(error)) {
         storage.remove(storageKey);
       }
       throw error;

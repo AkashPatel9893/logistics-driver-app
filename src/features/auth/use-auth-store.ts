@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { authApi } from '@/lib/api/auth';
-import { setUnauthorizedHandler } from '@/lib/api/client';
+import { onTokenRefreshed, setUnauthorizedHandler } from '@/lib/api/client';
 import type { AuthSession, User } from '@/lib/api/models';
 import { queryClient } from '@/lib/api/api-provider';
 import {
@@ -13,6 +13,7 @@ import {
   setUser as persistUser,
   type TokenType,
 } from '@/lib/auth/utils';
+import { runSessionCleanup } from '@/lib/session-cleanup';
 import { kvStorage, STORAGE_KEYS } from '@/lib/storage';
 
 import { useRegistrationStore } from '@/features/registration/use-registration-store';
@@ -55,6 +56,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: () => {
     removeToken();
     persistUser(null);
+    // Clear any in-flight payout idempotency keys & job collect caches for this account.
+    for (const key of kvStorage.getAllKeys()) {
+      if (key.startsWith('pending_payout:') || key.startsWith('pending_fleet_payout:')) {
+        kvStorage.delete(key);
+      }
+    }
+    runSessionCleanup();
     // Drop every cached server response so the next account starts clean.
     queryClient.cancelQueries();
     queryClient.clear();
@@ -87,11 +95,11 @@ export const signOut = () => useAuthStore.getState().signOut();
 
 /**
  * The partner taps Log out: end the session on the server too, then sign out here. (signOut alone
- * is for a session the server already refused.)
+ * is for a session the server already refused.) Always reads the latest rotated token from storage.
  */
-export function logOut() {
-  const accessToken = useAuthStore.getState().token?.accessToken;
-  if (accessToken) void authApi.endSession(accessToken);
+export function logOut(allSessions = false) {
+  const accessToken = getToken()?.accessToken ?? useAuthStore.getState().token?.accessToken;
+  if (accessToken) void authApi.endSession(accessToken, allSessions);
   // The next person on this phone must not request a code for this number by mistake.
   kvStorage.delete(STORAGE_KEYS.CACHED_PHONE);
   signOut();
@@ -152,6 +160,13 @@ export async function refreshOnboardingStatus(): Promise<void> {
   }
 }
 export const hydrateAuth = () => useAuthStore.getState().hydrate();
+
+// Keep Zustand's token snapshot in sync whenever client.ts rotates the JWT pair.
+onTokenRefreshed((token) => {
+  if (useAuthStore.getState().status === 'signIn') {
+    useAuthStore.setState({ token });
+  }
+});
 
 // An expired/invalid session anywhere in the app returns the user to login.
 setUnauthorizedHandler(() => {

@@ -1,11 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { requestAutoStart } from '@/features/registration/next-step';
-import { useState } from 'react';
-
 import { Alert } from '@/lib/app-alert';
-
 import { getErrorMessage } from '@/lib/api/api-error';
 import { authApi } from '@/lib/api/auth';
 import { normalizePhoneInput } from '@/lib/format';
@@ -30,6 +29,7 @@ export function useOnboardingForm() {
   const [phone, setPhone] = useState(localDigits(user?.phone));
   const dobField = useDobField(user?.dob ?? '');
   const { dob } = dobField;
+  const [referralCode, setReferralCode] = useState('');
   const [validationErrors, setValidationErrors] = useState<FieldErrors>({});
   // Required consent: the account holder confirms they are 18 or older.
   const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
@@ -61,8 +61,18 @@ export function useOnboardingForm() {
     setPhone(normalizePhoneInput(text));
   };
 
+  const handleReferralCodeChange = (text: string) => {
+    setReferralCode(
+      text
+        .replace(/[^A-Za-z0-9_-]/g, '')
+        .toUpperCase()
+        .slice(0, 16),
+    );
+  };
+
   const handleSubmit = () => {
     if (updateProfile.isPending || !isAdultConfirmed) return;
+    void KeyboardController.dismiss();
     const result = driverProfileSchema.safeParse({ name, phone, dob });
     if (!result.success) {
       const errors: FieldErrors = {};
@@ -74,10 +84,12 @@ export function useOnboardingForm() {
       if (errors.dob) dobField.setError(errors.dob);
       return;
     }
+    const cleanReferral = referralCode.trim();
     updateProfile.mutate({
       ...result.data,
       marketCode: useCityStore.getState().city?.marketCode,
       ageConfirmed: true,
+      ...(cleanReferral ? { referralCode: cleanReferral } : {}),
     });
   };
 
@@ -85,6 +97,7 @@ export function useOnboardingForm() {
     name,
     phone,
     dob,
+    referralCode,
     isLoading: updateProfile.isPending,
     isAdultConfirmed,
     toggleAdultConfirmed: () => setIsAdultConfirmed((v) => !v),
@@ -93,6 +106,7 @@ export function useOnboardingForm() {
     validationErrors: { ...validationErrors, dob: dobField.error },
     handleNameChange,
     handlePhoneChange,
+    handleReferralCodeChange,
     handleDobChange: dobField.handleChange,
     handleDobBlur: dobField.handleBlur,
     handleSubmit,

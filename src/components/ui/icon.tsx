@@ -100,6 +100,23 @@ const ANDROID_ICON_REGISTRY = {
   'info.circle': { set: 'ionicons', name: 'information-circle-outline' },
   'person.text.rectangle': { set: 'ionicons', name: 'id-card-outline' },
   'person.crop.circle': { set: 'ionicons', name: 'person-circle-outline' },
+  sparkles: { set: 'ionicons', name: 'sparkles-outline' },
+  'paperplane.fill': { set: 'ionicons', name: 'send' },
+  'arrow.clockwise': { set: 'ionicons', name: 'refresh-outline' },
+  'doc.on.doc': { set: 'ionicons', name: 'copy-outline' },
+  'rectangle.portrait.and.arrow.right': { set: 'ionicons', name: 'log-out-outline' },
+  'exclamationmark.circle.fill': { set: 'ionicons', name: 'alert-circle' },
+  'checkmark.seal.fill': { set: 'ionicons', name: 'checkmark-done-circle' },
+  'wifi.slash': { set: 'ionicons', name: 'cloud-offline-outline' },
+  'creditcard.fill': { set: 'ionicons', name: 'card' },
+  'person.2.fill': { set: 'ionicons', name: 'people' },
+  'indianrupeesign.circle': { set: 'ionicons', name: 'cash-outline' },
+  'hand.raised.fill': { set: 'ionicons', name: 'hand-left' },
+  'list.bullet.rectangle': { set: 'ionicons', name: 'list-outline' },
+  'phone.badge.checkmark': { set: 'ionicons', name: 'call' },
+  'camera.viewfinder': { set: 'ionicons', name: 'scan-outline' },
+  headphones: { set: 'ionicons', name: 'headset-outline' },
+  'exclamationmark.shield.fill': { set: 'ionicons', name: 'shield-half' },
 } as const satisfies Record<string, AndroidGlyph>;
 
 export type IconName = keyof typeof ANDROID_ICON_REGISTRY;

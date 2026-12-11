@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
+import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { useTrips } from '@/hooks/use-earnings';
 import { formatRupees } from '@/lib/format';
 
@@ -37,9 +38,10 @@ function Figure({ label, value, onPress }: { label: string; value: string; onPre
 /** Today's earnings in one line; tap to open wallet balance and the last trip. */
 export function EarningsStrip({ earningsToday, tripsToday, walletBalance }: EarningsStripProps) {
   const router = useRouter();
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const [open, setOpen] = useState(false);
   // The last trip needs the trip list, so it is only fetched once the strip is opened.
-  const trips = useTrips({ enabled: open });
+  const trips = useTrips({ enabled: open && !isOwner });
   const last = trips.data
     ?.slice()
     .sort((a, b) => new Date(b.endedAt).getTime() - new Date(a.endedAt).getTime())[0];
@@ -74,22 +76,26 @@ export function EarningsStrip({ earningsToday, tripsToday, walletBalance }: Earn
         <AppView className="gap-3 px-3 pb-3">
           <AppView row className="gap-2">
             <Figure
-              label="Wallet balance"
+              label={isOwner ? 'Fleet wallet' : 'Wallet balance'}
               value={money(walletBalance)}
               onPress={() => router.push('/wallet')}
             />
-            <Figure
-              label="Last trip"
-              value={trips.isLoading ? '…' : last ? formatRupees(last.driverEarning) : '—'}
-              onPress={() => router.push('/(tabs)/orders')}
-            />
+            {!isOwner ? (
+              <Figure
+                label="Last trip"
+                value={trips.isLoading ? '…' : last ? formatRupees(last.driverEarning) : '—'}
+                onPress={() => router.push('/(tabs)/orders')}
+              />
+            ) : null}
           </AppView>
           <AppPressable
-            onPress={() => router.push('/earnings')}
+            onPress={() => router.push(isOwner ? '/wallet' : '/earnings')}
             className="items-center py-1"
             accessibilityRole="link"
           >
-            <AppText className="text-[13px] font-bold text-brand">View earnings</AppText>
+            <AppText className="text-[13px] font-bold text-brand">
+              {isOwner ? 'View fleet wallet' : 'View earnings'}
+            </AppText>
           </AppPressable>
         </AppView>
       ) : null}

@@ -2,7 +2,8 @@ import { useRouter } from 'expo-router';
 
 import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
 import type { DriverJob } from '@/lib/api/models';
-import { formatEarning, placeName } from '@/lib/format';
+import { formatRupees, placeName } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 import { JOB_STAGE_LABEL } from '../job-stage';
 
@@ -13,6 +14,8 @@ export interface ActiveDeliveryCardProps {
 
 export function ActiveDeliveryCard({ job, className = '' }: ActiveDeliveryCardProps) {
   const router = useRouter();
+  const { t } = useTranslation();
+  const totalFare = job.fare + job.tipTotal;
 
   return (
     <AppPressable
@@ -30,8 +33,7 @@ export function ActiveDeliveryCard({ job, className = '' }: ActiveDeliveryCardPr
           {placeName(job.pickup.label)} → {placeName(job.drop.label)}
         </AppText>
         <AppText className="mt-0.5 text-[12px] font-medium text-muted" numberOfLines={1}>
-          {JOB_STAGE_LABEL[job.status]} · {job.driverEarning !== null ? 'You earn ' : ''}
-          {formatEarning(job.driverEarning, job.fare, job.tipTotal)}
+          {JOB_STAGE_LABEL[job.status]} · {t('offer.totalFare')} {formatRupees(totalFare)}
         </AppText>
       </AppView>
 
