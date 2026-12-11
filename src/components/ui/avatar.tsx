@@ -55,7 +55,10 @@ export function Avatar({ name = '', source, size = 'md', className }: AvatarProp
         className,
       )}
     >
-      <AppText className={cn('font-bold text-avatar-foreground', sizeClasses.text)}>
+      <AppText
+        maxFontSizeMultiplier={1.05}
+        className={cn('font-bold text-avatar-foreground', sizeClasses.text)}
+      >
         {getInitials(name) || '?'}
       </AppText>
     </AppView>

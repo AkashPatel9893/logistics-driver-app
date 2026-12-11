@@ -175,6 +175,7 @@ export function LanguagePill({
       <Icon name="globe" size={14} tone={isOnBrand ? 'brand-foreground' : 'brand'} />
       <AppText
         numberOfLines={1}
+        maxFontSizeMultiplier={1.1}
         className={cn(
           'text-xs font-semibold',
           isOnBrand ? 'text-brand-foreground' : 'text-foreground',

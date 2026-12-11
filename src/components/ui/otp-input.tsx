@@ -47,7 +47,9 @@ function OtpCell({ char, isActive, isCursorVisible }: OtpCellProps) {
       )}
     >
       {char ? (
-        <AppText className="text-[28px] font-bold">{char}</AppText>
+        <AppText maxFontSizeMultiplier={1.1} className="text-[28px] font-bold">
+          {char}
+        </AppText>
       ) : isActive ? (
         <AppView className={cn('h-7 w-[2px] rounded-full', isCursorVisible && 'bg-brand')} />
       ) : (

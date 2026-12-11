@@ -71,7 +71,9 @@ export function LoginScreen() {
             textContentType="telephoneNumber"
             leading={
               <AppView row className="mr-2 items-center gap-1.5">
-                <AppText className="text-[18px]">🇮🇳</AppText>
+                <AppText allowFontScaling={false} className="text-[18px]">
+                  🇮🇳
+                </AppText>
                 <AppText className="text-[15px] font-bold text-foreground">+91</AppText>
               </AppView>
             }

@@ -104,3 +104,30 @@
 - **Open Blockers / Handoff Notes:**
   - Native Android rebuild (`pnpm android`) is needed to bake updated `AndroidManifest.xml` (`configChanges`), Kotlin `BubbleView.kt` (`"TOTAL FARE"`), and white launcher icons into the installed APK.
   - Items still awaiting backend work remain tracked in `../TODO.md` & `../BACKEND_TODO.md` (bank `rejection_reason`, `PUT /auth/device` push tokens, `DriverProfile.preferred_language`, driver-rates-customer endpoint, POD `photo_upload_id`, and Admin CMS PR #31 KYC evidence panel).
+
+---
+
+## CP-20261212-002 — Ported Customer App 85%–120% Responsive Font-Scaling Logic & Android Fabric Line-Height Fix
+
+- **Timestamp:** 2026-12-12 02:18 IST
+- **Agent / API / Author:** Antigravity (Conversation `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-001`
+- **Work Summary:**
+  - Ported the exact Uber-style 85%–120% font-scaling logic (`MIN_FONT_SCALE = 0.85`, `MAX_FONT_SCALE = 1.2`) and RN 0.88 Android Fabric `lineHeight` workaround from `logistics-app` into `logistics-driver-app`'s core UI primitives.
+  - Added full Tailwind named size (`text-xs`..`text-5xl`), arbitrary pixel size (`text-[Npx]`), `leading-*`/`leading-[Npx]`, and inline `style.fontSize`/`lineHeight` resolution (`classTypeStyle` + `useFontScaleLimits`) plus Android `includeFontPadding: false` in `AppText` and `AppTextInput`.
+  - Migrated `TextField` from raw `TextInput` to `AppTextInput` with `min-h-14`/`min-h-12`; switched `Button` heights to `min-h-*` + `shrink` text; disabled vector glyph scaling (`allowFontScaling={false}`) in `Icon` so Android max font scale never blows up icons; tightened `maxFontSizeMultiplier` in `OtpInput` (`1.1`), `Avatar` (`1.05`), `LanguagePill` (`1.1`), and `FloatingTabBar` (`1.1`); made `HeroBanner` compact at large font sizes (`fontScale > 1.15`) and froze flag emoji scaling in `LoginScreen`.
+- **Files Touched / Created:**
+  - `src/components/ui/app-text.tsx` — Added `MIN_FONT_SCALE`, `MAX_FONT_SCALE`, `classTypeStyle`, `useFontScaleLimits`, and Android `includeFontPadding: false`.
+  - `src/components/ui/app-text-input.tsx` — Wired `useFontScaleLimits` (single-line safe without `lineHeight: undefined` on Android Fabric), `textAlignVertical`, and `includeFontPadding: false`.
+  - `src/components/ui/text-field.tsx` — Switched raw `TextInput` to `AppTextInput` and `h-14` → `min-h-14`.
+  - `src/components/ui/button.tsx` — Switched fixed `h-*` → `min-h-*` + `py-*` and added `shrink` on button text.
+  - `src/components/ui/icon.tsx` — Added `allowFontScaling={false}` on `Ionicons` and `MaterialCommunityIcons`.
+  - `src/components/ui/otp-input.tsx`, `avatar.tsx`, `language-sheet.tsx`, `src/components/floating-tab-bar.tsx` — Added compact `maxFontSizeMultiplier` bounds.
+  - `src/features/auth/components/hero-banner.tsx`, `src/features/auth/screens/login-screen.tsx` — Compact hero on `fontScale > 1.15` / short screens + `allowFontScaling={false}` on flag emoji.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:**
+  - `pnpm run format && pnpm run typecheck && pnpm run lint:strict && pnpm run format:check` → **PASS (0 errors, 0 warnings)**.
+  - Live Android QA on `emulator-5554` (`com.ryno.driver.app`) at **`font_scale 2.0` (200% Max)** and **`font_scale 0.8` (80% Min)** (restored to `1.0` after): verified signed-in Driver Home screen scales cleanly within 85%–120% with zero icon blow-up, zero giant line gaps, zero truncation, and clean 3-button nav spacing.
+- **Open Blockers / Handoff Notes:** None.

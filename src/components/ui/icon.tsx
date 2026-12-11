@@ -142,7 +142,14 @@ export function Icon({ name, size = 20, tone = 'foreground', color, weight }: Ic
 
   const glyph: AndroidGlyph = ANDROID_ICON_REGISTRY[name];
   if (glyph.set === 'material-community') {
-    return <MaterialCommunityIcons name={glyph.name} size={size} color={tintColor} />;
+    return (
+      <MaterialCommunityIcons
+        name={glyph.name}
+        size={size}
+        color={tintColor}
+        allowFontScaling={false}
+      />
+    );
   }
-  return <Ionicons name={glyph.name} size={size} color={tintColor} />;
+  return <Ionicons name={glyph.name} size={size} color={tintColor} allowFontScaling={false} />;
 }

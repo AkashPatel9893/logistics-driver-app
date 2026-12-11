@@ -1,5 +1,12 @@
 import type { ComponentPropsWithRef } from 'react';
-import { Text } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
 
 import { cn } from '@/lib/cn';
 
@@ -22,6 +29,172 @@ const VARIANT_CLASSES: Record<TextVariant, string> = {
   code: 'rounded bg-surface-muted p-1 font-mono text-xs text-foreground-secondary',
 };
 
-export function AppText({ variant = 'body', className, ...props }: AppTextProps) {
-  return <Text className={cn(VARIANT_CLASSES[variant], className)} {...props} />;
+/**
+ * Text follows the phone's text size setting, like Uber (matching the Customer App): bigger or
+ * smaller, but strictly within 85%–120% of the design so min or max system text settings can't
+ * break layouts. Outside that range we turn React Native's scaling off and scale both fontSize
+ * and lineHeight ourselves. That enforces the 85% floor (RN has no minFontSizeMultiplier) AND
+ * works around RN 0.88 Android Fabric's TextAttributeProps bug where lineHeight/letterSpacing
+ * scale by the raw system fontScale instead of maxFontSizeMultiplier, causing giant line gaps at
+ * max font size.
+ */
+export const MIN_FONT_SCALE = 0.85;
+export const MAX_FONT_SCALE = 1.2;
+
+/** Standard Tailwind text scale (size + default lineHeight in px). */
+const TAILWIND_TEXT_SCALE: Record<string, { size: number; lineHeight: number }> = {
+  xs: { size: 12, lineHeight: 16 },
+  sm: { size: 14, lineHeight: 20 },
+  base: { size: 16, lineHeight: 24 },
+  lg: { size: 18, lineHeight: 28 },
+  xl: { size: 20, lineHeight: 28 },
+  '2xl': { size: 24, lineHeight: 32 },
+  '3xl': { size: 30, lineHeight: 36 },
+  '4xl': { size: 36, lineHeight: 40 },
+  '5xl': { size: 48, lineHeight: 52 },
+};
+
+const LEADING_MULTIPLIERS: Record<string, number> = {
+  none: 1,
+  tight: 1.25,
+  snug: 1.375,
+  normal: 1.5,
+  relaxed: 1.625,
+  loose: 2,
+};
+
+function parseLeadingToken(token: string, size: number): number | null {
+  if (token in LEADING_MULTIPLIERS) return Math.round(size * LEADING_MULTIPLIERS[token]);
+  const arbitrary = /^\[(\d+(?:\.\d+)?)px\]$/.exec(token);
+  if (arbitrary) return Number(arbitrary[1]);
+  const numeric = /^(\d+(?:\.\d+)?)$/.exec(token);
+  if (numeric) return Number(numeric[1]) * 4;
+  return null;
+}
+
+/**
+ * Extracts the resolved base `size` and `lineHeight` from a Tailwind class list (named scale
+ * `text-sm`, arbitrary `text-[15px]`, `text-sm/5`, `leading-*`) and optional inline `style`.
+ */
+export function classTypeStyle(
+  classes: string,
+  style?: StyleProp<TextStyle>,
+  fallbackSize?: number,
+): { size: number; lineHeight: number } | null {
+  let size: number | null = null;
+  let lineHeight: number | null = null;
+  let explicitLeading: string | null = null;
+
+  for (const token of classes.split(/\s+/)) {
+    if (!token) continue;
+    if (token.startsWith('text-')) {
+      const raw = token.slice(5);
+      const slashIdx = raw.indexOf('/');
+      const sizePart = slashIdx >= 0 ? raw.slice(0, slashIdx) : raw;
+      const inlineLeading = slashIdx >= 0 ? raw.slice(slashIdx + 1) : null;
+
+      if (sizePart in TAILWIND_TEXT_SCALE) {
+        const entry = TAILWIND_TEXT_SCALE[sizePart];
+        size = entry.size;
+        lineHeight = entry.lineHeight;
+        if (inlineLeading) explicitLeading = inlineLeading;
+      } else {
+        const arbitrary = /^\[(\d+(?:\.\d+)?)px\]$/.exec(sizePart);
+        if (arbitrary) {
+          size = Number(arbitrary[1]);
+          lineHeight = Math.round(size * 1.35);
+          if (inlineLeading) explicitLeading = inlineLeading;
+        }
+      }
+    } else if (token.startsWith('leading-')) {
+      explicitLeading = token.slice(8);
+    }
+  }
+
+  const flat = style ? StyleSheet.flatten(style) : undefined;
+  if (typeof flat?.fontSize === 'number' && flat.fontSize > 0) {
+    size = flat.fontSize;
+    lineHeight =
+      typeof flat.lineHeight === 'number' && flat.lineHeight > 0
+        ? flat.lineHeight
+        : Math.round(size * 1.35);
+  } else if (typeof flat?.lineHeight === 'number' && flat.lineHeight > 0) {
+    lineHeight = flat.lineHeight;
+  }
+
+  const resolvedSize = size ?? fallbackSize ?? null;
+  if (resolvedSize === null) return null;
+
+  let resolvedLineHeight = lineHeight ?? Math.round(resolvedSize * 1.35);
+  if (explicitLeading && !(typeof flat?.lineHeight === 'number' && flat.lineHeight > 0)) {
+    const parsed = parseLeadingToken(explicitLeading, resolvedSize);
+    if (parsed !== null) resolvedLineHeight = parsed;
+  }
+
+  return { size: resolvedSize, lineHeight: resolvedLineHeight };
+}
+
+export interface FontScaleOptions {
+  maxScale?: number | null;
+  allowFontScaling?: boolean;
+  style?: StyleProp<TextStyle>;
+  fallbackSize?: number;
+  /** Omit lineHeight from the clamped style (used for single-line TextInputs). */
+  omitLineHeight?: boolean;
+}
+
+/**
+ * Returns RN font-scaling props plus an explicit clamped fontSize/lineHeight style whenever the
+ * device's system fontScale sits outside `[MIN_FONT_SCALE, maxScale]`.
+ */
+export function useFontScaleLimits(classes: string, options?: FontScaleOptions) {
+  const { fontScale } = useWindowDimensions();
+  if (options?.allowFontScaling === false) {
+    return { props: { allowFontScaling: false as const }, style: null };
+  }
+  const maxScale =
+    options?.maxScale !== undefined && options.maxScale !== null && options.maxScale >= 1
+      ? options.maxScale
+      : MAX_FONT_SCALE;
+  if (fontScale >= MIN_FONT_SCALE && fontScale <= maxScale) {
+    return { props: { maxFontSizeMultiplier: maxScale }, style: null };
+  }
+  const clamped = fontScale < MIN_FONT_SCALE ? MIN_FONT_SCALE : maxScale;
+  const type = classTypeStyle(classes, options?.style, options?.fallbackSize);
+  if (!type) {
+    return { props: { allowFontScaling: false as const }, style: null };
+  }
+  return {
+    props: { allowFontScaling: false as const },
+    style: options?.omitLineHeight
+      ? { fontSize: type.size * clamped }
+      : { fontSize: type.size * clamped, lineHeight: type.lineHeight * clamped },
+  };
+}
+
+const ANDROID_TEXT_RESET = Platform.OS === 'android' ? { includeFontPadding: false } : null;
+
+export function AppText({
+  variant = 'body',
+  className,
+  style,
+  maxFontSizeMultiplier,
+  allowFontScaling,
+  ...props
+}: AppTextProps) {
+  const mergedClasses = cn(VARIANT_CLASSES[variant], className);
+  const scale = useFontScaleLimits(mergedClasses, {
+    maxScale: maxFontSizeMultiplier,
+    allowFontScaling,
+    style,
+  });
+
+  return (
+    <Text
+      {...props}
+      {...scale.props}
+      className={mergedClasses}
+      style={[ANDROID_TEXT_RESET, style, scale.style]}
+    />
+  );
 }

@@ -55,9 +55,9 @@ const VARIANTS: Record<ButtonVariant, { container: string; text: string; spinner
 };
 
 const SIZES: Record<ButtonSize, { container: string; text: string }> = {
-  sm: { container: 'h-10 px-4 rounded-xl', text: 'text-sm' },
-  md: { container: 'h-12 px-5 rounded-2xl', text: 'text-base' },
-  lg: { container: 'h-14 px-6 rounded-2xl', text: 'text-base' },
+  sm: { container: 'min-h-10 px-4 py-2 rounded-xl', text: 'text-sm' },
+  md: { container: 'min-h-12 px-5 py-2.5 rounded-2xl', text: 'text-base' },
+  lg: { container: 'min-h-14 px-6 py-3 rounded-2xl', text: 'text-base' },
   icon: { container: 'h-11 w-11 rounded-2xl items-center justify-center', text: 'text-base' },
 };
 
@@ -96,7 +96,9 @@ export function Button({
       ) : (
         <>
           {leftIcon}
-          <AppText className={cn('text-center', SIZES[size].text, styles.text, textClassName)}>
+          <AppText
+            className={cn('shrink text-center', SIZES[size].text, styles.text, textClassName)}
+          >
             {label}
           </AppText>
           {rightIcon}

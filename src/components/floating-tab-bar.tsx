@@ -90,6 +90,7 @@ function TabButton({ tab, label, isActive, onPress }: TabButtonProps) {
       />
       <AppText
         numberOfLines={1}
+        maxFontSizeMultiplier={1.1}
         className={cn(
           'mt-0.5 text-[11px]',
           isActive ? 'font-semibold text-brand' : tab.inactiveLabelClassName,
