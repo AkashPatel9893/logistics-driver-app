@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { cn } from '@/lib/cn';
+import { resolveSansFontFamily, TYPE_SCALE, type TypeStyle } from '@/theme/typography';
 
 export type TextVariant =
   'display' | 'title' | 'heading' | 'subtitle' | 'body' | 'caption' | 'muted' | 'code';
@@ -19,14 +20,14 @@ export interface AppTextProps extends ComponentPropsWithRef<typeof Text> {
 }
 
 const VARIANT_CLASSES: Record<TextVariant, string> = {
-  display: 'text-3xl font-black tracking-tight text-foreground',
-  title: 'text-2xl font-extrabold tracking-tight text-foreground',
-  heading: 'text-xl font-bold text-foreground',
-  subtitle: 'text-base font-semibold text-foreground-emphasis',
-  body: 'text-base font-normal text-foreground',
-  caption: 'text-sm font-medium text-foreground-tertiary',
-  muted: 'text-sm font-normal text-muted',
-  code: 'rounded bg-surface-muted p-1 font-mono text-xs text-foreground-secondary',
+  display: 'text-heading-md font-bold tracking-tight text-foreground',
+  title: 'text-heading-sm font-bold tracking-tight text-foreground',
+  heading: 'text-heading-xs font-bold text-foreground',
+  subtitle: 'text-label-md font-semibold text-foreground-emphasis',
+  body: 'text-paragraph-md font-normal text-foreground',
+  caption: 'text-label-sm font-medium text-foreground-tertiary',
+  muted: 'text-paragraph-sm font-normal text-muted',
+  code: 'rounded bg-surface-muted p-1 font-mono text-label-xs text-foreground-secondary',
 };
 
 /**
@@ -41,7 +42,7 @@ const VARIANT_CLASSES: Record<TextVariant, string> = {
 export const MIN_FONT_SCALE = 0.85;
 export const MAX_FONT_SCALE = 1.2;
 
-/** Standard Tailwind text scale (size + default lineHeight in px). */
+/** Standard Tailwind fallback sizes while screens transition to semantic TYPE_SCALE tokens. */
 const TAILWIND_TEXT_SCALE: Record<string, { size: number; lineHeight: number }> = {
   xs: { size: 12, lineHeight: 16 },
   sm: { size: 14, lineHeight: 20 },
@@ -73,8 +74,9 @@ function parseLeadingToken(token: string, size: number): number | null {
 }
 
 /**
- * Extracts the resolved base `size` and `lineHeight` from a Tailwind class list (named scale
- * `text-sm`, arbitrary `text-[15px]`, `text-sm/5`, `leading-*`) and optional inline `style`.
+ * Extracts the resolved base `size` and `lineHeight` from a class list (Uber Base `TYPE_SCALE`
+ * tokens like `text-label-md`, standard Tailwind `text-sm`, arbitrary `text-[15px]`, `leading-*`)
+ * and optional inline `style`.
  */
 export function classTypeStyle(
   classes: string,
@@ -93,7 +95,12 @@ export function classTypeStyle(
       const sizePart = slashIdx >= 0 ? raw.slice(0, slashIdx) : raw;
       const inlineLeading = slashIdx >= 0 ? raw.slice(slashIdx + 1) : null;
 
-      if (sizePart in TAILWIND_TEXT_SCALE) {
+      if (sizePart in TYPE_SCALE) {
+        const entry = TYPE_SCALE[sizePart as TypeStyle];
+        size = entry.size;
+        lineHeight = entry.lineHeight;
+        if (inlineLeading) explicitLeading = inlineLeading;
+      } else if (sizePart in TAILWIND_TEXT_SCALE) {
         const entry = TAILWIND_TEXT_SCALE[sizePart];
         size = entry.size;
         lineHeight = entry.lineHeight;
@@ -183,6 +190,7 @@ export function AppText({
   ...props
 }: AppTextProps) {
   const mergedClasses = cn(VARIANT_CLASSES[variant], className);
+  const fontFamily = variant === 'code' ? undefined : resolveSansFontFamily(mergedClasses);
   const scale = useFontScaleLimits(mergedClasses, {
     maxScale: maxFontSizeMultiplier,
     allowFontScaling,
@@ -194,7 +202,12 @@ export function AppText({
       {...props}
       {...scale.props}
       className={mergedClasses}
-      style={[ANDROID_TEXT_RESET, style, scale.style]}
+      style={[
+        ANDROID_TEXT_RESET,
+        fontFamily ? { fontFamily, fontWeight: 'normal' } : null,
+        style,
+        scale.style,
+      ]}
     />
   );
 }

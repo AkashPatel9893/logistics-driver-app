@@ -359,7 +359,7 @@ export function IdentityScreen() {
         accessibilityState={{ selected }}
         className={cn(
           'flex-1 flex-row items-center gap-2.5 rounded-[14px] px-3 py-2.5',
-          selected ? 'bg-card shadow-sm' : 'bg-transparent',
+          selected ? 'bg-surface shadow-card-subtle' : 'bg-transparent',
         )}
       >
         <AppView className="flex-1">
@@ -386,9 +386,9 @@ export function IdentityScreen() {
         accessibilityState={{ expanded: showSample }}
         className="flex-row items-center gap-2 self-start py-1"
       >
-        <Icon name="questionmark.circle" size={16} color="#2563eb" />
-        <AppText className="text-[13px] font-semibold text-[#2563eb]">Where do I find it?</AppText>
-        <Icon name={showSample ? 'chevron.up' : 'chevron.down'} size={14} color="#2563eb" />
+        <Icon name="questionmark.circle" size={16} tone="brand" />
+        <AppText className="text-[13px] font-semibold text-brand">Where do I find it?</AppText>
+        <Icon name={showSample ? 'chevron.up' : 'chevron.down'} size={14} tone="brand" />
       </AppPressable>
       {showSample ? <DocumentPreview kind={kind} caption={caption} /> : null}
     </>
@@ -435,14 +435,14 @@ export function IdentityScreen() {
           ) : current?.verificationSource === 'DIGILOCKER' ? (
             <AppView
               row
-              className="items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"
+              className="items-center gap-3 rounded-2xl border border-success/30 bg-success-soft p-4"
             >
-              <Icon name="checkmark.seal.fill" size={22} color="#059669" />
+              <Icon name="checkmark.seal.fill" size={22} tone="success" />
               <AppView className="flex-1">
-                <AppText className="text-[14px] font-extrabold text-emerald-700 dark:text-emerald-400">
+                <AppText className="text-[14px] font-extrabold text-success">
                   Verified via DigiLocker
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] text-emerald-700/80 dark:text-emerald-300">
+                <AppText className="mt-0.5 text-[12px] text-foreground-secondary">
                   Your Aadhaar details are verified directly from DigiLocker.
                 </AppText>
               </AppView>
@@ -451,9 +451,9 @@ export function IdentityScreen() {
         ) : isAadhaar ? (
           <>
             {/* Instant Aadhaar via DigiLocker */}
-            <AppView className="gap-3.5 rounded-[24px] border border-brand/30 bg-card p-4 shadow-sm">
+            <AppView className="gap-3.5 rounded-[24px] border border-brand-border bg-surface p-4 shadow-card-subtle">
               <AppView row className="items-start gap-3">
-                <AppView className="size-11 items-center justify-center rounded-2xl bg-brand/10">
+                <AppView className="size-11 items-center justify-center rounded-2xl bg-brand-soft">
                   <Icon name="checkmark.shield.fill" size={22} tone="brand" />
                 </AppView>
                 <AppView className="flex-1">
@@ -473,8 +473,8 @@ export function IdentityScreen() {
                     className={cn(
                       'items-start gap-2.5 rounded-2xl border p-3.5',
                       digilockerSession?.status === 'VERIFIED'
-                        ? 'border-emerald-500/30 bg-emerald-500/10'
-                        : 'border-amber-500/30 bg-amber-500/10',
+                        ? 'border-success/30 bg-success-soft'
+                        : 'border-warning/30 bg-warning-soft',
                     )}
                   >
                     <Icon
@@ -482,14 +482,12 @@ export function IdentityScreen() {
                         digilockerSession?.status === 'VERIFIED' ? 'checkmark.seal.fill' : 'clock'
                       }
                       size={18}
-                      color={digilockerSession?.status === 'VERIFIED' ? '#059669' : '#d97706'}
+                      tone={digilockerSession?.status === 'VERIFIED' ? 'success' : 'warning'}
                     />
                     <AppText
                       className={cn(
                         'flex-1 text-[13px] font-semibold leading-[18px]',
-                        digilockerSession?.status === 'VERIFIED'
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-amber-700 dark:text-amber-400',
+                        digilockerSession?.status === 'VERIFIED' ? 'text-success' : 'text-warning',
                       )}
                     >
                       {digilockerSession?.status === 'VERIFIED'
@@ -513,7 +511,7 @@ export function IdentityScreen() {
                     }}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: digilockerConsent }}
-                    className="flex-row items-start gap-3 rounded-2xl border border-border bg-surface p-3"
+                    className="flex-row items-start gap-3 rounded-2xl border border-border bg-surface-muted p-3"
                   >
                     <AppView
                       className={cn(
@@ -533,10 +531,10 @@ export function IdentityScreen() {
                   {digilockerError ? (
                     <AppView
                       row
-                      className="items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3"
+                      className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
                     >
-                      <Icon name="exclamationmark.circle.fill" size={16} color="#dc2626" />
-                      <AppText className="flex-1 text-[12px] leading-[17px] text-red-700 dark:text-red-400">
+                      <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
+                      <AppText className="flex-1 text-[12px] leading-[17px] text-danger">
                         {digilockerError}
                       </AppText>
                     </AppView>

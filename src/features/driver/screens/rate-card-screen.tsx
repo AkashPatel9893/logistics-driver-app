@@ -1,11 +1,11 @@
 import {
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
   AppText,
   AppView,
-  Button,
-  Icon,
+  EmptyState,
+  SkeletonCardList,
+  StatusTag,
 } from '@/components/ui';
 import { useRateCard } from '@/hooks/use-earnings';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -17,11 +17,30 @@ import { SetupScreenLayout } from '../components/setup-screen-layout';
 import { VehicleImage } from '../components/vehicle-image';
 
 const COMPONENT_LABEL: Record<string, string> = {
-  TIP: 'tips',
-  TOLL: 'tolls',
-  PARKING: 'parking',
-  WAITING_CHARGE: 'waiting',
+  BASE_FARE: 'Base fare',
+  DISTANCE_FARE: 'Distance fare',
+  TIME_FARE: 'Ride time',
+  WAITING_CHARGE: 'Waiting',
+  EXTRA_STOP: 'Extra stops',
+  NIGHT_CHARGE: 'Night charge',
+  SURGE: 'Surge',
+  PRIORITY_FEE: 'Priority fee',
+  MINIMUM_FARE_TOPUP: 'Min fare top-up',
+  PARKING: 'Parking',
+  TOLL: 'Tolls',
+  TIP: 'Tips',
+  PLATFORM_FEE: 'Handling fee',
+  TAX: 'GST / tax',
+  DISCOUNT: 'Discounts',
+  ROUNDING: 'Rounding',
 };
+
+function formatComponentName(code: string): string {
+  const mapped = COMPONENT_LABEL[code];
+  if (mapped) return mapped;
+  const clean = code.replace(/_/g, ' ').toLowerCase();
+  return clean ? `${clean[0].toUpperCase()}${clean.slice(1)}` : code;
+}
 
 function formatKm(km: number): string {
   return Number.isInteger(km) ? String(km) : km.toFixed(1);
@@ -41,13 +60,13 @@ function RateRow({
   return (
     <AppView
       row
-      className={`items-start justify-between gap-3 py-3 ${first ? '' : 'border-t border-border/60'}`}
+      className={`items-start justify-between gap-3 py-3 ${first ? '' : 'border-t border-divider'}`}
     >
-      <AppView className="flex-1">
-        <AppText className="text-[14px] font-medium text-foreground">{label}</AppText>
-        {hint ? <AppText className="mt-0.5 text-[12px] text-muted">{hint}</AppText> : null}
+      <AppView className="min-w-0 flex-1">
+        <AppText className="text-label-sm font-semibold text-foreground">{label}</AppText>
+        {hint ? <AppText className="mt-0.5 text-label-xs text-muted">{hint}</AppText> : null}
       </AppView>
-      <AppText className="text-right text-[14px] font-extrabold tabular-nums text-foreground">
+      <AppText className="text-right text-label-sm font-extrabold tabular-nums text-foreground">
         {value}
       </AppText>
     </AppView>
@@ -55,39 +74,42 @@ function RateRow({
 }
 
 function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
-  const freeItems = rate.commissionFreeComponents
-    .map((c) => COMPONENT_LABEL[c] ?? c.replace(/_/g, ' ').toLowerCase())
-    .filter(Boolean);
+  const excludedComponents =
+    rate.commissionBase && rate.commissionBase.excluded.length > 0
+      ? rate.commissionBase.excluded
+      : rate.commissionFreeComponents;
+  const includedComponents = rate.commissionBase?.included ?? [];
+  const neverDriverComponents = rate.commissionBase?.neverDriver ?? [];
+  const hasCustomerCharges =
+    (rate.gstPercent != null && rate.gstPercent > 0) ||
+    (rate.handlingFee != null && rate.handlingFee > 0);
 
   return (
-    <AppView className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+    <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
       <AppView
         row
-        className="items-center gap-3.5 border-b border-border/70 bg-surface-muted px-4 py-4"
+        className="items-center gap-3.5 border-b border-divider bg-surface-muted px-4 py-4"
       >
-        <AppView className="h-14 w-18 items-center justify-center overflow-hidden rounded-2xl border border-border/40 bg-card px-1.5">
+        <AppView className="h-14 w-18 items-center justify-center overflow-hidden rounded-2xl border border-divider bg-surface px-1.5">
           <VehicleImage
             imageUrl={null}
             type={rate.vehicleTypeCode || rate.vehicleTypeName}
             className="h-12 w-16"
           />
         </AppView>
-        <AppView className="flex-1">
-          <AppText className="text-[18px] font-black text-foreground">
+        <AppView className="min-w-0 flex-1">
+          <AppText className="text-heading-xs font-extrabold text-foreground" numberOfLines={1}>
             {rate.vehicleTypeName}
           </AppText>
           {rate.effectiveFrom ? (
-            <AppText className="mt-0.5 text-[12px] text-muted">
+            <AppText className="mt-0.5 text-label-xs text-muted">
               Effective from {formatShortDate(rate.effectiveFrom)}
+              {rate.cardVersion != null ? ` · v${rate.cardVersion}` : ''}
             </AppText>
           ) : null}
         </AppView>
         {rate.commissionPercent != null ? (
-          <AppView className="rounded-full bg-brand/10 px-3 py-1">
-            <AppText className="text-[12px] font-extrabold text-brand">
-              {rate.commissionPercent}% fee
-            </AppText>
-          </AppView>
+          <StatusTag label={`${rate.commissionPercent}% fee`} tone="brand" />
         ) : null}
       </AppView>
 
@@ -126,6 +148,14 @@ function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
             value={`${formatRupees(rate.perKmRate)}/km`}
           />
         )}
+
+        {rate.perMinuteRate != null && rate.perMinuteRate > 0 ? (
+          <RateRow
+            label="Ride time rate"
+            hint="Charged per minute during the trip"
+            value={`${formatRupees(rate.perMinuteRate)}/min`}
+          />
+        ) : null}
 
         {rate.minimumFare > 0 ? (
           <RateRow label="Minimum fare" value={formatRupees(rate.minimumFare)} />
@@ -174,11 +204,84 @@ function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
         {rate.commissionPercent != null ? (
           <RateRow
             label="Platform commission"
-            hint={freeItems.length > 0 ? `No commission on ${freeItems.join(' and ')}` : undefined}
+            hint={
+              excludedComponents.length > 0
+                ? `0% commission on ${excludedComponents.map(formatComponentName).join(' and ')}`
+                : undefined
+            }
             value={`${rate.commissionPercent}%`}
           />
         ) : null}
+
+        {hasCustomerCharges ? (
+          <>
+            {rate.gstPercent != null && rate.gstPercent > 0 ? (
+              <RateRow
+                label="GST (customer tax)"
+                hint="Paid by customer · never deducted from your earning"
+                value={`${rate.gstPercent}%`}
+              />
+            ) : null}
+            {rate.handlingFee != null && rate.handlingFee > 0 ? (
+              <RateRow
+                label="Handling fee (customer)"
+                hint="Customer platform fee · not part of driver fare"
+                value={formatRupees(rate.handlingFee)}
+              />
+            ) : null}
+          </>
+        ) : null}
       </AppView>
+
+      {excludedComponents.length > 0 ||
+      includedComponents.length > 0 ||
+      neverDriverComponents.length > 0 ? (
+        <AppView className="gap-3 border-t border-divider bg-surface-muted/60 px-4 py-3.5">
+          <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
+            Commission breakdown
+          </AppText>
+
+          {excludedComponents.length > 0 ? (
+            <AppView className="gap-1.5">
+              <AppText className="text-label-xs font-semibold text-foreground-secondary">
+                0% commission (100% yours)
+              </AppText>
+              <AppView row className="flex-wrap gap-1.5">
+                {excludedComponents.map((code) => (
+                  <StatusTag
+                    key={code}
+                    label={formatComponentName(code)}
+                    tone="success"
+                    icon="checkmark.circle.fill"
+                  />
+                ))}
+              </AppView>
+            </AppView>
+          ) : null}
+
+          {includedComponents.length > 0 ? (
+            <AppView className="gap-0.5">
+              <AppText className="text-label-xs font-semibold text-foreground-secondary">
+                Commission applies to
+              </AppText>
+              <AppText className="text-label-xs text-muted">
+                {includedComponents.map(formatComponentName).join(' · ')}
+              </AppText>
+            </AppView>
+          ) : null}
+
+          {neverDriverComponents.length > 0 ? (
+            <AppView className="gap-0.5">
+              <AppText className="text-label-xs font-semibold text-foreground-secondary">
+                Customer-side only (never deducted from you)
+              </AppText>
+              <AppText className="text-label-xs text-muted">
+                {neverDriverComponents.map(formatComponentName).join(' · ')}
+              </AppText>
+            </AppView>
+          ) : null}
+        </AppView>
+      ) : null}
     </AppView>
   );
 }
@@ -201,38 +304,24 @@ export function RateCardScreen() {
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >
-        {query.isLoading ? (
-          <AppView className="items-center py-12">
-            <AppSpinner size="large" />
-          </AppView>
-        ) : null}
+        {query.isLoading ? <SkeletonCardList count={2} withBody /> : null}
 
         {query.isError ? (
-          <AppView className="items-center gap-3 rounded-3xl border border-border bg-card p-6">
-            <AppText className="text-center text-[14px] text-muted">
-              Could not load your rate card.
-            </AppText>
-            <Button
-              label={t('common.retry')}
-              variant="outline"
-              size="sm"
-              onPress={() => void query.refetch()}
-            />
-          </AppView>
+          <EmptyState
+            icon="exclamationmark.circle.fill"
+            title="Could not load your rate card"
+            description="Check your connection and try again."
+            actionLabel={t('common.retry')}
+            onAction={() => void query.refetch()}
+          />
         ) : null}
 
         {query.isSuccess && rates.length === 0 ? (
-          <AppView className="items-center rounded-3xl border border-dashed border-border bg-card p-8">
-            <AppView className="h-16 w-16 items-center justify-center rounded-2xl bg-brand/10">
-              <Icon name="list.bullet.rectangle" size={30} tone="brand" />
-            </AppView>
-            <AppText className="mt-4 text-center text-[16px] font-extrabold text-foreground">
-              No active rate card yet
-            </AppText>
-            <AppText className="mt-1 text-center text-[13px] leading-5 text-muted">
-              Your city&apos;s fare card will appear here once your vehicle is approved and active.
-            </AppText>
-          </AppView>
+          <EmptyState
+            icon="list.bullet.rectangle"
+            title="No active rate card yet"
+            description="Your city's fare card will appear here once your vehicle is approved and active."
+          />
         ) : null}
 
         {rates.map((rate) => (

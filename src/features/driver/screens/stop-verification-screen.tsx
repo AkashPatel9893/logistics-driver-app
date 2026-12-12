@@ -13,10 +13,11 @@ import {
   AppView,
   Avatar,
   Button,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
-  LiquidGlassBackButton,
   OtpInput,
+  ScreenHeader,
 } from '@/components/ui';
 import { OptionSheet } from '@/components/ui/option-sheet';
 import { useTripStatusSocket } from '@/hooks/use-driver-realtime';
@@ -238,20 +239,15 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
   };
 
   return (
-    <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
+    <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView style={{ paddingTop: Math.max(insets.top, 12) + 4 }} className="px-5 pb-3">
-        <AppView row className="items-center gap-3">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-          <AppView className="flex-1">
-            <AppText className="text-[22px] font-black tracking-tight text-foreground">
-              {isWaypoint ? 'Complete waypoint' : copy.title}
-            </AppText>
-            <AppText className="text-[13px] font-medium text-muted">Order #{job.number}</AppText>
-          </AppView>
-        </AppView>
-      </AppView>
+      <ScreenHeader
+        title={isWaypoint ? 'Complete waypoint' : copy.title}
+        subtitle={`Order #${job.number}`}
+        onBack={() => goBack(router)}
+        variant="transparent"
+      />
 
       <AppKeyboardAvoidingView>
         <AppScrollView
@@ -263,14 +259,14 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           {/* Who the driver is meeting, with the call one tap away. */}
           <AppView
             row
-            className="items-center gap-3 rounded-2xl border border-border/80 bg-card p-3.5"
+            className="items-center gap-3 rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle"
           >
             <Avatar name={contact.name} size="md" />
-            <AppView className="flex-1">
-              <AppText numberOfLines={1} className="text-[15px] font-bold text-foreground">
+            <AppView className="min-w-0 flex-1">
+              <AppText numberOfLines={1} className="text-label-md font-bold text-foreground">
                 {contact.name}
               </AppText>
-              <AppText numberOfLines={1} className="text-[12px] text-muted">
+              <AppText numberOfLines={1} className="text-label-xs text-muted">
                 {stop === 'pickup' ? 'Sender' : 'Receiver'} ·{' '}
                 {stop === 'pickup' ? job.pickup.label : job.drop.label}
               </AppText>
@@ -278,9 +274,10 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
             <AppPressable
               onPress={() => Linking.openURL(`tel:${contact.phone}`)}
               accessibilityLabel={`Call ${contact.name}`}
+              pressScale={0.94}
               className="size-11 items-center justify-center rounded-full bg-brand"
             >
-              <Icon name="phone.fill" size={18} color="#ffffff" />
+              <Icon name="phone.fill" size={18} tone="brand-foreground" />
             </AppPressable>
           </AppView>
 
@@ -296,14 +293,14 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           ) : null}
 
           {isWaypoint ? (
-            <AppView className="items-center gap-2.5 rounded-[24px] border border-border/80 bg-card px-5 py-5 shadow-sm">
+            <AppView className="items-center gap-2.5 rounded-3xl border border-divider bg-surface px-5 py-5 shadow-card-subtle">
               <AppView className="size-12 items-center justify-center rounded-full bg-brand-soft">
                 <Icon name="checkmark.circle.fill" size={24} tone="brand" />
               </AppView>
-              <AppText className="text-center text-[17px] font-black text-foreground">
+              <AppText className="text-center text-label-lg font-bold text-foreground">
                 Intermediate stop handover
               </AppText>
-              <AppText className="text-center text-[13px] leading-5 text-muted">
+              <AppText className="text-center text-paragraph-sm text-muted">
                 No OTP or payment is collected at this waypoint. Confirm once loading or unloading
                 at this stop is finished.
               </AppText>
@@ -312,23 +309,23 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                 disabled={failStop.isPending}
                 className="min-h-11 justify-center px-2"
               >
-                <AppText className="text-[13px] font-semibold text-error">
+                <AppText className="text-label-sm font-semibold text-danger">
                   {failStop.isPending ? 'Updating…' : "Can't complete this stop?"}
                 </AppText>
               </AppPressable>
             </AppView>
           ) : (
-            <AppView className="items-center gap-3 rounded-[24px] border border-border/80 bg-card px-4 py-5 shadow-sm">
-              <AppText className="text-center text-[17px] font-black text-foreground">
+            <AppView className="items-center gap-3 rounded-3xl border border-divider bg-surface px-4 py-5 shadow-card-subtle">
+              <AppText className="text-center text-label-lg font-bold text-foreground">
                 Enter {stop === 'pickup' ? 'pickup' : 'delivery'} code
               </AppText>
-              <AppText className="text-center text-[13px] leading-5 text-muted">
+              <AppText className="text-center text-paragraph-sm text-muted">
                 {stop === 'pickup'
                   ? `Ask ${firstName} for the 4-digit code in their RYNO app.`
                   : `Ask ${firstName} for the 4-digit delivery code. The sender shares it in their RYNO app or by message.`}
               </AppText>
               {otpError ? (
-                <AppText className="text-center text-[13px] font-medium text-error">
+                <AppText className="text-center text-paragraph-sm font-medium text-danger">
                   {otpError}
                 </AppText>
               ) : null}
@@ -346,7 +343,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                 }}
               />
               <AppPressable onPress={showCodeHelp} hitSlop={8} className="py-1">
-                <AppText className="text-[13px] font-semibold text-brand">
+                <AppText className="text-label-sm font-semibold text-brand">
                   Customer can&apos;t find the code?
                 </AppText>
               </AppPressable>
@@ -356,7 +353,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                   disabled={resend.isPending}
                   className="min-h-11 justify-center px-2"
                 >
-                  <AppText className="text-[13px] font-semibold text-brand">
+                  <AppText className="text-label-sm font-semibold text-brand">
                     {resend.isPending ? 'Sending…' : 'Resend code to receiver'}
                   </AppText>
                 </AppPressable>
@@ -367,7 +364,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                   disabled={failStop.isPending}
                   className="min-h-11 justify-center px-2"
                 >
-                  <AppText className="text-[13px] font-semibold text-error">
+                  <AppText className="text-label-sm font-semibold text-danger">
                     {failStop.isPending ? 'Updating…' : "Can't deliver this parcel?"}
                   </AppText>
                 </AppPressable>
@@ -376,7 +373,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           )}
 
           <AppView className="gap-2">
-            <AppText className="px-1 text-[12px] font-bold uppercase tracking-wider text-muted">
+            <AppText className="px-1 text-label-xs font-bold uppercase tracking-wider text-muted">
               Optional · recommended
             </AppText>
             <PhotoUploadBox
@@ -394,7 +391,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
         {/* Pinned footer with Android 3-button nav safe-area clearance */}
         <AppView
           style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
-          className="gap-2 border-t border-border/60 bg-[#FBFBFC] px-5 pt-3 dark:bg-background"
+          className="gap-2 border-t border-divider bg-background px-5 pt-3"
         >
           {paymentDue ? (
             <AppView row className="items-center justify-center gap-1.5">
@@ -403,21 +400,20 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                 size={14}
                 tone="icon-subtle"
               />
-              <AppText className="text-[12px] font-semibold text-muted">
+              <AppText className="text-label-xs font-semibold text-muted">
                 Next: collect {formatRupees(job.payment.amount)}{' '}
                 {job.payment.chosenMethod === 'UPI' ? 'by UPI' : 'in cash'}
               </AppText>
             </AppView>
           ) : null}
           <Button
-            variant="brand"
+            variant="primary"
+            shape="pill"
             label={isWaypoint ? 'Complete stop' : paymentDue ? 'Verify code' : copy.cta}
             onPress={() => handleConfirm()}
             loading={verify.isPending}
             disabled={photo.uploading || (!isWaypoint && otp.length < 4)}
             size="lg"
-            className="rounded-full shadow-lg shadow-brand/25"
-            textClassName="font-extrabold text-[16px]"
           />
         </AppView>
       </AppKeyboardAvoidingView>
@@ -499,44 +495,46 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
   const displayAmount = current.payment.amount > 0 ? current.payment.amount : current.fare;
 
   return (
-    <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
+    <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView style={{ paddingTop: Math.max(insets.top, 12) + 4 }} className="px-5 pb-3">
-        <AppText className="text-[22px] font-black tracking-tight text-foreground">
-          {t('trip.collectPayment')}
-        </AppText>
-        <AppText className="text-[13px] font-medium text-muted">Order #{job.number}</AppText>
-      </AppView>
+      <ScreenHeader
+        title={t('trip.collectPayment')}
+        subtitle={`Order #${job.number}`}
+        variant="transparent"
+      />
 
       <AppScrollView
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 24 }}
         contentContainerClassName="gap-4 px-5 pt-1"
         showsVerticalScrollIndicator={false}
       >
-        <AppView row className="items-center gap-2 rounded-2xl bg-emerald-500/10 px-3.5 py-3">
-          <Icon name="checkmark.circle.fill" size={16} color="#10b981" />
-          <AppText className="text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
+        <AppView row className="items-center gap-2 rounded-2xl bg-success-soft px-3.5 py-3">
+          <Icon name="checkmark.circle.fill" size={16} tone="success" />
+          <AppText className="text-label-sm font-bold text-success">
             {stop === 'pickup' ? 'Pickup' : 'Delivery'} code verified
           </AppText>
         </AppView>
 
-        <AppView className="items-center rounded-[24px] border border-border/80 bg-card px-5 py-6 shadow-sm">
+        <AppView className="items-center rounded-3xl border border-divider bg-surface px-5 py-6 shadow-card-subtle">
           {isCollected ? (
-            <AppView className="mb-3 size-14 items-center justify-center rounded-full bg-emerald-500/15">
-              <Icon name="checkmark" size={26} color="#10b981" />
+            <AppView className="mb-3 size-14 items-center justify-center rounded-full bg-success-soft">
+              <Icon name="checkmark" size={26} tone="success" />
             </AppView>
           ) : null}
-          <AppText className="text-[13px] font-semibold text-muted">
+          <AppText className="text-label-sm font-semibold text-muted">
             {isCollected
               ? `Received from ${payerName} via ${collectedOnline ? 'UPI / online' : 'cash'}`
               : `Collect from ${payerName}`}
           </AppText>
-          <AppText className="mt-1 text-[40px] font-black tracking-tight text-foreground">
+          <AppText
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="mt-1 text-heading-xxl font-extrabold tracking-tight text-foreground"
+          >
             {formatRupees(displayAmount)}
           </AppText>
           {isCollected ? null : (
-            <AppText className="mt-2 text-center text-[12px] text-muted">
+            <AppText className="mt-2 text-center text-paragraph-xs text-muted">
               {current.payment.chosenMethod === 'UPI'
                 ? 'Customer chose UPI: the QR is below.'
                 : 'Count the cash before you confirm.'}
@@ -554,7 +552,7 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
             onPress={() => router.push('/support')}
             className="min-h-11 items-center justify-center"
           >
-            <AppText className="text-[14px] font-semibold text-brand">
+            <AppText className="text-label-sm font-semibold text-brand">
               Having trouble collecting payment? Get help
             </AppText>
           </AppPressable>
@@ -562,7 +560,7 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
       </AppScrollView>
 
       {isCollected ? (
-        <AppView className="absolute inset-0 items-center justify-center bg-[#FBFBFC] dark:bg-background">
+        <AppView className="absolute inset-0 items-center justify-center bg-background">
           <AppSpinner size="large" />
         </AppView>
       ) : null}
@@ -590,16 +588,12 @@ function StopVerificationScreen({ stop }: { stop: Stop }) {
         {isLoading ? (
           <AppSpinner size="large" />
         ) : (
-          <>
-            <AppText className="text-center text-[16px] font-bold text-foreground">
-              Nothing to verify here right now.
-            </AppText>
-            <Button
-              label="Back to trip"
-              className="mt-5"
-              onPress={() => router.replace(job ? '/active-delivery' : '/home')}
-            />
-          </>
+          <EmptyState
+            icon="checkmark.circle.fill"
+            title="Nothing to verify here right now."
+            actionLabel="Back to trip"
+            onAction={() => router.replace(job ? '/active-delivery' : '/home')}
+          />
         )}
       </AppView>
     );

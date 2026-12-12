@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef } from 'react';
 import { Platform, TextInput, type TextInputInstance } from 'react-native';
 
 import { cn } from '@/lib/cn';
+import { resolveSansFontFamily } from '@/theme/typography';
 
 import { useFontScaleLimits } from './app-text';
 
@@ -25,6 +26,7 @@ export function AppTextInput({
   ...props
 }: AppTextInputProps) {
   const mergedClasses = cn('text-foreground', className);
+  const fontFamily = resolveSansFontFamily(mergedClasses);
   const isMultiline = Boolean(props.multiline);
   const scale = useFontScaleLimits(mergedClasses, {
     maxScale: maxFontSizeMultiplier,
@@ -47,6 +49,7 @@ export function AppTextInput({
       className={mergedClasses}
       style={[
         ANDROID_INPUT_RESET,
+        fontFamily ? { fontFamily, fontWeight: 'normal' } : null,
         style,
         scale.style,
         Platform.OS === 'ios' && !isMultiline ? { lineHeight: undefined } : null,

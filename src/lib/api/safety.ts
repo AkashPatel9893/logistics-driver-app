@@ -44,7 +44,9 @@ function optionalPosition() {
   return {
     latitude: fix.latitude,
     longitude: fix.longitude,
-    ...(fix.speedKmph != null && fix.speedKmph >= 0 ? { speed_kph: fix.speedKmph } : {}),
+    ...(fix.speedKmph != null && Number.isFinite(fix.speedKmph) && fix.speedKmph >= 0
+      ? { speed_kph: Math.min(300, fix.speedKmph) }
+      : {}),
   };
 }
 

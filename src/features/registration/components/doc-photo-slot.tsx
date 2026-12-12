@@ -22,10 +22,10 @@ export function DocPhotoSlot({ title, hint, uri, onPick, disabled }: DocPhotoSlo
         <AppImage source={{ uri }} contentFit="cover" className="h-full w-full" />
         <AppView
           row
-          className="absolute right-3 top-3 gap-1.5 rounded-full bg-white/95 px-3 py-1.5 shadow-sm"
+          className="absolute right-3 top-3 gap-1.5 rounded-full bg-surface/95 px-3 py-1.5 shadow-card-subtle"
         >
-          <Icon name="pencil" size={13} color="#2563eb" />
-          <AppText className="text-[12px] font-bold text-[#2563eb]">Retake</AppText>
+          <Icon name="pencil" size={13} tone="brand" />
+          <AppText className="text-[12px] font-bold text-brand">Retake</AppText>
         </AppView>
         <AppView className="absolute bottom-0 left-0 right-0 bg-black/45 px-3 py-1.5">
           <AppText className="text-[12px] font-semibold text-white">{title}</AppText>

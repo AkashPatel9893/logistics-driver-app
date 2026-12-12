@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { AppPressable, AppText, AppView, Button, Icon } from '@/components/ui';
+import { AppPressable, AppText, AppView, Button, Icon, StatusTag } from '@/components/ui';
 import { useCountdown } from '@/hooks/use-countdown';
 import type { JobOffer } from '@/lib/api/models';
 import { formatDistance, formatMinutes, formatRupees, placeName } from '@/lib/format';
@@ -27,15 +27,13 @@ export function offerAreaLabel(areaLabel: string | null | undefined, fullLabel: 
 /** Priority booking: pinned at top of offer lists with a crisp orange badge. */
 export function PriorityBadge({ onDark = false }: { onDark?: boolean }) {
   const { t } = useTranslation();
+  if (!onDark) {
+    return <StatusTag label={t('offer.priority')} tone="brand" emphasis="solid" icon="bolt.fill" />;
+  }
   return (
-    <AppView
-      row
-      className={`items-center gap-1 rounded-full px-2.5 py-0.5 ${onDark ? 'bg-white' : 'bg-brand'}`}
-    >
-      <Icon name="bolt.fill" size={11} color={onDark ? '#FF5A1F' : '#ffffff'} />
-      <AppText
-        className={`text-[10.5px] font-extrabold uppercase tracking-wide ${onDark ? 'text-brand' : 'text-white'}`}
-      >
+    <AppView row className="items-center gap-1 rounded-full bg-surface px-2.5 py-0.5">
+      <Icon name="bolt.fill" size={11} tone="brand" />
+      <AppText className="text-label-xs font-bold uppercase tracking-wide text-brand">
         {t('offer.priority')}
       </AppText>
     </AppView>
@@ -44,17 +42,13 @@ export function PriorityBadge({ onDark = false }: { onDark?: boolean }) {
 
 /** The customer added a tip. The amount is folded into the single Total fare figure. */
 export function TipBadge({ onDark = false }: { onDark?: boolean }) {
+  if (!onDark) {
+    return <StatusTag label="Tip included" tone="success" icon="gift.fill" />;
+  }
   return (
-    <AppView
-      row
-      className={`items-center gap-1 rounded-full px-2.5 py-0.5 ${onDark ? 'bg-white/20' : 'bg-emerald-500/15'}`}
-    >
-      <Icon name="gift.fill" size={11} color={onDark ? '#ffffff' : '#059669'} />
-      <AppText
-        className={`text-[10.5px] font-extrabold ${onDark ? 'text-white' : 'text-emerald-700 dark:text-emerald-400'}`}
-      >
-        Tip included
-      </AppText>
+    <AppView row className="items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5">
+      <Icon name="gift.fill" size={11} tone="brand-foreground" />
+      <AppText className="text-label-xs font-bold text-brand-foreground">Tip included</AppText>
     </AppView>
   );
 }
@@ -89,51 +83,43 @@ export function DeliveryRequestCard({
 
   const cardBody = (
     <AppView
-      className={`overflow-hidden rounded-[22px] border bg-card shadow-sm ${
-        offer.isPriority ? 'border-2 border-brand' : 'border-border/80'
+      className={`overflow-hidden rounded-2xl border bg-surface shadow-card-subtle ${
+        offer.isPriority ? 'border-2 border-brand' : 'border-divider'
       } ${className}`}
     >
       {/* Inline countdown bar pinned inside the top edge of this card */}
-      <AppView className="h-1 w-full bg-border/60">
+      <AppView className="h-1 w-full bg-surface-muted">
         <AppView
           style={{ width: `${progressPct}%` }}
-          className={`h-full ${isUrgent ? 'bg-red-500' : 'bg-brand'}`}
+          className={`h-full ${isUrgent ? 'bg-danger' : 'bg-brand'}`}
         />
       </AppView>
 
       <AppView className={compact ? 'px-3.5 pb-3 pt-2.5' : 'px-4 pb-3.5 pt-3'}>
-        {/* Top row: badges + order meta on left, countdown pill + Total fare on right */}
+        {/* Top row: badges + order meta on left, Total fare on right */}
         <AppView row className="items-start justify-between gap-2">
-          <AppView className="flex-1 gap-1">
+          <AppView className="min-w-0 flex-1 gap-1.5">
             <AppView row className="flex-wrap items-center gap-1.5">
               {offer.isPriority ? <PriorityBadge /> : null}
               {offer.tipAmount > 0 ? <TipBadge /> : null}
-              <AppView
-                row
-                className={`items-center gap-1 rounded-full px-2 py-0.5 ${
-                  isUrgent ? 'bg-red-500/15' : 'bg-brand-soft'
-                }`}
-              >
-                <Icon name="clock" size={11} color={isUrgent ? '#dc2626' : '#ea580c'} />
-                <AppText
-                  style={{ fontVariant: ['tabular-nums'] }}
-                  className={`text-[11px] font-extrabold ${isUrgent ? 'text-red-600' : 'text-brand'}`}
-                >
-                  {t('offer.expiresIn', { seconds: secondsLeft })}
-                </AppText>
-              </AppView>
+              <StatusTag
+                label={t('offer.expiresIn', { seconds: secondsLeft })}
+                tone={isUrgent ? 'danger' : 'brand'}
+                icon="clock"
+              />
             </AppView>
-            <AppText className="text-[12.5px] font-semibold text-muted" numberOfLines={1}>
+            <AppText className="text-label-xs font-semibold text-muted" numberOfLines={1}>
               {[offer.vehicle.name, `#${offer.orderNumber}`].filter(Boolean).join(' · ')}
             </AppText>
           </AppView>
 
           <AppView className="items-end">
-            <AppText className="text-[10px] font-bold uppercase tracking-wider text-muted">
+            <AppText className="text-label-xs font-semibold uppercase tracking-wider text-muted">
               {t('offer.totalFare')}
             </AppText>
             <AppText
-              className={`${compact ? 'text-[22px]' : 'text-[24px]'} font-black leading-tight text-foreground`}
+              style={{ fontVariant: ['tabular-nums'] }}
+              className={`${compact ? 'text-heading-xs' : 'text-heading-sm'} font-extrabold text-foreground`}
             >
               {formatRupees(totalFare)}
             </AppText>
@@ -141,31 +127,30 @@ export function DeliveryRequestCard({
         </AppView>
 
         {/* Compact route: neighbourhood / area privacy labels only */}
-        <AppView className={compact ? 'my-2 gap-1.5' : 'my-2.5 gap-2'}>
+        <AppView className={compact ? 'my-2.5 gap-1.5' : 'my-3 gap-2'}>
           <AppView row className="items-center gap-2.5">
-            <AppView className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <AppText className="flex-1 text-[13.5px] font-bold text-foreground" numberOfLines={1}>
+            <AppView className="size-2.5 rounded-full bg-pickup" />
+            <AppText className="flex-1 text-label-sm font-bold text-foreground" numberOfLines={1}>
               {pickupArea}
             </AppText>
           </AppView>
           <AppView row className="items-center gap-2.5">
-            <AppView className="h-2.5 w-2.5 rounded-full bg-brand" />
-            <AppText className="flex-1 text-[13.5px] font-bold text-foreground" numberOfLines={1}>
+            <AppView className="size-2.5 rounded-full bg-brand" />
+            <AppText className="flex-1 text-label-sm font-bold text-foreground" numberOfLines={1}>
               {dropArea}
             </AppText>
             {offer.extraStops > 0 ? (
-              <AppView className="rounded-full bg-surface-muted px-2 py-0.5">
-                <AppText className="text-[10.5px] font-bold text-muted">
-                  +{offer.extraStops} {offer.extraStops === 1 ? 'stop' : 'stops'}
-                </AppText>
-              </AppView>
+              <StatusTag
+                label={`+${offer.extraStops} ${offer.extraStops === 1 ? 'stop' : 'stops'}`}
+                tone="neutral"
+              />
             ) : null}
           </AppView>
         </AppView>
 
         {/* Meta strip: distances + payment mode pill */}
         <AppView row className="items-center justify-between gap-2">
-          <AppText className="flex-1 text-[12px] font-medium text-muted" numberOfLines={1}>
+          <AppText className="flex-1 text-label-xs font-medium text-muted" numberOfLines={1}>
             {[
               offer.pickupDistanceKm !== null
                 ? `${formatDistance(offer.pickupDistanceKm)} away`
@@ -176,22 +161,10 @@ export function DeliveryRequestCard({
               .filter(Boolean)
               .join(' · ')}
           </AppText>
-          <AppView
-            className={`rounded-full px-2.5 py-0.5 ${isCash ? 'bg-amber-500/15' : 'bg-emerald-500/15'}`}
-          >
-            <AppText
-              className={`text-[11px] font-bold ${
-                isCash
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-emerald-700 dark:text-emerald-400'
-              }`}
-            >
-              {paymentLabel}
-            </AppText>
-          </AppView>
+          <StatusTag label={paymentLabel} tone={isCash ? 'warning' : 'success'} />
           {!onAccept && onOpen ? (
             <AppView row className="items-center gap-0.5">
-              <AppText className="text-[12.5px] font-bold text-brand">View</AppText>
+              <AppText className="text-label-xs font-bold text-brand">View</AppText>
               <Icon name="chevron.right" size={13} tone="brand" />
             </AppView>
           ) : null}
@@ -199,27 +172,24 @@ export function DeliveryRequestCard({
 
         {/* Direct queue actions when rendered inside IncomingJobScreen */}
         {onAccept && onDecline ? (
-          <AppView row className="mt-2.5 gap-2">
-            <AppPressable
-              onPress={() => onDecline(offer)}
+          <AppView row className="mt-3 gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
+              label={t('offer.decline')}
               disabled={accepting}
-              pressScale={0.96}
-              accessibilityRole="button"
               accessibilityLabel={`${t('offer.decline')} order ${offer.orderNumber}`}
-              className="items-center justify-center rounded-full border border-border bg-background px-4 py-2.5 active:bg-neutral-100 dark:active:bg-neutral-800"
-            >
-              <AppText className="text-[13px] font-bold text-foreground">
-                {t('offer.decline')}
-              </AppText>
-            </AppPressable>
+              onPress={() => onDecline(offer)}
+            />
             <Button
               label={t('offer.accept')}
-              variant="brand"
+              variant="primary"
               size="sm"
+              shape="pill"
               loading={accepting}
               onPress={() => onAccept(offer)}
-              className="flex-1 rounded-full"
-              textClassName="font-extrabold text-[13.5px]"
+              className="flex-1"
             />
           </AppView>
         ) : null}

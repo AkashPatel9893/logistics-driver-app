@@ -12,17 +12,20 @@ import {
   AppView,
   Button,
   Icon,
+  StatusTag,
+  type StatusTagTone,
 } from '@/components/ui';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { getErrorMessage } from '@/lib/api/api-error';
+import { eligibilityMessages } from '@/lib/api/eligibility-reason';
 import { useTranslation } from '@/lib/i18n';
 
 import { SubmittedPhotos } from '../components';
 import { readSubmittedPhoto } from '../drafts';
 import { documentState, findDocument, type StepState } from '../registration-steps';
-import { useDriverDocuments } from '../use-registration';
+import { useDriverDocuments, usePartnerEligibility } from '../use-registration';
 
 interface DocumentEntry {
   /** Backend document type. */
@@ -61,30 +64,13 @@ const DOCUMENTS: DocumentEntry[] = [
   },
 ];
 
-const BADGES: Record<StepState, { label: string; box: string; text: string }> = {
-  todo: { label: 'Not added', box: 'bg-surface-muted', text: 'text-muted' },
-  selected: { label: 'Added', box: 'bg-surface-muted', text: 'text-muted' },
-  review: {
-    label: 'In review',
-    box: 'bg-amber-500/15',
-    text: 'text-amber-700 dark:text-amber-400',
-  },
-  verified: {
-    label: 'Verified',
-    box: 'bg-emerald-500/15',
-    text: 'text-emerald-700 dark:text-emerald-400',
-  },
-  rejected: { label: 'Fix needed', box: 'bg-red-500/15', text: 'text-red-600 dark:text-red-400' },
+const BADGES: Record<StepState, { label: string; tone: StatusTagTone }> = {
+  todo: { label: 'Not added', tone: 'neutral' },
+  selected: { label: 'Added', tone: 'neutral' },
+  review: { label: 'In review', tone: 'warning' },
+  verified: { label: 'Verified', tone: 'success' },
+  rejected: { label: 'Fix needed', tone: 'danger' },
 };
-
-function StatusBadge({ state }: { state: StepState }) {
-  const badge = BADGES[state];
-  return (
-    <AppView className={`rounded-full px-3 py-1 ${badge.box}`}>
-      <AppText className={`text-[12px] font-bold ${badge.text}`}>{badge.label}</AppText>
-    </AppView>
-  );
-}
 
 /** The documents on file, each with its status, signed photo thumbnails, and Update button. */
 export function MyDocumentsScreen() {
@@ -93,16 +79,23 @@ export function MyDocumentsScreen() {
   const { t } = useTranslation();
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const { data: docs, isPending, isError, error, refetch } = useDriverDocuments();
+  const { data: eligibility, refetch: refetchEligibility } = usePartnerEligibility();
 
   const { refreshing, refresh } = usePullToRefresh();
-  const onRefresh = () => void refresh(() => Promise.all([refetch({ throwOnError: true })]));
+  const onRefresh = () =>
+    void refresh(() =>
+      Promise.all([refetch({ throwOnError: true }), refetchEligibility({ throwOnError: true })]),
+    );
 
   // Back from an update: show the new status.
   useFocusEffect(
     useCallback(() => {
       void refetch();
-    }, [refetch]),
+      void refetchEligibility();
+    }, [refetch, refetchEligibility]),
   );
+
+  const warningMessages = eligibilityMessages(eligibility?.warnings ?? []);
 
   // A fleet owner is not asked for a licence; it is listed only if they sent one.
   // A rider's profile photo is on My profile.
@@ -143,10 +136,27 @@ export function MyDocumentsScreen() {
           </AppView>
         ) : null}
 
+        {warningMessages.length > 0 ? (
+          <AppView className="gap-1.5 rounded-2xl border border-warning/30 bg-warning-soft p-4">
+            <AppView row className="items-center gap-2">
+              <Icon name="exclamationmark.triangle.fill" size={16} tone="warning" />
+              <AppText className="text-[13px] font-extrabold text-warning">
+                Upcoming requirement
+              </AppText>
+            </AppView>
+            {warningMessages.map((msg) => (
+              <AppText key={msg} className="text-[12px] leading-4 text-foreground-secondary">
+                • {msg}
+              </AppText>
+            ))}
+          </AppView>
+        ) : null}
+
         {docs
           ? entries.map((entry) => {
               const doc = findDocument(docs, entry.type);
               const state = documentState(doc?.status);
+              const badge = BADGES[state];
               const localFront = entry.photoKeys[0] ? readSubmittedPhoto(entry.photoKeys[0]) : null;
               const localBack = entry.photoKeys[1] ? readSubmittedPhoto(entry.photoKeys[1]) : null;
               // Prefer backend signed URLs so partners switching/reinstalling phones see thumbnails.
@@ -175,7 +185,7 @@ export function MyDocumentsScreen() {
               return (
                 <AppView
                   key={entry.type}
-                  className="gap-3 rounded-2xl border border-border/80 bg-surface p-4"
+                  className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle"
                 >
                   <AppView row className="items-start justify-between gap-3">
                     <AppView className="flex-1">
@@ -188,13 +198,19 @@ export function MyDocumentsScreen() {
                         </AppText>
                       ) : null}
                     </AppView>
-                    <StatusBadge state={state} />
+                    <StatusTag label={badge.label} tone={badge.tone} />
                   </AppView>
 
                   {state === 'rejected' && doc?.rejectionReason ? (
-                    <AppText className="text-[13px] text-red-600 dark:text-red-400">
-                      {doc.rejectionReason}
-                    </AppText>
+                    <AppView
+                      row
+                      className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
+                    >
+                      <Icon name="exclamationmark.circle.fill" size={15} tone="danger" />
+                      <AppText className="flex-1 text-[12px] font-medium leading-4 text-danger">
+                        {doc.rejectionReason}
+                      </AppText>
+                    </AppView>
                   ) : null}
 
                   {photos.some(Boolean) ? (
@@ -202,10 +218,10 @@ export function MyDocumentsScreen() {
                   ) : verifiedDigitally ? (
                     <AppView
                       row
-                      className="items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2"
+                      className="items-center gap-2 rounded-xl border border-success/25 bg-success-soft px-3 py-2"
                     >
-                      <Icon name="checkmark.seal.fill" size={16} color="#059669" />
-                      <AppText className="flex-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      <Icon name="checkmark.seal.fill" size={16} tone="success" />
+                      <AppText className="flex-1 text-[12px] font-semibold text-success">
                         {doc?.verificationSource === 'DIGILOCKER'
                           ? 'Verified digitally via DigiLocker'
                           : 'Verified digitally with government records'}

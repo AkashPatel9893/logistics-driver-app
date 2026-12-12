@@ -8,9 +8,11 @@ import {
   AppText,
   AppView,
   Button,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
-  LiquidGlassBackButton,
+  ScreenHeader,
+  StatusTag,
 } from '@/components/ui';
 import { OptionSheet } from '@/components/ui/option-sheet';
 import {
@@ -30,6 +32,7 @@ import { formatDistance, formatMinutes, formatRupees } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 import { haptics } from '@/lib/haptics';
 import { useTranslation } from '@/lib/i18n';
+import { playRideAlert, stopRideAlert } from '@/lib/ride-alert-sound';
 
 const IGNORED_REASON = 'Ignored';
 const DECLINE_REASONS = ['Too far from me', 'Low fare', 'Vehicle not suitable', 'Taking a break'];
@@ -37,8 +40,8 @@ const DECLINE_REASONS = ['Too far from me', 'Low fare', 'Vehicle not suitable', 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <AppView className="flex-1 items-center">
-      <AppText className="text-[15px] font-black text-foreground">{value}</AppText>
-      <AppText className="mt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+      <AppText className="text-label-md font-bold text-foreground">{value}</AppText>
+      <AppText className="mt-0.5 text-label-xs font-semibold uppercase tracking-wider text-muted">
         {label}
       </AppText>
     </AppView>
@@ -48,12 +51,12 @@ function Stat({ label, value }: { label: string; value: string }) {
 function StopRow({ tone, title, subtitle }: { tone: string; title: string; subtitle: string }) {
   return (
     <AppView row className="items-start gap-3">
-      <AppView className={`mt-1.5 h-3 w-3 rounded-full ${tone}`} />
-      <AppView className="flex-1">
-        <AppText className="text-[15px] font-bold text-foreground" numberOfLines={2}>
+      <AppView className={`mt-1.5 size-3 rounded-full ${tone}`} />
+      <AppView className="min-w-0 flex-1">
+        <AppText className="text-label-md font-bold text-foreground" numberOfLines={2}>
           {title}
         </AppText>
-        <AppText className="mt-0.5 text-[12px] text-muted" numberOfLines={1}>
+        <AppText className="mt-0.5 text-label-xs text-muted" numberOfLines={1}>
           {subtitle}
         </AppText>
       </AppView>
@@ -82,7 +85,10 @@ function SingleOfferView({
   const isUrgent = secondsLeft <= 5;
 
   useEffect(() => {
-    if (secondsLeft === 0 && !accepting) goBack(router);
+    if (secondsLeft === 0 && !accepting) {
+      stopRideAlert();
+      goBack(router);
+    }
   }, [secondsLeft, accepting, router]);
 
   const totalFare = offer.fare + offer.tipAmount;
@@ -94,98 +100,90 @@ function SingleOfferView({
   const dropArea = offerAreaLabel(offer.dropAreaLabel, offer.drop.label);
 
   return (
-    <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
+    <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView style={{ paddingTop: Math.max(insets.top, 12) + 8 }} className="px-5 pb-1">
-        <AppView row className="items-center gap-3">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-          <AppView className="flex-1">
-            {offer.isPriority || offer.tipAmount > 0 ? (
-              <AppView row className="mb-1 flex-wrap gap-1.5">
-                {offer.isPriority ? <PriorityBadge /> : null}
-                {offer.tipAmount > 0 ? <TipBadge /> : null}
-              </AppView>
-            ) : null}
-            <AppText className="text-[22px] font-black tracking-tight text-foreground">
-              {offer.isPriority ? 'Priority delivery request' : 'New delivery request'}
-            </AppText>
-            <AppText className="text-[12.5px] font-semibold text-muted" numberOfLines={1}>
-              {[offer.vehicle.name, `Order #${offer.orderNumber}`].filter(Boolean).join(' · ')}
-            </AppText>
-          </AppView>
-        </AppView>
-      </AppView>
+      <ScreenHeader
+        title={offer.isPriority ? 'Priority delivery request' : 'New delivery request'}
+        subtitle={[offer.vehicle.name, `Order #${offer.orderNumber}`].filter(Boolean).join(' · ')}
+        onBack={() => {
+          stopRideAlert();
+          goBack(router);
+        }}
+        variant="transparent"
+      />
 
       <AppScrollView
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 16 }}
-        contentContainerClassName="px-5 pt-4 gap-4"
+        contentContainerClassName="gap-4 px-5 pt-2"
         showsVerticalScrollIndicator={false}
       >
+        {offer.isPriority || offer.tipAmount > 0 ? (
+          <AppView row className="flex-wrap gap-1.5">
+            {offer.isPriority ? <PriorityBadge /> : null}
+            {offer.tipAmount > 0 ? <TipBadge /> : null}
+          </AppView>
+        ) : null}
+
         <AppView
-          className={`overflow-hidden rounded-[26px] border bg-card shadow-sm ${
-            offer.isPriority ? 'border-2 border-brand' : 'border-border/80'
+          className={`overflow-hidden rounded-3xl border bg-surface shadow-card ${
+            offer.isPriority ? 'border-2 border-brand' : 'border-divider'
           }`}
         >
           {/* Countdown sits cleanly inside the offer card */}
           <AppView
             accessibilityLabel={`${secondsLeft} seconds left to accept`}
             className={
-              isUrgent ? 'bg-red-500/10 px-4 pb-3 pt-3.5' : 'bg-brand-soft px-4 pb-3 pt-3.5'
+              isUrgent ? 'bg-danger-soft px-4 pb-3 pt-3.5' : 'bg-brand-soft px-4 pb-3 pt-3.5'
             }
           >
             <AppView row className="items-center justify-between">
               <AppView row className="items-center gap-2">
-                <Icon name="clock" size={16} color={isUrgent ? '#dc2626' : '#ea580c'} />
-                <AppText className="text-[13px] font-bold text-foreground">Accept within</AppText>
+                <Icon name="clock" size={16} tone={isUrgent ? 'danger' : 'brand-strong'} />
+                <AppText className="text-label-sm font-bold text-foreground">Accept within</AppText>
               </AppView>
               <AppText
                 style={{ fontVariant: ['tabular-nums'] }}
-                className={`text-[20px] font-black ${isUrgent ? 'text-red-600' : 'text-brand'}`}
+                className={`text-heading-xs font-extrabold ${isUrgent ? 'text-danger' : 'text-brand'}`}
               >
                 {t('offer.expiresIn', { seconds: secondsLeft })}
               </AppText>
             </AppView>
-            <AppView className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+            <AppView className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
               <AppView
                 style={{ width: `${Math.min(100, (secondsLeft / windowSeconds) * 100)}%` }}
-                className={`h-full rounded-full ${isUrgent ? 'bg-red-500' : 'bg-brand'}`}
+                className={`h-full rounded-full ${isUrgent ? 'bg-danger' : 'bg-brand'}`}
               />
             </AppView>
           </AppView>
 
           <AppView className="p-4">
             {/* Single clean Total fare — no "You earn" and no duplicate secondary fare line */}
-            <AppView row className="items-end justify-between border-b border-border/40 pb-3">
+            <AppView row className="items-end justify-between border-b border-divider pb-3">
               <AppView>
-                <AppText className="text-[12px] font-semibold uppercase tracking-wider text-muted">
+                <AppText className="text-label-xs font-semibold uppercase tracking-wider text-muted">
                   {t('offer.totalFare')}
                 </AppText>
-                <AppText className="text-[34px] font-black leading-tight text-foreground">
+                <AppText
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  className="text-heading-xl font-extrabold text-foreground"
+                >
                   {formatRupees(totalFare)}
                 </AppText>
               </AppView>
-              <AppView
-                className={`mb-1 rounded-full px-3 py-1 ${isCash ? 'bg-amber-500/15' : 'bg-emerald-500/15'}`}
-              >
-                <AppText
-                  className={`text-[12px] font-bold ${
-                    isCash
-                      ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-emerald-700 dark:text-emerald-400'
-                  }`}
-                >
-                  {paymentLabel}
-                </AppText>
-              </AppView>
+              <StatusTag
+                label={paymentLabel}
+                tone={isCash ? 'warning' : 'success'}
+                className="mb-1"
+              />
             </AppView>
 
             {/* Area / neighbourhood privacy labels only before acceptance */}
             <AppView className="my-4 gap-3">
-              <StopRow tone="bg-emerald-500" title={pickupArea} subtitle="Pickup area" />
+              <StopRow tone="bg-pickup" title={pickupArea} subtitle="Pickup area" />
               {offer.extraStops > 0 ? (
                 <StopRow
-                  tone="bg-neutral-500"
+                  tone="bg-subtle"
                   title={`${offer.extraStops} extra ${offer.extraStops === 1 ? 'stop' : 'stops'} on the way`}
                   subtitle="Multi-stop delivery, in order"
                 />
@@ -205,9 +203,9 @@ function SingleOfferView({
             </AppView>
 
             {isCash ? (
-              <AppView row className="mt-3 items-center gap-2 rounded-2xl bg-amber-500/10 p-3">
-                <Icon name="banknote" size={16} color="#d97706" />
-                <AppText className="flex-1 text-[12px] font-medium text-amber-800 dark:text-amber-300">
+              <AppView row className="mt-3 items-center gap-2 rounded-2xl bg-warning-soft p-3">
+                <Icon name="banknote" size={16} tone="warning" />
+                <AppText className="flex-1 text-paragraph-xs font-semibold text-warning">
                   Collect {formatRupees(collectAmount)}{' '}
                   {offer.paymentTiming === 'on-pickup'
                     ? 'from the sender at pickup'
@@ -220,24 +218,23 @@ function SingleOfferView({
         </AppView>
 
         <AppView row className="gap-3 pt-1">
-          <AppPressable
-            onPress={() => onOpenDecline(offer)}
+          <Button
+            variant="outline"
+            size="lg"
+            shape="pill"
+            label={t('offer.decline')}
             disabled={accepting}
-            pressScale={0.96}
-            className="flex-1 items-center justify-center rounded-full border border-border bg-card py-4 active:bg-neutral-100 dark:active:bg-neutral-800"
-          >
-            <AppText className="text-[15px] font-bold text-foreground">
-              {t('offer.decline')}
-            </AppText>
-          </AppPressable>
+            onPress={() => onOpenDecline(offer)}
+            className="flex-1"
+          />
           <Button
             label={t('offer.accept')}
-            variant="brand"
+            variant="primary"
             size="lg"
+            shape="pill"
             loading={accepting}
             onPress={() => onAccept(offer)}
-            className="flex-1 rounded-full"
-            textClassName="font-extrabold text-[15px]"
+            className="flex-1"
           />
         </AppView>
 
@@ -245,9 +242,9 @@ function SingleOfferView({
           onPress={() => onIgnore(offer)}
           disabled={accepting}
           accessibilityLabel="Ignore this request"
-          className="mt-1 items-center py-2"
+          className="mt-1 min-h-11 items-center justify-center py-2"
         >
-          <AppText className="text-[13px] font-semibold text-muted">Ignore ride</AppText>
+          <AppText className="text-label-sm font-semibold text-muted">Ignore ride</AppText>
         </AppPressable>
       </AppScrollView>
     </AppView>
@@ -270,21 +267,34 @@ export function IncomingJobScreen() {
     (offersQuery.data ?? []).filter((o) => Date.parse(o.expiresAt) > now || o.id === acceptingId),
   );
 
-  // Trigger haptic feedback whenever a brand new live offer arrives while this screen is open.
+  // Immediately stop any active ride chime when leaving this screen.
+  useEffect(() => () => stopRideAlert(), []);
+
+  // Ring with native ride alert sound whenever a brand-new offer enters the queue; stop when empty.
   const seenOfferIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    let hasNew = false;
-    for (const o of liveOffers) {
-      if (!seenOfferIdsRef.current.has(o.id)) {
-        seenOfferIdsRef.current.add(o.id);
-        hasNew = true;
+    if (liveOffers.length === 0) {
+      stopRideAlert();
+      return;
+    }
+    const unseen: JobOffer[] = [];
+    for (const offer of liveOffers) {
+      if (!seenOfferIdsRef.current.has(offer.id)) {
+        seenOfferIdsRef.current.add(offer.id);
+        unseen.push(offer);
       }
     }
-    if (hasNew) haptics.success();
+    if (unseen.length > 0) {
+      playRideAlert({
+        priority: unseen.some((o) => o.isPriority),
+        repeat: true,
+      });
+    }
   }, [liveOffers]);
 
   const handleAccept = async (offer: JobOffer) => {
     if (accept.isPending) return;
+    stopRideAlert();
     setAcceptingId(offer.id);
     try {
       await accept.mutateAsync(offer);
@@ -298,6 +308,7 @@ export function IncomingJobScreen() {
   };
 
   const handleDeclineReason = (reason: string) => {
+    stopRideAlert();
     const target = declineTarget;
     setDeclineTarget(null);
     if (!target) return;
@@ -306,6 +317,7 @@ export function IncomingJobScreen() {
   };
 
   const handleIgnore = (offer: JobOffer) => {
+    stopRideAlert();
     reject.mutate({ offerId: offer.id, reason: IGNORED_REASON });
     if (liveOffers.length <= 1) goBack(router);
   };
@@ -316,11 +328,12 @@ export function IncomingJobScreen() {
         style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
         className="flex-1 items-center justify-center bg-background p-6"
       >
-        <Icon name="box.truck" size={48} tone="icon-subtle" />
-        <AppText className="mt-3 text-center text-[18px] font-bold text-foreground">
-          {offersQuery.isLoading ? 'Loading request…' : 'This request is no longer available'}
-        </AppText>
-        <Button label="Back to home" onPress={() => goBack(router)} className="mt-6" />
+        <EmptyState
+          icon="box.truck"
+          title={offersQuery.isLoading ? 'Loading request…' : 'This request is no longer available'}
+          actionLabel="Back to home"
+          onAction={() => goBack(router)}
+        />
       </AppView>
     );
   }
@@ -352,25 +365,18 @@ export function IncomingJobScreen() {
 
   // Compact multi-offer queue: fits 3+ compact offer cards cleanly in viewport, priority pinned top.
   return (
-    <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
+    <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 6 }}
-        className="border-b border-border/50 bg-[#FBFBFC] px-4 pb-3 dark:bg-background"
-      >
-        <AppView row className="items-center gap-3">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-          <AppView className="flex-1">
-            <AppText className="text-[20px] font-black tracking-tight text-foreground">
-              {t('offer.newRequests', { count: liveOffers.length })}
-            </AppText>
-            <AppText className="text-[12px] font-medium text-muted">
-              Priority requests pinned at top · tap Accept on your preferred order
-            </AppText>
-          </AppView>
-        </AppView>
-      </AppView>
+      <ScreenHeader
+        title={t('offer.newRequests', { count: liveOffers.length })}
+        subtitle="Priority requests pinned at top · tap Accept on your preferred order"
+        onBack={() => {
+          stopRideAlert();
+          goBack(router);
+        }}
+        variant="surface"
+      />
 
       <AppScrollView
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 16 }}

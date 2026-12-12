@@ -43,12 +43,12 @@ function pickPictureSize(sizes: string[]): string | undefined {
 function SelfieIllustration() {
   return (
     <AppView className="items-center">
-      <AppView className="h-[230px] w-[130px] items-center rounded-[26px] border-[5px] border-neutral-800 bg-neutral-100 pt-2 dark:bg-neutral-800">
-        <AppView className="h-[6px] w-10 rounded-full bg-neutral-800" />
+      <AppView className="h-[230px] w-[130px] items-center rounded-[26px] border-[5px] border-foreground-emphasis bg-surface-muted pt-2">
+        <AppView className="h-[6px] w-10 rounded-full bg-foreground-emphasis" />
         <AppView className="mt-6 h-[120px] w-[90px] items-center justify-center rounded-[45px] border-2 border-dashed border-brand bg-brand-soft">
           <Icon name="person.fill" size={60} tone="brand" />
         </AppView>
-        <AppView className="mt-5 h-8 w-8 rounded-full border-[3px] border-neutral-800 bg-white" />
+        <AppView className="mt-5 h-8 w-8 rounded-full border-[3px] border-foreground-emphasis bg-surface" />
       </AppView>
       <AppView row className="mt-6 gap-4">
         {['No helmet', 'No sunglasses', 'Good light'].map((tip) => (
@@ -201,9 +201,13 @@ export function SelfieScreen() {
               pressScale={0.92}
               accessibilityRole="button"
               accessibilityLabel="Take photo"
-              className="h-[72px] w-[72px] items-center justify-center rounded-full bg-neutral-900 border-4 border-white shadow-md"
+              className="h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-surface bg-brand shadow-floating"
             >
-              {busy ? <AppSpinner /> : <Icon name="camera.fill" size={28} color="#ffffff" />}
+              {busy ? (
+                <AppSpinner tone="brand-foreground" />
+              ) : (
+                <Icon name="camera.fill" size={28} tone="brand-foreground" />
+              )}
             </AppPressable>
           </AppView>
         ) : (

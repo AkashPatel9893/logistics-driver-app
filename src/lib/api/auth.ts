@@ -46,6 +46,29 @@ async function marketFromLocation(): Promise<string> {
 
 export type PartnerRole = 'RIDER' | 'FLEET_OWNER';
 
+export interface ReferralOutcome {
+  applied: boolean;
+  errorCode: string | null;
+}
+
+export type UpdatedProfileResult = User & {
+  referral?: ReferralOutcome | null;
+};
+
+/** Translates backend `ReferralResult.error_code` into partner-friendly copy. */
+export function getReferralRejectionMessage(errorCode: string): string {
+  switch (errorCode.toUpperCase()) {
+    case 'REFERRAL_CODE_INVALID':
+      return 'That referral code is invalid or expired. Your profile has still been saved.';
+    case 'REFERRAL_SELF':
+      return 'You cannot use your own referral code. Your profile has still been saved.';
+    case 'REFERRAL_TOO_LATE':
+      return 'A referral code can only be applied when creating a new partner account. Your profile has still been saved.';
+    default:
+      return 'That referral code could not be applied. Your profile has still been saved.';
+  }
+}
+
 /** The partner app's two modes, as the backend names them. */
 export function toPartnerRole(role: 'driver' | 'owner'): PartnerRole {
   return role === 'owner' ? 'FLEET_OWNER' : 'RIDER';
@@ -133,7 +156,7 @@ export const authApi = {
           : null,
       user: {
         id: profile?.id ?? authUser.id ?? '',
-        email: '',
+        email: typeof authUser.email === 'string' ? authUser.email : '',
         name:
           [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
           authUser.name ||
@@ -154,6 +177,9 @@ export const authApi = {
     isOnboarded: boolean;
     onboardingStatus: string | null;
     name: string | null;
+    email: string | null;
+    emailVerified: boolean;
+    driverAccountStatus: string | null;
     /** The mode the backend has on record (`active_role`), or null when none is set. */
     activeRole: PartnerRole | null;
   }> => {
@@ -164,6 +190,10 @@ export const authApi = {
       isOnboarded: me.profile_complete === true,
       onboardingStatus: me.onboarding_status ?? null,
       name: me.name ?? null,
+      email: typeof me.email === 'string' ? me.email : null,
+      emailVerified: Boolean(me.email_verified),
+      driverAccountStatus:
+        typeof me.driver_account_status === 'string' ? me.driver_account_status : null,
       activeRole: role === 'RIDER' || role === 'FLEET_OWNER' ? role : null,
     };
   },
@@ -180,7 +210,7 @@ export const authApi = {
     }
   },
 
-  updateProfile: async (input: UpdateProfileInput): Promise<User> => {
+  updateProfile: async (input: UpdateProfileInput): Promise<UpdatedProfileResult> => {
     const name = input.name?.trim();
     if (!name || !input.dob) throw new ApiError('Enter your name and date of birth.', 'unknown');
     const spaceIdx = name.indexOf(' ');
@@ -200,6 +230,7 @@ export const authApi = {
     }
 
     let res: any;
+    let referral: ReferralOutcome | null = null;
     try {
       res = await request<any>({
         method: 'PUT',
@@ -229,6 +260,16 @@ export const authApi = {
             ...(referralCode ? { referral_code: referralCode } : {}),
           },
         });
+        // Capture referral outcome before PATCH /partner/profile overwrites `res`.
+        if (referralCode && res?.referral && typeof res.referral === 'object') {
+          referral = {
+            applied: Boolean(res.referral.applied),
+            errorCode:
+              typeof res.referral.error_code === 'string' && res.referral.error_code
+                ? res.referral.error_code
+                : null,
+          };
+        }
         // Onboarding start doesn't take the 18+ flag; the profile PATCH does.
         if (input.ageConfirmed) {
           res = await request<any>({
@@ -253,6 +294,7 @@ export const authApi = {
       city: res.city ?? null,
       isOnboarded: true,
       onboardingStatus: res.onboarding_status ?? null,
+      ...(referral ? { referral } : {}),
     };
   },
 

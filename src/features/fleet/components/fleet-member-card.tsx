@@ -24,7 +24,7 @@ export function FleetMemberCard({
   const isInvited = Boolean(member.invite_id);
 
   return (
-    <AppView className="gap-3 rounded-3xl border border-border bg-card p-4">
+    <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
       <AppView>
         <AppText className="text-[16px] font-black text-foreground">{member.name}</AppText>
         <AppText className="mt-0.5 text-[13px] text-muted">{formatPhone(member.phone)}</AppText>
@@ -35,7 +35,7 @@ export function FleetMemberCard({
       </AppView>
       <AppView row className="items-center justify-end gap-5">
         <AppPressable onPress={onRemove} disabled={busy} hitSlop={10} accessibilityRole="button">
-          <AppText className="text-[13px] font-bold text-red-600 dark:text-red-400">
+          <AppText className="text-[13px] font-bold text-danger">
             {isInvited ? 'Cancel invite' : 'Remove from fleet'}
           </AppText>
         </AppPressable>

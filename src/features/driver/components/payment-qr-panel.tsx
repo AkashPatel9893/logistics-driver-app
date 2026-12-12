@@ -11,6 +11,7 @@ import type { DriverJob } from '@/lib/api/models';
 import { haptics } from '@/lib/haptics';
 import { useTranslation } from '@/lib/i18n';
 import { queryKeys } from '@/lib/queries/keys';
+import { BRAND_COLORS } from '@/theme/colors';
 
 export interface PaymentQrPanelProps {
   job: DriverJob;
@@ -61,35 +62,43 @@ export function PaymentQrPanel({ job, onSettled }: PaymentQrPanelProps) {
   };
 
   return (
-    <AppView className="items-center rounded-[24px] border border-border/80 bg-card px-5 pb-5 pt-4 shadow-sm">
+    <AppView className="items-center rounded-3xl border border-divider bg-surface px-5 pb-5 pt-4 shadow-card-subtle">
       <AppView row className="w-full items-center gap-2">
         <Icon name="qrcode" size={16} tone="icon-subtle" />
-        <AppText className="flex-1 text-[13px] font-semibold text-muted">
+        <AppText className="flex-1 text-label-sm font-semibold text-muted">
           Customer scans with any UPI app
         </AppText>
       </AppView>
 
-      <AppView className="mt-3 size-[232px] items-center justify-center overflow-hidden rounded-2xl border border-border/50 bg-white p-3">
+      <AppView
+        style={{ backgroundColor: BRAND_COLORS.qrBackground }}
+        className="mt-3 size-[232px] items-center justify-center overflow-hidden rounded-2xl border border-divider p-3"
+      >
         {qr && !expired ? (
-          <QRCode value={qr.upiUri} size={204} backgroundColor="#FFFFFF" color="#111111" />
+          <QRCode
+            value={qr.upiUri}
+            size={204}
+            backgroundColor={BRAND_COLORS.qrBackground}
+            color={BRAND_COLORS.qrForeground}
+          />
         ) : qrQuery.isError ? (
-          <AppText className="text-center text-[13px] text-neutral-600">
+          <AppText className="text-center text-paragraph-sm text-muted">
             {getErrorMessage(qrQuery.error)}
           </AppText>
         ) : expired ? (
-          <AppText className="text-center text-[13px] text-neutral-600">QR expired</AppText>
+          <AppText className="text-center text-paragraph-sm text-muted">QR expired</AppText>
         ) : (
           <AppSpinner size="large" />
         )}
       </AppView>
 
       {qr ? (
-        <AppText numberOfLines={1} className="mt-3 text-[13px] font-bold text-foreground">
+        <AppText numberOfLines={1} className="mt-3 text-label-sm font-bold text-foreground">
           {qr.payeeName}
         </AppText>
       ) : null}
       {qr ? (
-        <AppText numberOfLines={1} className="text-[12px] text-muted">
+        <AppText numberOfLines={1} className="text-label-xs text-muted">
           Ref {qr.reference}
         </AppText>
       ) : null}
@@ -97,15 +106,19 @@ export function PaymentQrPanel({ job, onSettled }: PaymentQrPanelProps) {
       {qrQuery.isError || expired ? (
         <Button
           variant="outline"
+          shape="pill"
           label="Make a new QR"
           onPress={() => void qrQuery.refetch()}
           loading={qrQuery.isFetching}
-          className="mt-3 w-full rounded-full"
+          className="mt-3 w-full"
         />
       ) : qr ? (
         <AppView row className="mt-3 items-center gap-2">
           <AppSpinner />
-          <AppText className="text-[12px] font-medium text-muted">
+          <AppText
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="text-label-xs font-medium text-muted"
+          >
             {t('trip.waitingForPayment')} · {Math.floor(secondsLeft / 60)}:
             {String(secondsLeft % 60).padStart(2, '0')}
           </AppText>
@@ -115,15 +128,16 @@ export function PaymentQrPanel({ job, onSettled }: PaymentQrPanelProps) {
       <Button
         variant="outline"
         size="md"
+        shape="pill"
         label={t('trip.checkPaymentStatus')}
         leftIcon={<Icon name="arrow.clockwise" size={15} tone="foreground" />}
         onPress={handleCheckStatus}
         loading={checking}
-        className="mt-3 w-full rounded-full"
+        className="mt-3 w-full"
       />
 
       {statusNote ? (
-        <AppText className="mt-2 text-center text-[12px] font-medium text-muted">
+        <AppText className="mt-2 text-center text-paragraph-xs font-medium text-muted">
           {statusNote}
         </AppText>
       ) : null}

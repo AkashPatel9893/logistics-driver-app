@@ -12,6 +12,7 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
+  StatusTag,
   type IconName,
 } from '@/components/ui';
 import { useDriverProfile } from '@/hooks/use-driver';
@@ -39,7 +40,8 @@ function paymentSummary(
   isFleetSettlement: boolean,
 ): { title: string; detail: string; icon: IconName } {
   const { payment } = job;
-  const paidAmount = payment.amount > 0 ? payment.amount : job.fare;
+  const totalFare = payment.hasFinalAmount ? job.fare : job.fare + job.tipTotal;
+  const paidAmount = payment.amount > 0 ? payment.amount : totalFare;
   const amount = formatRupees(paidAmount);
   const method = cleanMethodLabel(payment.methodLabel);
   const collectedOnline = payment.collectedVia === 'online' || payment.collectedVia === 'upi';
@@ -73,7 +75,9 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <AppView row className="items-center justify-between py-1.5">
       <AppText
-        className={strong ? 'text-[15px] font-bold text-foreground' : 'text-[14px] text-muted'}
+        className={
+          strong ? 'text-label-md font-bold text-foreground' : 'text-paragraph-sm text-muted'
+        }
       >
         {label}
       </AppText>
@@ -81,8 +85,8 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
         style={{ fontVariant: ['tabular-nums'] }}
         className={
           strong
-            ? 'text-[15px] font-black text-foreground'
-            : 'text-[14px] font-semibold text-foreground'
+            ? 'text-label-md font-extrabold text-foreground'
+            : 'text-label-sm font-semibold text-foreground'
         }
       >
         {value}
@@ -149,10 +153,12 @@ export function TripCompleteScreen() {
         : 'Being processed'
       : null;
 
-  const headlineTotal = job.driverEarning !== null ? job.driverEarning : job.fare + job.tipTotal;
+  // Once finalized (`hasFinalAmount`), `job.fare` already includes `job.tipTotal`.
+  const totalFare = job.payment.hasFinalAmount ? job.fare : job.fare + job.tipTotal;
+  const headlineTotal = job.driverEarning !== null ? job.driverEarning : totalFare;
 
   return (
-    <AppView className="flex-1 bg-[#FBFBFC] dark:bg-background">
+    <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
       <AppScrollView
@@ -162,30 +168,26 @@ export function TripCompleteScreen() {
       >
         {/* Hero: done, for whom, when. */}
         <AppView className="items-center pb-1">
-          <AppView className="size-20 items-center justify-center rounded-full bg-[#E8F8EE] dark:bg-emerald-950/40">
-            <Icon name="checkmark" size={34} color="#16a34a" weight="bold" />
+          <AppView className="size-20 items-center justify-center rounded-full bg-success-soft">
+            <Icon name="checkmark" size={34} tone="success" weight="bold" />
           </AppView>
-          <AppText className="mt-3 text-center text-[26px] font-black tracking-tight text-foreground">
+          <AppText className="mt-3 text-center text-heading-sm font-extrabold tracking-tight text-foreground">
             {t('trip.completeTitle')}
           </AppText>
-          <AppText className="mt-0.5 text-center text-[14px] font-medium text-muted">
+          <AppText className="mt-0.5 text-center text-paragraph-sm font-medium text-muted">
             {firstName ? `Great work, ${firstName}. ` : ''}Delivered to {receiver}
             {job.deliveredAt ? ` · ${formatDayTime(job.deliveredAt)}` : ''}
           </AppText>
         </AppView>
 
         {/* Payment status summary */}
-        <AppView row className="items-center gap-3 rounded-[22px] bg-emerald-500/10 p-4">
-          <AppView className="size-10 items-center justify-center rounded-full bg-emerald-500/15">
-            <Icon name={pay.icon} size={18} color="#059669" />
+        <AppView row className="items-center gap-3 rounded-2xl bg-success-soft p-4">
+          <AppView className="size-10 items-center justify-center rounded-full bg-surface shadow-card-subtle">
+            <Icon name={pay.icon} size={18} tone="success" />
           </AppView>
-          <AppView className="flex-1">
-            <AppText className="text-[15px] font-bold text-emerald-800 dark:text-emerald-300">
-              {pay.title}
-            </AppText>
-            <AppText className="mt-0.5 text-[12.5px] text-emerald-700/80 dark:text-emerald-400/80">
-              {pay.detail}
-            </AppText>
+          <AppView className="min-w-0 flex-1">
+            <AppText className="text-label-md font-bold text-success">{pay.title}</AppText>
+            <AppText className="mt-0.5 text-paragraph-xs text-success">{pay.detail}</AppText>
           </AppView>
         </AppView>
 
@@ -193,10 +195,10 @@ export function TripCompleteScreen() {
         {isFleetSettlement ? (
           <AppView
             row
-            className="items-center gap-3 rounded-[20px] border border-brand/25 bg-brand-soft px-4 py-3"
+            className="items-center gap-3 rounded-2xl border border-brand-border bg-brand-soft px-4 py-3"
           >
             <Icon name="building.2" size={18} tone="brand" />
-            <AppText className="flex-1 text-[13px] font-semibold text-foreground">
+            <AppText className="flex-1 text-paragraph-sm font-semibold text-foreground">
               Fleet vehicle trip · earnings settle to{' '}
               {fleetName ? `${fleetName}'s fleet wallet` : 'the fleet wallet'}.
             </AppText>
@@ -204,30 +206,29 @@ export function TripCompleteScreen() {
         ) : null}
 
         {/* Clean single total + wallet ledger math */}
-        <AppView className="rounded-[24px] border border-border/80 bg-card p-5 shadow-sm">
+        <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
           <AppView row className="items-end justify-between gap-2">
             <AppView>
-              <AppText className="text-[13px] font-semibold text-muted">
+              <AppText className="text-label-sm font-semibold text-muted">
                 {job.driverEarning !== null
                   ? isFleetSettlement
                     ? 'Fleet trip earning'
                     : 'Trip earning'
                   : t('offer.totalFare')}
               </AppText>
-              <AppText className="text-[36px] font-black leading-tight tracking-tight text-brand">
+              <AppText
+                style={{ fontVariant: ['tabular-nums'] }}
+                className="text-heading-xl font-extrabold tracking-tight text-brand"
+              >
                 {formatRupees(headlineTotal)}
               </AppText>
             </AppView>
             {settledNote ? (
-              <AppView className="mb-2 max-w-[52%] rounded-full bg-surface-muted px-2.5 py-1">
-                <AppText className="text-[11.5px] font-semibold text-muted" numberOfLines={1}>
-                  {settledNote}
-                </AppText>
-              </AppView>
+              <StatusTag label={settledNote} tone="neutral" className="mb-1.5" />
             ) : null}
           </AppView>
           {orderWallet && orderWallet.entries.length > 0 ? (
-            <AppView className="mt-3 border-t border-border/60 pt-2">
+            <AppView className="mt-3 border-t border-divider pt-2">
               {orderWallet.entries.map((entry) => (
                 <Row
                   key={entry.id}
@@ -236,7 +237,7 @@ export function TripCompleteScreen() {
                 />
               ))}
               {orderWallet.entries.length > 1 ? (
-                <AppView className="mt-1 border-t border-dashed border-border/80 pt-1">
+                <AppView className="mt-1 border-t border-dashed border-border pt-1">
                   <Row
                     label={isFleetSettlement ? 'Net to fleet wallet' : 'Net to your wallet'}
                     value={signed(orderWallet.netAmount)}
@@ -249,23 +250,23 @@ export function TripCompleteScreen() {
         </AppView>
 
         {/* The trip itself. */}
-        <AppView className="rounded-[24px] border border-border/80 bg-card p-5 shadow-sm">
+        <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
           {[
-            { label: 'Pickup', tone: 'bg-emerald-500', stop: job.pickup },
+            { label: 'Pickup', tone: 'bg-pickup', stop: job.pickup },
             { label: 'Drop', tone: 'bg-brand', stop: job.drop },
           ].map(({ label, tone, stop }, index) => (
             <AppView key={label} row className="gap-3">
               <AppView className="w-2.5 items-center pt-1.5">
                 <AppView className={`size-2.5 rounded-full ${tone}`} />
-                {index === 0 ? <AppView className="mt-1 w-px flex-1 bg-border" /> : null}
+                {index === 0 ? <AppView className="mt-1 w-px flex-1 bg-divider" /> : null}
               </AppView>
               <AppView className={index === 0 ? 'flex-1 pb-3' : 'flex-1'}>
-                <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
                   {label}
                 </AppText>
                 <AppText
                   numberOfLines={2}
-                  className="mt-0.5 text-[15px] font-semibold text-foreground"
+                  className="mt-0.5 text-label-md font-semibold text-foreground"
                 >
                   {stop.label}
                 </AppText>
@@ -278,7 +279,7 @@ export function TripCompleteScreen() {
               className="flex-1 items-center gap-2 rounded-2xl bg-surface-muted px-3 py-2.5"
             >
               <Icon name="location.north.fill" size={14} tone="icon-subtle" />
-              <AppText className="text-[14px] font-bold text-foreground">
+              <AppText className="text-label-sm font-bold text-foreground">
                 {formatDistance(job.tripDistanceKm)}
               </AppText>
             </AppView>
@@ -287,7 +288,7 @@ export function TripCompleteScreen() {
               className="flex-1 items-center gap-2 rounded-2xl bg-surface-muted px-3 py-2.5"
             >
               <Icon name="clock" size={14} tone="icon-subtle" />
-              <AppText className="text-[14px] font-bold text-foreground">
+              <AppText className="text-label-sm font-bold text-foreground">
                 {tripMinutes !== null ? formatMinutes(tripMinutes) : '—'}
               </AppText>
             </AppView>
@@ -305,22 +306,21 @@ export function TripCompleteScreen() {
 
       <AppView
         style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
-        className="gap-1 border-t border-border/60 bg-[#FBFBFC] px-5 pt-3 dark:bg-background"
+        className="gap-1 border-t border-divider bg-background px-5 pt-3"
       >
         <Button
-          variant="brand"
+          variant="primary"
+          shape="pill"
           label="Find next trip"
           onPress={() => router.replace('/home')}
           size="lg"
-          className="rounded-full shadow-lg shadow-brand/25"
-          textClassName="font-extrabold text-[16px]"
         />
         <AppPressable
           onPress={() => router.push('/earnings')}
           accessibilityRole="button"
           className="min-h-11 items-center justify-center"
         >
-          <AppText className="text-[14px] font-semibold text-brand">View earnings</AppText>
+          <AppText className="text-label-sm font-semibold text-brand">View earnings</AppText>
         </AppPressable>
       </AppView>
     </AppView>

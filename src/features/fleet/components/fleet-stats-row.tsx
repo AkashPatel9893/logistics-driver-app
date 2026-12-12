@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { AppPressable, AppText, AppView } from '@/components/ui';
+import { AppPressable, AppText, AppView, SectionLabel } from '@/components/ui';
 import { useFleetStats } from '@/hooks/use-fleet';
 import { formatRupees } from '@/lib/format';
 
@@ -47,14 +47,14 @@ export function FleetStatsRow({
 
   return (
     <AppView className={`gap-2 ${className}`}>
-      <AppText className="px-1 text-[18px] font-extrabold text-foreground">Fleet Stats</AppText>
+      <SectionLabel className="mb-0 px-1">Fleet Stats</SectionLabel>
       <AppView row className="gap-2.5">
         {stats.map((stat) => (
           <AppPressable
             key={stat.label}
             onPress={stat.onPress}
             pressScale={0.96}
-            className="flex-1 rounded-[22px] border border-border/80 bg-card p-4 shadow-sm"
+            className="flex-1 rounded-[22px] border border-divider bg-surface p-4 shadow-card-subtle"
           >
             <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
               {stat.label}

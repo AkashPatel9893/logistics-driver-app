@@ -1,6 +1,5 @@
 import { Redirect, Tabs, usePathname, useRouter, useSegments } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { FloatingTabBar, FloatingTabBarSpacer, type TabName } from '@/components/floating-tab-bar';
 import { AppSpinner, AppView } from '@/components/ui';
@@ -17,7 +16,7 @@ import {
   setBubbleOnline,
   startBubbleTracking,
 } from '@/lib/driver-bubble';
-import { haptics } from '@/lib/haptics';
+import { playRideAlert, stopRideAlert } from '@/lib/ride-alert-sound';
 import { hideSplash, holdSplash } from '@/lib/splash';
 
 /**
@@ -62,6 +61,10 @@ function DriverSession({ userId }: { userId: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const dashboardRole = useFleetStore((s) => s.dashboardRole);
+  const wasRingingRef = useRef(false);
+
+  // Silence any active incoming-ride chime if the session unmounts (e.g. sign-out).
+  useEffect(() => () => stopRideAlert(), []);
 
   // Cold-launch resume: if the driver already has an active trip, jump straight to its current
   // screen once on launch (keeping Home in the back stack so Back still works).
@@ -73,14 +76,28 @@ function DriverSession({ userId }: { userId: string }) {
     if (route) router.push(route);
   }, [activeJob, activeJobLoaded, dashboardRole, pathname, router, userId]);
 
-  // A new offer rings with haptic feedback and opens the incoming offers queue from any tab.
+  // A new offer rings with the native Ryno chime and opens the incoming offers queue from any tab.
   useEffect(() => {
-    if (activeJob || dashboardRole !== 'driver' || pathname === '/incoming-job') return;
-    const next = offers?.find((o) => !ringedOfferIds.has(o.id));
-    if (!next) return;
-    ringedOfferIds.add(next.id);
-    haptics.success();
-    router.push({ pathname: '/incoming-job', params: { offerId: next.id } });
+    const liveOffers = offers ?? [];
+    if (activeJob || dashboardRole !== 'driver' || liveOffers.length === 0) {
+      if (wasRingingRef.current) {
+        wasRingingRef.current = false;
+        stopRideAlert();
+      }
+      return;
+    }
+
+    const unseen = liveOffers.filter((o) => !ringedOfferIds.has(o.id));
+    if (unseen.length === 0) return;
+
+    for (const offer of unseen) ringedOfferIds.add(offer.id);
+    const hasPriority = unseen.some((o) => o.isPriority);
+    wasRingingRef.current = true;
+    playRideAlert({ priority: hasPriority, repeat: true });
+
+    if (pathname !== '/incoming-job') {
+      router.push({ pathname: '/incoming-job', params: { offerId: unseen[0].id } });
+    }
   }, [activeJob, offers, pathname, router, dashboardRole]);
 
   // Floating bubble (Android): follows online state, the trip and new requests.
@@ -126,7 +143,6 @@ function isTabName(value: string | undefined): value is TabName {
 export default function TabsLayout() {
   const router = useRouter();
   const segments = useSegments();
-  const insets = useSafeAreaInsets();
   const isSignedIn = useAuthStore((state) => state.status === 'signIn');
   const isOnboarded = useAuthStore((state) => state.user?.isOnboarded === true);
   const userId = useAuthStore((state) => state.user?.id);
@@ -148,14 +164,6 @@ export default function TabsLayout() {
         <Tabs.Screen name="account" />
       </Tabs>
       <FloatingTabBarSpacer />
-      {/* Solid bottom inset shield prevents scrolled tab content peeking behind Android 3-button nav */}
-      {insets.bottom > 0 ? (
-        <AppView
-          pointerEvents="none"
-          style={{ height: insets.bottom }}
-          className="absolute bottom-0 left-0 right-0 z-20 bg-background/95"
-        />
-      ) : null}
       <FloatingTabBar
         activeTab={activeTab}
         onTabChange={(tab) => {

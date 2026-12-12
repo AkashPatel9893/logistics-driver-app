@@ -11,7 +11,7 @@ export interface JoinRequestCardProps {
 
 export function JoinRequestCard({ request, busy, onApprove, onDecline }: JoinRequestCardProps) {
   return (
-    <AppView className="gap-3 rounded-3xl border border-brand/40 bg-card p-4">
+    <AppView className="gap-3 rounded-3xl border border-brand-border bg-surface p-4 shadow-card-subtle">
       <AppView>
         <AppView row className="items-start justify-between gap-2">
           <AppText className="flex-1 text-[16px] font-black text-foreground">

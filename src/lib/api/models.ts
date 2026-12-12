@@ -235,11 +235,28 @@ export interface FleetMembership {
 
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 
+export interface DriverPerformance {
+  window: number;
+  recentResults: string[];
+  completedCount: number;
+  cancelledCount: number;
+  missedOfferCount: number;
+  acceptanceRate: number | null;
+  cancellationRate: number | null;
+  offerWindowDays: number | null;
+}
+
 export interface DriverProfile {
   id: string;
+  /** Backend partner number (e.g. DRV-...), shown on ID card & profile. */
+  driverNumber?: string | null;
   name: string;
   phone: string | null;
   email: string;
+  emailVerified?: boolean;
+  accountStatus?: string | null;
+  complianceStatus?: string | null;
+  performance?: DriverPerformance | null;
   city: string | null;
   dob: string | null;
   gender: Gender | null;
@@ -339,6 +356,8 @@ export interface JobPayment {
   pendingVia?: string | null;
   /** ISO expiry timestamp for the active UPI QR, if present. */
   qrExpiresAt?: string | null;
+  /** True once backend finalized `order.final_amount` (which already includes tips). */
+  hasFinalAmount?: boolean;
 }
 
 export type ChosenPaymentMethod = 'CASH' | 'UPI' | 'NONE';
@@ -473,6 +492,8 @@ export interface EarningsSummary {
   totalEarnings: number;
   tripEarnings: number;
   incentives: number;
+  /** Referral bonus credits included in `totalEarnings` (0 when none). */
+  referralEarnings?: number;
   cashCollected: number;
   paidToFleet: number;
   /** Part of the total from priority bookings, and from customer tips (no commission on tips). */
@@ -585,12 +606,15 @@ export interface RateCardVehicleRate {
   baseFare: number;
   baseDistanceKm: number;
   perKmRate: number;
+  perMinuteRate?: number | null;
   minimumFare: number;
   freeWaitingMinutes: number;
   waitingRatePerMinute: number;
   commissionPercent: number | null;
   nightMultiplier: number | null;
   priorityFee: number | null;
+  gstPercent?: number | null;
+  handlingFee?: number | null;
 }
 
 export interface RateCard {

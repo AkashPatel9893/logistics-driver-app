@@ -68,9 +68,11 @@ const FIXED: Record<string, string | null> = {
   RC_LOOKUP_REQUIRED: 'Verify your vehicle RC number in My vehicle before going online.',
   DAILY_CHECK_REQUIRED: 'Complete your daily vehicle check before going online.',
   NEGATIVE_WALLET_BALANCE:
-    'Your wallet balance is below the minimum required. Top up your wallet to go online.',
+    'Your wallet balance is below the minimum required. Contact RYNO Support to settle your wallet balance (online recharge coming soon).',
   WALLET_LIMIT_REACHED:
-    'Your wallet balance is below the minimum required to take orders. Top up your wallet to continue.',
+    'Your wallet balance is below the minimum required to take orders. Contact RYNO Support to settle your wallet balance (online recharge coming soon).',
+  FLEET_WALLET_LOW:
+    "Your fleet's wallet balance is below the minimum required. Contact RYNO Support to settle your wallet balance (online recharge coming soon).",
   COMPANY_NOT_REGISTERED: 'Complete your fleet company registration first.',
 };
 

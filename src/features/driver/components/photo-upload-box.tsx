@@ -6,6 +6,7 @@ import {
   AppView,
   Button,
   Icon,
+  StatusTag,
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import type { OcrGateStatus } from '@/lib/document-ocr';
@@ -80,8 +81,8 @@ export function PhotoUploadBox({
             disabled={uploading || isScanning}
             accessibilityLabel={`${label ?? title ?? 'Photo'} added. ${t('ocr.retakePhoto')}`}
             className={cn(
-              'relative h-44 w-full overflow-hidden rounded-2xl border-2 bg-card shadow-sm',
-              isVerified ? 'border-emerald-500' : hasOcrError ? 'border-red-500' : 'border-border',
+              'relative h-44 w-full overflow-hidden rounded-2xl border-2 bg-surface shadow-card-subtle',
+              isVerified ? 'border-success' : hasOcrError ? 'border-danger' : 'border-border',
             )}
           >
             <AppImage source={{ uri: photoUri }} contentFit="cover" className="h-full w-full" />
@@ -89,10 +90,10 @@ export function PhotoUploadBox({
               <AppView className="absolute inset-0 items-center justify-center gap-2 bg-black/50 px-4">
                 <AppView
                   row
-                  className="items-center gap-2 rounded-full bg-white/95 px-4 py-2 shadow-sm"
+                  className="items-center gap-2 rounded-full bg-surface/95 px-4 py-2 shadow-card-subtle"
                 >
                   <AppSpinner size="small" />
-                  <AppText className="text-[13px] font-bold text-neutral-900">
+                  <AppText className="text-[13px] font-bold text-foreground">
                     {t('ocr.scanning')}
                   </AppText>
                 </AppView>
@@ -101,14 +102,14 @@ export function PhotoUploadBox({
               <AppView className="absolute inset-0 items-center justify-center bg-black/25">
                 <AppView
                   row
-                  className="items-center gap-2 rounded-full bg-white/95 px-4 py-2 shadow-sm"
+                  className="items-center gap-2 rounded-full bg-surface/95 px-4 py-2 shadow-card-subtle"
                 >
                   {uploading ? (
                     <AppSpinner size="small" />
                   ) : (
                     <Icon name="camera" size={16} tone="brand" />
                   )}
-                  <AppText className="text-[13px] font-bold text-neutral-900">
+                  <AppText className="text-[13px] font-bold text-foreground">
                     {uploading ? 'Uploading…' : t('ocr.retakePhoto')}
                   </AppText>
                 </AppView>
@@ -119,24 +120,24 @@ export function PhotoUploadBox({
           {isVerified && ocrDetectedNumber ? (
             <AppView
               row
-              className="items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5"
+              className="items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-3.5 py-2.5"
             >
-              <Icon name="checkmark.seal.fill" size={17} color="#059669" />
-              <AppText className="flex-1 text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
+              <Icon name="checkmark.seal.fill" size={17} tone="success" />
+              <AppText className="flex-1 text-[13px] font-bold text-success">
                 {t('ocr.verified', { number: ocrDetectedNumber })}
               </AppText>
             </AppView>
           ) : null}
 
           {hasOcrError ? (
-            <AppView className="gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 p-3.5">
+            <AppView className="gap-2.5 rounded-2xl border border-danger-border bg-danger-soft p-3.5">
               <AppView row className="items-start gap-2.5">
-                <Icon name="exclamationmark.circle.fill" size={18} color="#dc2626" />
+                <Icon name="exclamationmark.circle.fill" size={18} tone="danger" />
                 <AppView className="flex-1 gap-1">
-                  <AppText className="text-[13px] font-extrabold text-red-700 dark:text-red-400">
+                  <AppText className="text-[13px] font-extrabold text-danger">
                     {isMismatch ? t('ocr.mismatchTitle') : t('ocr.unreadableTitle')}
                   </AppText>
-                  <AppText className="text-[12px] leading-[17px] text-red-700/90 dark:text-red-300">
+                  <AppText className="text-[12px] leading-[17px] text-danger">
                     {isMismatch
                       ? t('ocr.mismatchBody', {
                           detected: ocrDetectedNumber ?? '—',
@@ -181,9 +182,9 @@ export function PhotoUploadBox({
           disabled={uploading}
           pressScale={0.97}
           accessibilityLabel={title ?? 'Take photo'}
-          className="flex-row items-center gap-3.5 rounded-2xl border border-border/70 bg-[#F9F9FB] p-3.5 dark:bg-card/60"
+          className="flex-row items-center gap-3.5 rounded-2xl border border-divider bg-surface-muted p-3.5"
         >
-          <AppView className="h-12 w-12 items-center justify-center rounded-xl border border-border/50 bg-white shadow-xs dark:bg-card">
+          <AppView className="h-12 w-12 items-center justify-center rounded-xl border border-divider bg-surface shadow-card-subtle">
             {uploading ? (
               <AppSpinner size="small" />
             ) : (
@@ -198,8 +199,8 @@ export function PhotoUploadBox({
           </AppView>
         </AppPressable>
       ) : illustration != null ? (
-        <AppView className="w-full gap-3 rounded-2xl border-2 border-dashed border-border bg-surface/60 p-3">
-          <AppView className="overflow-hidden rounded-xl border border-border/60 bg-white">
+        <AppView className="w-full gap-3 rounded-2xl border-2 border-dashed border-border bg-surface p-3">
+          <AppView className="overflow-hidden rounded-xl border border-divider bg-surface">
             <AppImage
               source={illustration}
               contentFit="contain"
@@ -207,14 +208,12 @@ export function PhotoUploadBox({
               accessibilityLabel={`Example: ${(title ?? label ?? 'document').replace(/^Add /, '')}`}
               className="h-36 w-full"
             />
-            <AppView
-              row
-              className="absolute left-2 top-2 items-center gap-1 rounded-full bg-[#2563eb] px-2.5 py-1"
-            >
-              <AppText className="text-[10px] font-extrabold uppercase tracking-wider text-white">
-                Example
-              </AppText>
-            </AppView>
+            <StatusTag
+              label="Example"
+              tone="brand"
+              emphasis="solid"
+              className="absolute left-2 top-2"
+            />
           </AppView>
           {onRetakePhoto && onChooseGallery ? (
             <AppView row className="gap-2.5">
@@ -265,10 +264,10 @@ export function PhotoUploadBox({
             onPress={onSelectPhoto ?? retakeAction}
             disabled={uploading}
             accessibilityLabel={label ?? title ?? 'Add photo'}
-            className="h-40 w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-border bg-card/60 active:bg-neutral-100 dark:active:bg-neutral-800"
+            className="h-40 w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-border bg-surface active:bg-surface-muted"
           >
             <AppView className="items-center p-4">
-              <AppView className="mb-2.5 h-12 w-12 items-center justify-center rounded-full bg-brand/10">
+              <AppView className="mb-2.5 h-12 w-12 items-center justify-center rounded-full bg-brand-soft">
                 {uploading ? (
                   <AppSpinner size="small" />
                 ) : (

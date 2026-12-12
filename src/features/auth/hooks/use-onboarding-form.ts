@@ -6,7 +6,7 @@ import { KeyboardController } from 'react-native-keyboard-controller';
 import { requestAutoStart } from '@/features/registration/next-step';
 import { Alert } from '@/lib/app-alert';
 import { getErrorMessage } from '@/lib/api/api-error';
-import { authApi } from '@/lib/api/auth';
+import { authApi, getReferralRejectionMessage } from '@/lib/api/auth';
 import { normalizePhoneInput } from '@/lib/format';
 
 import { driverProfileSchema } from '../schema';
@@ -37,13 +37,21 @@ export function useOnboardingForm() {
   const updateProfile = useMutation({
     mutationFn: authApi.updateProfile,
     onSuccess: (updated) => {
+      const { referral, ...profileUser } = updated;
+      const mergedUser = {
+        ...profileUser,
+        email: profileUser.email || useAuthStore.getState().user?.email || '',
+      };
       // Straight into the first document step (Documents stays underneath for back / resume).
       // Requested before setUser: saving the profile makes the sign-up layout redirect to
       // Documents on its own, and that screen must already know to open the first step.
       requestAutoStart();
-      useAuthStore.getState().setUser(updated);
+      useAuthStore.getState().setUser(mergedUser);
       // A driver stays in registration until approved (see Home).
       router.replace('/registration');
+      if (referral?.applied === false && referral.errorCode) {
+        Alert.alert('Referral code not applied', getReferralRejectionMessage(referral.errorCode));
+      }
     },
     onError: (error) => Alert.alert('Could not save profile', getErrorMessage(error)),
   });

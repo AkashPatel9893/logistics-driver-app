@@ -44,9 +44,9 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
         : 'UPI'
       : 'cash';
     return (
-      <AppView row className="items-center gap-2 rounded-2xl bg-emerald-500/10 p-3.5">
-        <Icon name="checkmark.circle.fill" size={18} color="#10b981" />
-        <AppText className="text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
+      <AppView row className="items-center gap-2 rounded-2xl bg-success-soft p-3.5">
+        <Icon name="checkmark.circle.fill" size={18} tone="success" />
+        <AppText className="text-label-sm font-bold text-success">
           {formatRupees(paidAmount)} received via {methodText}
         </AppText>
       </AppView>
@@ -95,18 +95,19 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
 
   const cashButton = (
     <Button
-      variant={upiFirst ? 'outline' : 'brand'}
+      variant={upiFirst ? 'outline' : 'primary'}
+      shape="pill"
       label={
         collectCash.isPending
           ? 'Saving…'
           : `${t('trip.markCashCollected')} · ${formatRupees(payment.amount)}`
       }
-      leftIcon={<Icon name="banknote" size={18} color={upiFirst ? undefined : '#ffffff'} />}
+      leftIcon={
+        <Icon name="banknote" size={18} tone={upiFirst ? 'foreground' : 'brand-foreground'} />
+      }
       onPress={confirmCash}
-      disabled={collectCash.isPending}
+      loading={collectCash.isPending}
       size="lg"
-      className="rounded-full"
-      textClassName="font-extrabold text-[16px]"
     />
   );
 
@@ -124,7 +125,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
               hitSlop={8}
               className="py-1"
             >
-              <AppText className="text-[13px] font-semibold text-muted">
+              <AppText className="text-paragraph-sm font-medium text-muted">
                 Customer wants to pay by UPI?{' '}
                 <AppText className="font-bold text-brand">{t('trip.showQr')}</AppText>
               </AppText>
@@ -132,11 +133,11 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
             <Button
               variant="outline"
               size="sm"
+              shape="pill"
               label={t('trip.checkPaymentStatus')}
               leftIcon={<Icon name="arrow.clockwise" size={14} tone="foreground" />}
               onPress={handleCheckStatus}
               loading={checkingStatus}
-              className="rounded-full"
             />
           </AppView>
         )}
@@ -148,9 +149,9 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
     <AppView className="gap-3">
       <PaymentQrPanel job={job} onSettled={onCollected} />
       <AppView row className="items-center gap-3 px-2">
-        <AppView className="h-px flex-1 bg-border" />
-        <AppText className="text-[12px] font-semibold text-muted">Paying cash instead?</AppText>
-        <AppView className="h-px flex-1 bg-border" />
+        <AppView className="h-hairline flex-1 bg-divider" />
+        <AppText className="text-label-xs font-semibold text-muted">Paying cash instead?</AppText>
+        <AppView className="h-hairline flex-1 bg-divider" />
       </AppView>
       {cashButton}
     </AppView>

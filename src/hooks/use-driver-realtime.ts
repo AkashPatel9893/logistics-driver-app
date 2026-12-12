@@ -2,19 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { clearJobCache } from '@/lib/api/jobs';
-import type { ChatMessage, JobOffer } from '@/lib/api/models';
-import { addBubbleOffer, removeBubbleOffer, setBubbleJob } from '@/lib/driver-bubble';
+import type { JobOffer } from '@/lib/api/models';
 import { haptics } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
-import {
-  driverChannel,
-  subscribeToDriverChannel,
-  subscribeToTripSocket,
-  type TripSocketEvent,
-} from '@/lib/realtime/driver-socket';
+import { subscribeToTripSocket, type TripSocketEvent } from '@/lib/realtime/driver-socket';
+import { playRideAlert, stopRideAlert } from '@/lib/ride-alert-sound';
 import { useLocationStore } from '@/stores/location-store';
-
-import { useCacheJob } from './use-jobs';
 
 export interface ActiveTripRealtimeRef {
   tripId?: string | null;
@@ -53,7 +46,7 @@ export function useTripStatusSocket(
 
     return subscribeToTripSocket(tripId, {
       onEvent: (event) => {
-        if (event.type === 'trip_status' || event.type === 'payment_collected') {
+        if (event.type === 'trip_status') {
           refreshForEvent(event);
         } else if (event.type === 'snapshot') {
           const snapStatus = String((event as any)?.trip?.status ?? '').toUpperCase();
@@ -91,13 +84,13 @@ export function useTripStatusSocket(
 }
 
 /**
- * Keeps the query cache in step with server pushes while signed in:
- * - Legacy driver channel (if ever enabled)
- * - Active trip WebSocket (`WS /ws/trips/{tripId}`) for instant `trip_status` / `payment_collected` updates
+ * Keeps the driver session responsive to live server pushes while signed in:
+ * - Active trip WebSocket (`WS /ws/trips/{tripId}`) for instant `trip_status` (`DELIVERED`, etc.)
+ * - Immediate native ride alert chime whenever a brand-new live offer lands in the offers cache
+ *   from the SSE stream (`offer-stream.ts`).
  */
 export function useDriverRealtime(userId: string | undefined, activeTrip?: ActiveTripRealtimeRef) {
   const queryClient = useQueryClient();
-  const cacheJob = useCacheJob();
   const storeTripId = useLocationStore((s) => s.activeTripId);
   const resolvedTripId = activeTrip?.tripId ?? storeTripId;
   const resolvedOrderId = activeTrip?.orderId ?? null;
@@ -105,46 +98,43 @@ export function useDriverRealtime(userId: string | undefined, activeTrip?: Activ
   useTripStatusSocket(userId ? resolvedTripId : null, resolvedOrderId);
 
   useEffect(() => {
-    if (!userId) return;
-    return subscribeToDriverChannel(driverChannel(userId), (event) => {
-      switch (event.type) {
-        case 'offer.new':
-          addBubbleOffer(event.offer);
-          queryClient.setQueryData<JobOffer[]>(queryKeys.offers, (offers = []) => [
-            ...offers.filter((o) => o.id !== event.offer.id),
-            event.offer,
-          ]);
-          break;
-        case 'offer.expired':
-          removeBubbleOffer(event.offerId);
-          queryClient.setQueryData<JobOffer[]>(queryKeys.offers, (offers) =>
-            offers?.filter((o) => o.id !== event.offerId),
-          );
-          break;
-        case 'job.updated':
-          cacheJob(event.job);
-          setBubbleJob(event.job);
-          break;
-        case 'chat.message':
-          queryClient.setQueryData<ChatMessage[]>(
-            queryKeys.messages(event.message.orderId),
-            (list) =>
-              list && !list.some((m) => m.id === event.message.id)
-                ? [...list, event.message]
-                : list,
-          );
-          break;
-        case 'payment.received':
-          queryClient.invalidateQueries({ queryKey: queryKeys.activeJob });
-          queryClient.invalidateQueries({ queryKey: queryKeys.job(event.orderId) });
-          break;
-        case 'profile.updated':
-          queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-          queryClient.invalidateQueries({ queryKey: queryKeys.wallet });
-          break;
+    if (!userId || resolvedTripId || resolvedOrderId) return;
+
+    const seenOfferIds = new Set<string>();
+    let hadLiveOffers = false;
+
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated') return;
+      const key = event.query.queryKey;
+      if (key[0] !== queryKeys.offers[0] || key[1] !== queryKeys.offers[1]) return;
+
+      const offers = (event.query.state.data as JobOffer[] | undefined) ?? [];
+      const now = Date.now();
+      const live = offers.filter((o) => Date.parse(o.expiresAt) > now);
+
+      if (live.length === 0) {
+        if (hadLiveOffers) {
+          hadLiveOffers = false;
+          stopRideAlert();
+        }
+        return;
+      }
+
+      const unseen = live.filter((o) => !seenOfferIds.has(o.id));
+      for (const offer of unseen) seenOfferIds.add(offer.id);
+
+      if (unseen.length > 0) {
+        hadLiveOffers = true;
+        playRideAlert({
+          priority: unseen.some((o) => o.isPriority),
+          repeat: true,
+        });
       }
     });
-    // cacheJob is rebuilt each render but only closes over the stable queryClient.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, queryClient]);
+
+    return () => {
+      unsubscribe();
+      if (hadLiveOffers) stopRideAlert();
+    };
+  }, [userId, resolvedTripId, resolvedOrderId, queryClient]);
 }

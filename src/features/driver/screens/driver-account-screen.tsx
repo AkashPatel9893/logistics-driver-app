@@ -1,9 +1,9 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  ActionPill,
   AppImage,
   AppPressable,
   AppRefreshControl,
@@ -14,6 +14,10 @@ import {
   FocusAwareStatusBar,
   Icon,
   LanguageSheet,
+  ScreenHeader,
+  SectionLabel,
+  StatusTag,
+  ToggleSwitch,
   type IconName,
 } from '@/components/ui';
 import { logOut, useAuthStore } from '@/features/auth/use-auth-store';
@@ -33,8 +37,14 @@ import { useFleetCompany, useFleetLinkRequests, useFleetVehicles } from '@/hooks
 import { useActiveJob } from '@/hooks/use-jobs';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { Alert } from '@/lib/app-alert';
+import { cn } from '@/lib/cn';
 import { formatPhone, formatRupees } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
+import {
+  isRideAlertSoundEnabled,
+  playTestRideAlert,
+  setRideAlertSoundEnabled,
+} from '@/lib/ride-alert-sound';
 
 interface MenuItem {
   id: string;
@@ -52,7 +62,6 @@ const NEEDS_ATTENTION = 'Needs attention';
 
 export function DriverAccountScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { t, languageOption } = useTranslation();
 
   const profileQuery = useDriverProfile();
@@ -78,6 +87,7 @@ export function DriverAccountScreen() {
   const [showVehiclePicker, setShowVehiclePicker] = useState(false);
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const [rideAlertSoundOn, setRideAlertSoundOn] = useState(() => isRideAlertSoundEnabled());
 
   const { refreshing, refresh } = usePullToRefresh();
   const onRefresh = () =>
@@ -100,6 +110,11 @@ export function DriverAccountScreen() {
   const openDriverRegistration = () => {
     setDashboardRole('driver');
     router.replace('/registration' as any);
+  };
+
+  const handleToggleRideAlertSound = (next: boolean) => {
+    setRideAlertSoundOn(next);
+    setRideAlertSoundEnabled(next);
   };
 
   const handleChangeRole = (next: DashboardRole) => {
@@ -299,7 +314,7 @@ export function DriverAccountScreen() {
   };
 
   const renderMenuList = (items: MenuItem[]) => (
-    <AppView className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+    <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
       {items.map((item, idx) => (
         <AppPressable
           key={item.id}
@@ -311,33 +326,31 @@ export function DriverAccountScreen() {
             }
           }}
           pressScale={0.98}
-          className={`flex-row items-center justify-between p-4 ${
-            idx !== items.length - 1 ? 'border-b border-border/60' : ''
-          } active:bg-neutral-100 dark:active:bg-neutral-800`}
+          className={cn(
+            'flex-row items-center justify-between p-4 active:bg-surface-muted',
+            idx !== items.length - 1 && 'border-b border-divider',
+          )}
         >
           <AppView row className="flex-1 items-center gap-3.5">
             <AppView
-              className={`h-10 w-10 items-center justify-center rounded-xl ${
-                item.danger ? 'bg-red-500/10' : 'bg-surface-muted'
-              }`}
+              className={cn(
+                'size-10 items-center justify-center rounded-xl',
+                item.danger ? 'bg-danger-soft' : 'bg-surface-muted',
+              )}
             >
-              <Icon
-                name={item.icon}
-                size={18}
-                color={item.danger ? '#ef4444' : undefined}
-                tone={item.danger ? undefined : 'foreground'}
-              />
+              <Icon name={item.icon} size={18} tone={item.danger ? 'danger' : 'foreground'} />
             </AppView>
-            <AppView className="flex-1 pr-2">
+            <AppView className="min-w-0 flex-1 pr-2">
               <AppText
-                className={`text-[14px] font-bold ${
-                  item.danger ? 'text-red-600 dark:text-red-400' : 'text-foreground'
-                }`}
+                className={cn(
+                  'text-label-sm font-bold',
+                  item.danger ? 'text-danger' : 'text-foreground',
+                )}
               >
                 {item.label}
               </AppText>
               {item.sublabel ? (
-                <AppText className="text-[12px] text-muted" numberOfLines={1}>
+                <AppText className="mt-0.5 text-label-xs text-muted" numberOfLines={1}>
                   {item.sublabel}
                 </AppText>
               ) : null}
@@ -345,18 +358,8 @@ export function DriverAccountScreen() {
           </AppView>
 
           <AppView row className="items-center gap-2">
-            {item.trailingLabel ? (
-              <AppView className="rounded-full bg-brand-soft px-2.5 py-1">
-                <AppText className="text-[12px] font-bold text-brand-strong">
-                  {item.trailingLabel}
-                </AppText>
-              </AppView>
-            ) : null}
-            {item.badge ? (
-              <AppView className="rounded-full bg-brand px-2 py-0.5">
-                <AppText className="text-[10px] font-black text-white">{item.badge}</AppText>
-              </AppView>
-            ) : null}
+            {item.trailingLabel ? <StatusTag label={item.trailingLabel} tone="brand" /> : null}
+            {item.badge ? <StatusTag label={item.badge} tone="brand" emphasis="solid" /> : null}
             <Icon name="chevron.right" size={16} tone="icon-subtle" />
           </AppView>
         </AppPressable>
@@ -368,18 +371,11 @@ export function DriverAccountScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      {/* Top Header */}
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="border-b border-border/80 bg-background/95 px-5 pb-3.5 backdrop-blur-md"
-      >
-        <AppText className="text-[24px] font-black text-foreground">{t('account.title')}</AppText>
-      </AppView>
+      <ScreenHeader title={t('account.title')} variant="surface" />
 
       <AppScrollView
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 116 }}
-        contentContainerClassName="gap-4 px-5 pt-4"
+        contentContainerClassName="gap-4 px-5 pb-6 pt-4"
         showsVerticalScrollIndicator={false}
       >
         {/* Who is signed in. A rider taps through to My profile; for an owner it is information
@@ -390,7 +386,7 @@ export function DriverAccountScreen() {
           pointerEvents={isOwner ? 'none' : 'auto'}
           accessibilityRole={isOwner ? 'summary' : 'button'}
           pressScale={0.98}
-          className="rounded-3xl border border-border bg-card p-5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+          className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle active:bg-surface-muted"
         >
           <AppView row className="items-center gap-4">
             {avatarUri ? (
@@ -398,40 +394,40 @@ export function DriverAccountScreen() {
                 source={{ uri: avatarUri }}
                 contentFit="cover"
                 onError={() => setFailedAvatarUrl(avatarUri)}
-                className="h-16 w-16 rounded-full border-2 border-brand/30 bg-surface-muted"
+                className="size-16 rounded-full border-2 border-brand-border bg-surface-muted"
               />
             ) : (
-              <AppView className="h-16 w-16 items-center justify-center rounded-full border-2 border-brand/30 bg-brand/10">
-                <AppText className="text-[24px] font-black text-brand">
+              <AppView className="size-16 items-center justify-center rounded-full border-2 border-brand-border bg-brand-soft">
+                <AppText className="text-heading-sm font-black text-brand">
                   {name ? name.slice(0, 1).toUpperCase() : '?'}
                 </AppText>
               </AppView>
             )}
 
-            <AppView className="flex-1">
-              <AppText className="text-[18px] font-black text-foreground">{name}</AppText>
+            <AppView className="min-w-0 flex-1">
+              <AppText className="text-label-lg font-extrabold text-foreground" numberOfLines={1}>
+                {name}
+              </AppText>
               {user?.phone || profile?.phone ? (
-                <AppText className="text-[13px] text-muted">
+                <AppText className="mt-0.5 text-paragraph-sm text-muted">
                   {formatPhone(user?.phone || profile?.phone)}
                 </AppText>
               ) : null}
+              {profile?.driverNumber ? (
+                <AppText className="mt-0.5 text-label-xs font-medium text-muted">
+                  Partner ID: {profile.driverNumber}
+                </AppText>
+              ) : null}
               {hasRating || (isOwner && vehicles.length > 0) ? (
-                <AppView row className="mt-1.5 items-center gap-2">
+                <AppView row className="mt-2 flex-wrap items-center gap-2">
                   {hasRating ? (
-                    <AppView
-                      row
-                      className="items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5"
-                    >
-                      <Icon name="star.fill" size={12} color="#f59e0b" />
-                      <AppText className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
-                        {rating.toFixed(1)}
-                      </AppText>
-                    </AppView>
+                    <StatusTag label={rating.toFixed(1)} tone="warning" icon="star.fill" />
                   ) : null}
                   {isOwner && vehicles.length > 0 ? (
-                    <AppText className="text-[12px] font-medium text-foreground-secondary">
-                      {vehicles.length} {vehicles.length === 1 ? 'vehicle' : 'vehicles'}
-                    </AppText>
+                    <StatusTag
+                      label={`${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'}`}
+                      tone="neutral"
+                    />
                   ) : null}
                 </AppView>
               ) : null}
@@ -442,12 +438,12 @@ export function DriverAccountScreen() {
         </AppPressable>
 
         {/* Mode: Driver or Fleet Owner. Locked until the admin has verified the account. */}
-        <AppView className="rounded-3xl border border-border bg-card p-4 shadow-sm">
+        <AppView className="rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
           <AppView row className="items-center justify-between">
-            <AppText className="text-[15px] font-black text-foreground">Switch mode</AppText>
+            <AppText className="text-label-md font-extrabold text-foreground">Switch mode</AppText>
             {!modeSwitch.allowed ? <Icon name="lock.fill" size={15} tone="icon-subtle" /> : null}
           </AppView>
-          <AppText className="mb-3 mt-0.5 text-[12px] text-muted">
+          <AppText className="mb-3 mt-0.5 text-label-xs text-muted">
             {dashboardRole === 'driver' ? "You're in Driver mode" : "You're in Fleet Owner mode"}
           </AppText>
           <RoleSwitcher
@@ -464,7 +460,7 @@ export function DriverAccountScreen() {
             onClose={() => setShowVehiclePicker(false)}
           />
           {modeSwitch.lockedReason ? (
-            <AppText className="mt-3 text-[12px] text-muted">{modeSwitch.lockedReason}</AppText>
+            <AppText className="mt-3 text-label-xs text-muted">{modeSwitch.lockedReason}</AppText>
           ) : null}
           {!modeSwitch.allowed && profile && dashboardRole === 'owner' ? (
             <Button
@@ -482,35 +478,34 @@ export function DriverAccountScreen() {
           <AppPressable
             onPress={() => router.push('/support')}
             pressScale={0.96}
-            className="flex-1 rounded-2xl border border-border bg-card p-4 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+            className="flex-1 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
           >
-            <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-brand/10">
+            <AppView className="size-10 items-center justify-center rounded-xl bg-brand-soft">
               <Icon name="questionmark.circle" size={20} tone="brand" />
             </AppView>
-            <AppText className="mt-2.5 text-[14px] font-bold text-foreground">
+            <AppText className="mt-2.5 text-label-sm font-bold text-foreground">
               {t('account.support')}
             </AppText>
-            <AppText className="mt-0.5 text-[11px] text-muted">FAQs & partner care</AppText>
+            <AppText className="mt-0.5 text-label-xs text-muted">FAQs & partner care</AppText>
           </AppPressable>
 
           <AppPressable
             onPress={() => router.push('/wallet')}
             pressScale={0.96}
-            className="flex-1 rounded-2xl border border-border bg-card p-4 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+            className="flex-1 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
           >
-            <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10">
-              <Icon name="banknote" size={20} color="#10b981" />
+            <AppView className="size-10 items-center justify-center rounded-xl bg-success-soft">
+              <Icon name="banknote" size={20} tone="success" />
             </AppView>
-            <AppText className="mt-2.5 text-[14px] font-bold text-foreground">
+            <AppText className="mt-2.5 text-label-sm font-bold text-foreground">
               {t('wallet.title')}
             </AppText>
             {/* Negative: the driver owes Ryno, so it is never shown in "money in" green. */}
             <AppText
-              className={`mt-0.5 text-[11px] font-bold ${
-                wallet && wallet.balance < 0
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
+              className={cn(
+                'mt-0.5 text-label-xs font-bold',
+                wallet && wallet.balance < 0 ? 'text-danger' : 'text-success',
+              )}
             >
               {wallet
                 ? wallet.balance < 0
@@ -522,44 +517,100 @@ export function DriverAccountScreen() {
         </AppView>
 
         {/* Primary Menu Items */}
-        {renderMenuList(primaryMenuItems)}
+        <AppView>
+          <SectionLabel className="mb-2 px-1">
+            {isOwner ? 'Fleet & payouts' : 'Partner tools'}
+          </SectionLabel>
+          {renderMenuList(primaryMenuItems)}
+        </AppView>
+
+        {/* Ride Alert Sound Preference Card */}
+        <AppView>
+          <SectionLabel className="mb-2 px-1">Alerts & preferences</SectionLabel>
+          <AppView className="rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
+            <AppView row className="items-center justify-between gap-3">
+              <AppView row className="min-w-0 flex-1 items-center gap-3.5">
+                <AppView
+                  className={cn(
+                    'size-10 shrink-0 items-center justify-center rounded-xl',
+                    rideAlertSoundOn ? 'bg-brand-soft' : 'bg-surface-muted',
+                  )}
+                >
+                  <Icon
+                    name={rideAlertSoundOn ? 'speaker.wave.2.fill' : 'speaker.slash.fill'}
+                    size={18}
+                    tone={rideAlertSoundOn ? 'brand' : 'muted'}
+                  />
+                </AppView>
+                <AppView className="min-w-0 flex-1">
+                  <AppText className="text-label-sm font-bold text-foreground">
+                    Ride alert sound
+                  </AppText>
+                  <AppText className="mt-0.5 text-label-xs text-muted">
+                    {rideAlertSoundOn
+                      ? 'Plays chime & vibration for new requests'
+                      : 'Muted — vibration only for new requests'}
+                  </AppText>
+                </AppView>
+              </AppView>
+              <ToggleSwitch
+                checked={rideAlertSoundOn}
+                onChange={handleToggleRideAlertSound}
+                accessibilityLabel="Ride alert sound"
+              />
+            </AppView>
+
+            <AppView
+              row
+              className="mt-3.5 items-center justify-between gap-3 border-t border-divider pt-3"
+            >
+              <AppText className="flex-1 text-label-xs text-muted">
+                Preview the incoming delivery chime
+              </AppText>
+              <ActionPill
+                label="Test sound"
+                icon="speaker.wave.2.fill"
+                iconTone="brand"
+                variant="muted"
+                size="sm"
+                onPress={playTestRideAlert}
+              />
+            </AppView>
+          </AppView>
+        </AppView>
 
         {/* Language, Legal & Account Closure */}
         {renderMenuList(preferenceMenuItems)}
 
         {/* Sign Out Actions */}
-        <AppView className="gap-2.5">
-          <AppPressable
+        <AppView className="gap-2.5 pt-1">
+          <Button
+            variant="destructive-soft"
+            size="md"
+            label={t('account.signOut')}
+            leftIcon={<Icon name="rectangle.portrait.and.arrow.right" size={16} tone="danger" />}
             onPress={handleLogout}
-            pressScale={0.97}
-            className="flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 py-3.5 active:bg-red-500/20"
-          >
-            <Icon name="rectangle.portrait.and.arrow.right" size={16} color="#ef4444" />
-            <AppText className="text-[14px] font-bold text-red-600 dark:text-red-400">
-              {t('account.signOut')}
-            </AppText>
-          </AppPressable>
+          />
 
-          <AppPressable
+          <Button
+            variant="outline"
+            size="md"
+            label={t('account.signOutAll')}
+            leftIcon={<Icon name="iphone" size={15} tone="muted" />}
             onPress={handleLogoutAll}
-            pressScale={0.97}
-            className="flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 active:bg-neutral-100 dark:active:bg-neutral-800"
-          >
-            <Icon name="iphone" size={15} tone="muted" />
-            <AppText className="text-[13px] font-semibold text-muted">
-              {t('account.signOutAll')}
-            </AppText>
-          </AppPressable>
+          />
         </AppView>
 
         {/* Version & Proudly Made in India Footer */}
         <AppView className="items-center gap-1 pt-2">
-          <AppText className="text-center text-[11px] text-muted">
+          <AppText className="text-center text-label-xs text-muted">
             RYNO Partner • Version {Constants.expoConfig?.version ?? '1.0.0'}
           </AppText>
           <AppView row className="items-center gap-1.5">
-            <AppText className="text-[12px]">🇮🇳</AppText>
-            <AppText className="text-center text-[12px] font-semibold text-foreground-secondary">
+            <AppText allowFontScaling={false} className="text-label-xs">
+              🇮🇳
+            </AppText>
+            <AppText className="text-center text-label-xs font-semibold text-foreground-secondary">
               {t('common.proudlyMadeInIndia')}
             </AppText>
           </AppView>

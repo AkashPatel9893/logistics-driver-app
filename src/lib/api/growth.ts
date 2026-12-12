@@ -26,6 +26,7 @@ export interface Referral {
 
 export interface ReferralInfo {
   code: string;
+  shareLink: string | null;
   shareMessage: string;
   totalEarned: number;
   rewards: ReferralReward[];
@@ -71,6 +72,10 @@ export const growthApi = {
         available: true,
         data: {
           code: res.code,
+          shareLink:
+            typeof res.share_link === 'string' && res.share_link.trim().length > 0
+              ? res.share_link.trim()
+              : null,
           shareMessage: res.share_message ?? '',
           totalEarned: Number(res.total_earned) || 0,
           rewards: (res.rewards ?? []).map((r: any) => ({

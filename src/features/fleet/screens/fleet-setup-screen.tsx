@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Alert } from '@/lib/app-alert';
 
 import {
+  ActionPill,
   AppPressable,
   AppRefreshControl,
   AppScrollView,
@@ -12,7 +13,7 @@ import {
   AppView,
   Button,
   FocusAwareStatusBar,
-  Icon,
+  StatusTag,
 } from '@/components/ui';
 import { logOut } from '@/features/auth/use-auth-store';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
@@ -92,13 +93,13 @@ export function FleetSetupScreen() {
       title="Set up your fleet"
       subtitle="Finish these steps to open your dashboard"
       right={
-        <AppPressable
+        <ActionPill
+          label="Help"
+          icon="questionmark.circle"
+          variant="muted"
+          size="sm"
           onPress={() => router.push('/support')}
-          accessibilityLabel="Help and support"
-          className="h-10 w-10 items-center justify-center rounded-full border border-border bg-card"
-        >
-          <Icon name="questionmark.circle" size={20} tone="icon-strong" />
-        </AppPressable>
+        />
       }
     >
       <AppScrollView
@@ -131,7 +132,7 @@ export function FleetSetupScreen() {
 
         {setup.steps.length > 0 ? (
           <>
-            <AppView className="gap-2 rounded-3xl border border-border bg-card p-4">
+            <AppView className="gap-2 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
               <AppText className="text-[16px] font-extrabold text-foreground">
                 Complete your registration
               </AppText>
@@ -147,46 +148,39 @@ export function FleetSetupScreen() {
               </AppView>
               {status ? (
                 <AppView row className="mt-1 flex-wrap gap-2">
-                  <AppView
-                    className={`rounded-full px-2.5 py-1 ${status.companyComplete ? 'bg-emerald-500/10' : 'bg-surface-muted'}`}
-                  >
-                    <AppText
-                      className={`text-[11px] font-bold ${status.companyComplete ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted'}`}
-                    >
-                      {status.companyComplete ? 'Company ✓' : 'Company pending'}
-                    </AppText>
-                  </AppView>
-                  <AppView
-                    className={`rounded-full px-2.5 py-1 ${status.bankComplete ? 'bg-emerald-500/10' : 'bg-surface-muted'}`}
-                  >
-                    <AppText
-                      className={`text-[11px] font-bold ${status.bankComplete ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted'}`}
-                    >
-                      {status.bankVerified
+                  <StatusTag
+                    label={status.companyComplete ? 'Company ✓' : 'Company pending'}
+                    tone={status.companyComplete ? 'success' : 'neutral'}
+                  />
+                  <StatusTag
+                    label={
+                      status.bankVerified
                         ? 'Bank ✓'
                         : status.bankComplete
                           ? 'Bank in review'
-                          : 'Bank pending'}
-                    </AppText>
-                  </AppView>
-                  <AppView
-                    className={`rounded-full px-2.5 py-1 ${status.hasVehicle ? 'bg-emerald-500/10' : 'bg-surface-muted'}`}
-                  >
-                    <AppText
-                      className={`text-[11px] font-bold ${status.hasVehicle ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted'}`}
-                    >
-                      {status.hasVehicle
-                        ? `${status.vehicleCount} ${status.vehicleCount === 1 ? 'vehicle' : 'vehicles'}`
-                        : 'No vehicles yet'}
-                    </AppText>
-                  </AppView>
-                  {status.hasDriver ? (
-                    <AppView className="rounded-full bg-emerald-500/10 px-2.5 py-1">
-                      <AppText className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                        Drivers added ✓
-                      </AppText>
-                    </AppView>
-                  ) : null}
+                          : 'Bank pending'
+                    }
+                    tone={
+                      status.bankVerified ? 'success' : status.bankComplete ? 'warning' : 'neutral'
+                    }
+                  />
+                  <StatusTag
+                    label={
+                      status.hasApprovedVehicle
+                        ? `${status.vehicleCount} ${status.vehicleCount === 1 ? 'vehicle' : 'vehicles'} ✓`
+                        : status.hasVehicle
+                          ? `${status.vehicleCount} ${status.vehicleCount === 1 ? 'vehicle' : 'vehicles'} (review)`
+                          : 'No vehicles yet'
+                    }
+                    tone={
+                      status.hasApprovedVehicle
+                        ? 'success'
+                        : status.hasVehicle
+                          ? 'warning'
+                          : 'neutral'
+                    }
+                  />
+                  {status.hasDriver ? <StatusTag label="Drivers added ✓" tone="success" /> : null}
                 </AppView>
               ) : null}
             </AppView>

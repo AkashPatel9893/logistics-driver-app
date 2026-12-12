@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Alert } from '@/lib/app-alert';
 
 import {
+  ActionPill,
   AppPressable,
   AppRefreshControl,
   AppScrollView,
@@ -14,6 +15,7 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
+  SectionLabel,
   type IconName,
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
@@ -26,10 +28,12 @@ import { useFleetCompany } from '@/hooks/use-fleet';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useSubmitOnboarding, useVehicleTypes } from '@/hooks/use-driver';
 import { ApiError, getErrorMessage } from '@/lib/api/api-error';
+import { eligibilityMessages } from '@/lib/api/eligibility-reason';
 
 import { StepRow } from '../components';
 import {
   buildRegistrationSteps,
+  isStepBlocking,
   isStepDone,
   snapshotFromStatus,
   type RegistrationStep,
@@ -38,6 +42,7 @@ import {
   useDriverDocuments,
   useFleetAssignedVehicle,
   useOnboardingStatus,
+  usePartnerEligibility,
 } from '../use-registration';
 import { usePermissionStatus } from '../use-permission-status';
 import { useRegistrationStore } from '../use-registration-store';
@@ -67,9 +72,10 @@ const STATUS_WORDS = new Set(['Selected', 'Verified', 'Under verification…', '
 /** The driver's registration checklist: one row per document, each with its own status. */
 export function RegistrationHubScreen() {
   const router = useRouter();
-  // Only the onboarding status and the documents: two light requests, not the full profile.
+  // Only the onboarding status, eligibility warnings, and documents: light requests, not the full profile.
   const statusQuery = useOnboardingStatus();
   const docsQuery = useDriverDocuments();
+  const eligibilityQuery = usePartnerEligibility();
   const { data: vehicleTypes = [] } = useVehicleTypes();
   const { data: fleetVehicle = null } = useFleetAssignedVehicle();
   const pickedTypeId = useRegistrationStore((s) => s.vehicleTypeId);
@@ -92,6 +98,7 @@ export function RegistrationHubScreen() {
       await Promise.all([
         statusQuery.refetch(),
         docsQuery.refetch(),
+        eligibilityQuery.refetch(),
         permissionStatus.refresh(),
         refreshOnboardingStatus(),
       ]);
@@ -116,7 +123,11 @@ export function RegistrationHubScreen() {
         fleetVehicle,
       )
     : [];
-  const nextStep = steps.find((s) => !isStepDone(s.state));
+  const blockingSteps = steps.filter(isStepBlocking);
+  const nextStep = blockingSteps.find((s) => !isStepDone(s.state));
+  const warningMessages = eligibilityMessages(eligibilityQuery.data?.warnings ?? [], {
+    fleetVehicle: Boolean(fleetVehicle) || snapshot?.isFleetAssigned === true,
+  });
   // Right after sign-up the first pending step opens by itself.
   const holding = useAutoStartStep(snapshot !== null && !docsQuery.isPending, nextStep?.route);
 
@@ -151,7 +162,7 @@ export function RegistrationHubScreen() {
     );
   }
 
-  const doneCount = steps.filter((s) => isStepDone(s.state)).length;
+  const doneCount = blockingSteps.filter((s) => isStepDone(s.state)).length;
   const { onboarding } = snapshot;
   const allSubmitted = !nextStep;
   // While steps are left: a count and a bar; the next step's row (Start) is the way in.
@@ -162,36 +173,41 @@ export function RegistrationHubScreen() {
       ? {
           title: 'You are approved',
           body: 'All set. Go online from Home to start taking trips.',
-          className: 'bg-emerald-500/10',
+          className: 'border border-success/25 bg-success-soft',
           icon: 'checkmark.shield.fill' as const,
+          iconTone: 'success' as const,
         }
       : onboarding.status === 'rejected'
         ? {
             title: 'Some documents need changes',
             body: onboarding.rejectionReason ?? 'Fix the steps marked below and submit again.',
-            className: 'bg-red-500/10',
+            className: 'border border-danger-border bg-danger-soft',
             icon: 'exclamationmark.triangle.fill' as const,
+            iconTone: 'danger' as const,
           }
         : onboarding.status === 'in_progress' && allSubmitted && onboarding.canSubmit
           ? {
               // Nothing is with the team until the driver submits: don't ask them to wait.
               title: 'Ready to submit',
               body: 'All steps are done. Tap Submit for review below to send your application.',
-              className: 'bg-brand-soft',
+              className: 'border border-brand-border bg-brand-soft',
               icon: 'doc.text.fill' as const,
+              iconTone: 'brand' as const,
             }
           : onboarding.status === 'submitted' || allSubmitted
             ? {
                 title: 'Documents under verification',
                 body: 'This may take up to 24 hours. Please wait!',
-                className: 'bg-brand-soft',
+                className: 'border border-brand-border bg-brand-soft',
                 icon: 'clock' as const,
+                iconTone: 'brand' as const,
               }
             : {
                 title: 'Complete your registration',
                 body: 'Finish each step to start driving with RYNO.',
-                className: 'bg-brand-soft',
+                className: 'border border-brand-border bg-brand-soft',
                 icon: 'doc.text.fill' as const,
+                iconTone: 'brand' as const,
               };
 
   // Every step opens its screen, showing what was sent (to look at or update) once submitted.
@@ -245,14 +261,13 @@ export function RegistrationHubScreen() {
     ]);
 
   const helpButton = (
-    <AppPressable
+    <ActionPill
+      label="Help"
+      icon="questionmark.circle"
+      variant="muted"
+      size="sm"
       onPress={() => router.push('/support')}
-      accessibilityRole="button"
-      className="flex-row items-center gap-1.5 rounded-full border border-border px-3 py-1.5"
-    >
-      <Icon name="questionmark.circle" size={16} tone="foreground" />
-      <AppText className="text-[13px] font-bold text-foreground">Help</AppText>
-    </AppPressable>
+    />
   );
 
   return (
@@ -263,7 +278,7 @@ export function RegistrationHubScreen() {
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
         {isFleetOwner ? (
-          <AppView className="gap-3 rounded-3xl border border-border bg-surface p-4">
+          <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
             <AppView row className="items-start gap-3">
               <Icon name="building.2" size={22} tone="brand" />
               <AppText className="flex-1 text-[13px] leading-5 text-foreground-secondary">
@@ -283,7 +298,7 @@ export function RegistrationHubScreen() {
 
         <AppView className={cn('gap-3 rounded-3xl p-5', banner.className)}>
           <AppView row className="items-start gap-3">
-            {inProgress ? null : <Icon name={banner.icon} size={26} tone="brand" />}
+            {inProgress ? null : <Icon name={banner.icon} size={26} tone={banner.iconTone} />}
             <AppView className="flex-1">
               <AppText className="text-[17px] font-extrabold text-foreground">
                 {banner.title}
@@ -294,24 +309,24 @@ export function RegistrationHubScreen() {
             </AppView>
             {inProgress ? (
               <AppText className="text-[15px] font-extrabold text-brand">
-                {doneCount}/{steps.length}
+                {doneCount}/{blockingSteps.length}
               </AppText>
             ) : null}
           </AppView>
           {inProgress ? (
             <AppView row className="gap-1.5">
-              {steps.map((s) => (
+              {blockingSteps.map((s) => (
                 <AppView
                   key={s.id}
                   className={cn(
                     'h-1.5 flex-1 rounded-full',
                     s.state === 'rejected'
-                      ? 'bg-red-500'
+                      ? 'bg-danger'
                       : s.state === 'verified' || s.state === 'selected'
-                        ? 'bg-emerald-500'
+                        ? 'bg-success'
                         : s.state === 'review'
-                          ? 'bg-amber-500'
-                          : 'bg-black/10 dark:bg-white/15',
+                          ? 'bg-warning'
+                          : 'bg-border-strong/50',
                   )}
                 />
               ))}
@@ -319,9 +334,23 @@ export function RegistrationHubScreen() {
           ) : null}
         </AppView>
 
-        <AppText className="mt-3 px-1 text-[13px] font-extrabold uppercase tracking-wider text-muted">
-          Your steps
-        </AppText>
+        {warningMessages.length > 0 ? (
+          <AppView className="gap-2 rounded-2xl border border-warning/30 bg-warning-soft p-4">
+            <AppView row className="items-center gap-2">
+              <Icon name="exclamationmark.triangle.fill" size={16} tone="warning" />
+              <AppText className="text-[13px] font-extrabold text-warning">
+                Upcoming requirement
+              </AppText>
+            </AppView>
+            {warningMessages.map((msg) => (
+              <AppText key={msg} className="text-[12px] leading-4 text-foreground-secondary">
+                • {msg}
+              </AppText>
+            ))}
+          </AppView>
+        ) : null}
+
+        <SectionLabel className="mb-0 mt-3 px-1">Your steps</SectionLabel>
         {steps.map((step) => {
           // "Vehicle - 2 Wheeler" reads as a heading plus the choice.
           const typeName =
@@ -339,6 +368,7 @@ export function RegistrationHubScreen() {
               icon={STEP_ICON[step.id]}
               state={step.state}
               optional={step.optional}
+              blocking={step.blocking}
               highlighted={step.id === nextStep?.id}
               onPress={() => openStep(step)}
             />

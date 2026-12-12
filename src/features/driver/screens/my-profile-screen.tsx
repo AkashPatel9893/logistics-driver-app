@@ -14,8 +14,12 @@ import {
   AppView,
   Avatar,
   Button,
+  ChoiceChip,
+  EmptyState,
   Icon,
   OtpInput,
+  SectionLabel,
+  StatusTag,
   TextField,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/use-auth-store';
@@ -29,6 +33,7 @@ import { getErrorMessage } from '@/lib/api/api-error';
 import { driverApi } from '@/lib/api/driver';
 import type { Gender } from '@/lib/api/models';
 import { Alert } from '@/lib/app-alert';
+import { cn } from '@/lib/cn';
 import { formatPhone } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { useTranslation } from '@/lib/i18n';
@@ -42,10 +47,10 @@ const GENDERS: { value: Gender; label: string }[] = [
   { value: 'OTHER', label: 'Other' },
 ];
 
-const PHOTO_STATUS: Record<string, string> = {
-  verified: 'Photo verified',
-  review: 'New photo in review',
-  rejected: 'Photo needs to be taken again',
+const PHOTO_STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' }> = {
+  verified: { label: 'Photo verified', tone: 'success' },
+  review: { label: 'New photo in review', tone: 'warning' },
+  rejected: { label: 'Photo needs to be taken again', tone: 'danger' },
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -68,10 +73,10 @@ function DetailRow({
   isLast?: boolean;
 }) {
   return (
-    <AppView className={`gap-0.5 px-4 py-3.5 ${isLast ? '' : 'border-b border-border/60'}`}>
-      <AppText className="text-[12px] font-medium text-muted">{label}</AppText>
-      <AppText className="text-[16px] font-bold text-foreground">{value}</AppText>
-      {note ? <AppText className="text-[12px] text-muted">{note}</AppText> : null}
+    <AppView className={cn('gap-0.5 px-4 py-3.5', !isLast && 'border-b border-divider')}>
+      <AppText className="text-label-xs font-medium text-muted">{label}</AppText>
+      <AppText className="text-label-md font-bold text-foreground">{value}</AppText>
+      {note ? <AppText className="text-paragraph-xs text-muted">{note}</AppText> : null}
     </AppView>
   );
 }
@@ -152,12 +157,16 @@ export function MyProfileScreen() {
   if (!profile) {
     return (
       <SetupScreenLayout title={t('account.profile')} subtitle="Your personal details">
-        <AppView className="flex-1 items-center justify-center gap-3 p-6">
+        <AppView className="flex-1 items-center justify-center p-6">
           {isError ? (
-            <>
-              <AppText className="text-center text-muted">{getErrorMessage(error)}</AppText>
-              <Button label={t('common.retry')} variant="outline" onPress={() => void refetch()} />
-            </>
+            <EmptyState
+              icon="wifi.slash"
+              title="Could not load profile"
+              description={getErrorMessage(error)}
+              actionLabel={t('common.retry')}
+              onAction={() => void refetch()}
+              className="w-full"
+            />
           ) : (
             <AppSpinner size="large" />
           )}
@@ -169,6 +178,7 @@ export function MyProfileScreen() {
   const loginPhone = signedInUser?.phone || profile.phone;
   const formattedPhone = formatPhone(loginPhone) || '—';
   const photoState = documentState(findDocument(docs, 'SELFIE')?.status);
+  const photoMeta = PHOTO_STATUS[photoState];
   const localPhoto = readSubmittedPhoto('profile.photo');
   const remotePhoto =
     profile.selfieUrl && profile.selfieUrl !== failedPhotoUrl ? profile.selfieUrl : null;
@@ -239,7 +249,7 @@ export function MyProfileScreen() {
         contentContainerClassName="gap-5 px-5 pt-5"
       >
         {/* Profile Photo (remote signed URL first, then local submitted fallback) */}
-        <AppView className="items-center gap-2">
+        <AppView className="items-center gap-2.5">
           {photoUri ? (
             <AppImage
               source={{ uri: photoUri }}
@@ -247,190 +257,206 @@ export function MyProfileScreen() {
               onError={() => {
                 if (remotePhoto && photoUri === remotePhoto) setFailedPhotoUrl(remotePhoto);
               }}
-              className="size-28 rounded-full border-2 border-border bg-surface-muted"
+              className="size-28 rounded-full border-2 border-divider bg-surface-muted"
             />
           ) : (
             <Avatar name={profile.name} size="xl" />
           )}
-          {PHOTO_STATUS[photoState] ? (
-            <AppText className="text-[12px] text-muted">{PHOTO_STATUS[photoState]}</AppText>
+          {profile.driverNumber ? (
+            <AppText className="text-label-sm font-semibold text-muted">
+              Partner ID: {profile.driverNumber}
+            </AppText>
           ) : null}
+          {photoMeta ? <StatusTag label={photoMeta.label} tone={photoMeta.tone} /> : null}
           <Button variant="outline" size="sm" label="Change photo" onPress={changePhoto} />
         </AppView>
 
         {/* Core Identity Details */}
-        <AppView className="overflow-hidden rounded-2xl border border-border/80 bg-surface">
-          <DetailRow
-            label="Full name"
-            value={profile.name || '—'}
-            note={nameLocked ? 'Locked after your application was submitted' : undefined}
-          />
-          <DetailRow
-            label="Date of birth"
-            value={formatDate(profile.dob)}
-            note={dobLocked ? 'Locked after your application was submitted' : undefined}
-          />
-          <DetailRow
-            label={t('auth.phoneLabel')}
-            value={formattedPhone}
-            note="You log in with it"
-            isLast={!profile.fleetMembership?.companyName}
-          />
-          {profile.fleetMembership?.companyName ? (
+        <AppView>
+          <SectionLabel className="mb-2 px-1">Identity</SectionLabel>
+          <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
+            {profile.driverNumber ? (
+              <DetailRow label="Partner ID" value={profile.driverNumber} />
+            ) : null}
             <DetailRow
-              label="Fleet partner"
-              value={profile.fleetMembership.companyName}
-              note={
-                profile.fleetMembership.status === 'REQUESTED'
-                  ? 'Link request pending fleet owner approval'
-                  : 'Active fleet membership'
-              }
-              isLast
+              label="Full name"
+              value={profile.name || '—'}
+              note={nameLocked ? 'Locked after your application was submitted' : undefined}
             />
-          ) : null}
+            <DetailRow
+              label="Date of birth"
+              value={formatDate(profile.dob)}
+              note={dobLocked ? 'Locked after your application was submitted' : undefined}
+            />
+            <DetailRow
+              label={t('auth.phoneLabel')}
+              value={formattedPhone}
+              note="You log in with it"
+              isLast={!profile.fleetMembership?.companyName}
+            />
+            {profile.fleetMembership?.companyName ? (
+              <DetailRow
+                label="Fleet partner"
+                value={profile.fleetMembership.companyName}
+                note={
+                  profile.fleetMembership.status === 'REQUESTED'
+                    ? 'Link request pending fleet owner approval'
+                    : 'Active fleet membership'
+                }
+                isLast
+              />
+            ) : null}
+          </AppView>
         </AppView>
 
         {/* Email & OTP Verification */}
-        <AppView className="gap-3 rounded-2xl border border-border/80 bg-surface p-4">
-          <AppView row className="items-center justify-between gap-2">
-            <AppView className="min-w-0 flex-1">
-              <AppText className="text-[12px] font-medium text-muted">Email address</AppText>
-              <AppText className="mt-0.5 text-[15px] font-bold text-foreground" numberOfLines={1}>
-                {profile.email || 'Not added yet'}
-              </AppText>
-            </AppView>
-            {!editingEmail ? (
-              <Button
-                variant="outline"
-                size="sm"
-                label={profile.email ? 'Update' : 'Add email'}
-                onPress={startEmailEdit}
-              />
-            ) : (
-              <AppPressable
-                onPress={() => {
-                  void KeyboardController.dismiss();
-                  setEditingEmail(false);
-                  setEmailOtpSentTo(null);
-                  setEmailError(null);
-                }}
-              >
-                <AppText className="text-[13px] font-semibold text-muted">
-                  {t('common.cancel')}
-                </AppText>
-              </AppPressable>
-            )}
-          </AppView>
-
-          {editingEmail ? (
-            <AppView className="gap-3 border-t border-border/60 pt-3">
-              <TextField
-                variant="outlined"
-                value={emailInput}
-                onChangeText={(text) => {
-                  setEmailInput(text);
-                  setEmailError(null);
-                  if (
-                    emailOtpSentTo &&
-                    text.trim().toLowerCase() !== emailOtpSentTo.toLowerCase()
-                  ) {
-                    setEmailOtpSentTo(null);
-                    setEmailOtpCode('');
-                  }
-                }}
-                placeholder="name@example.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!verifyEmailOtp.isPending}
-                leading={<Icon name="envelope" size={18} tone="icon-subtle" />}
-                inputClassName="ml-2 text-[15px]"
-              />
-
-              {!emailOtpSentTo ? (
-                <Button
-                  variant="primary"
-                  size="md"
-                  label={requestEmailOtp.isPending ? t('auth.sendingOtp') : t('auth.sendOtp')}
-                  loading={requestEmailOtp.isPending}
-                  disabled={!EMAIL_RE.test(emailInput.trim())}
-                  onPress={handleSendEmailOtp}
-                />
-              ) : (
-                <AppView className="gap-2.5">
-                  <AppText className="text-[12px] text-muted">
-                    {`Enter the ${rules.otpLength}-digit code sent to ${emailOtpSentTo}`}
-                  </AppText>
-                  <OtpInput
-                    length={rules.otpLength}
-                    value={emailOtpCode}
-                    onChange={(val) => {
-                      setEmailError(null);
-                      setEmailOtpCode(val);
-                    }}
-                    onComplete={handleVerifyEmail}
-                  />
-                  <AppView row className="items-center justify-center">
-                    {emailResendSeconds > 0 ? (
-                      <AppText className="text-[12px] font-semibold text-muted">
-                        {t('auth.resendIn', {
-                          seconds: String(emailResendSeconds).padStart(2, '0'),
-                        })}
-                      </AppText>
-                    ) : (
-                      <AppPressable
-                        onPress={handleSendEmailOtp}
-                        disabled={requestEmailOtp.isPending}
-                      >
-                        <AppText className="text-[12px] font-bold text-brand underline">
-                          {t('auth.resendNow')}
-                        </AppText>
-                      </AppPressable>
-                    )}
-                  </AppView>
-                  <Button
-                    variant="brand"
-                    size="md"
-                    label={verifyEmailOtp.isPending ? t('common.loading') : t('common.verify')}
-                    loading={verifyEmailOtp.isPending}
-                    disabled={emailOtpCode.length < rules.otpLength}
-                    onPress={() => handleVerifyEmail()}
+        <AppView>
+          <SectionLabel className="mb-2 px-1">Email</SectionLabel>
+          <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
+            <AppView row className="items-start justify-between gap-3">
+              <AppView className="min-w-0 flex-1 gap-1">
+                <AppView row className="flex-wrap items-center gap-2">
+                  <AppText className="text-label-xs font-medium text-muted">Email address</AppText>
+                  <StatusTag
+                    label={profile.emailVerified ? 'Verified' : 'Not verified'}
+                    tone={profile.emailVerified ? 'success' : 'warning'}
+                    icon={profile.emailVerified ? 'checkmark.circle.fill' : 'info.circle'}
                   />
                 </AppView>
+                <AppText className="text-label-md font-bold text-foreground" numberOfLines={1}>
+                  {profile.email || 'Not added yet'}
+                </AppText>
+              </AppView>
+              {!editingEmail ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  label={
+                    profile.email ? (profile.emailVerified ? 'Update' : 'Verify') : 'Add email'
+                  }
+                  onPress={startEmailEdit}
+                />
+              ) : (
+                <AppPressable
+                  onPress={() => {
+                    void KeyboardController.dismiss();
+                    setEditingEmail(false);
+                    setEmailOtpSentTo(null);
+                    setEmailError(null);
+                  }}
+                  hitSlop={8}
+                >
+                  <AppText className="text-label-sm font-semibold text-muted">
+                    {t('common.cancel')}
+                  </AppText>
+                </AppPressable>
               )}
-
-              {emailError ? (
-                <AppText className="text-[12px] font-medium text-danger">{emailError}</AppText>
-              ) : null}
             </AppView>
-          ) : null}
+
+            {editingEmail ? (
+              <AppView className="gap-3 border-t border-divider pt-3">
+                <TextField
+                  variant="outlined"
+                  value={emailInput}
+                  onChangeText={(text) => {
+                    setEmailInput(text);
+                    setEmailError(null);
+                    if (
+                      emailOtpSentTo &&
+                      text.trim().toLowerCase() !== emailOtpSentTo.toLowerCase()
+                    ) {
+                      setEmailOtpSentTo(null);
+                      setEmailOtpCode('');
+                    }
+                  }}
+                  placeholder="name@example.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!verifyEmailOtp.isPending}
+                  leading={<Icon name="envelope" size={18} tone="icon-subtle" />}
+                  inputClassName="ml-2 text-paragraph-md"
+                />
+
+                {!emailOtpSentTo ? (
+                  <Button
+                    variant="primary"
+                    size="md"
+                    label={requestEmailOtp.isPending ? t('auth.sendingOtp') : t('auth.sendOtp')}
+                    loading={requestEmailOtp.isPending}
+                    disabled={!EMAIL_RE.test(emailInput.trim())}
+                    onPress={handleSendEmailOtp}
+                  />
+                ) : (
+                  <AppView className="gap-2.5">
+                    <AppText className="text-paragraph-xs text-muted">
+                      {`Enter the ${rules.otpLength}-digit code sent to ${emailOtpSentTo}`}
+                    </AppText>
+                    <OtpInput
+                      length={rules.otpLength}
+                      value={emailOtpCode}
+                      onChange={(val) => {
+                        setEmailError(null);
+                        setEmailOtpCode(val);
+                      }}
+                      onComplete={handleVerifyEmail}
+                    />
+                    <AppView row className="items-center justify-center">
+                      {emailResendSeconds > 0 ? (
+                        <AppText className="text-label-xs font-semibold text-muted">
+                          {t('auth.resendIn', {
+                            seconds: String(emailResendSeconds).padStart(2, '0'),
+                          })}
+                        </AppText>
+                      ) : (
+                        <AppPressable
+                          onPress={handleSendEmailOtp}
+                          disabled={requestEmailOtp.isPending}
+                        >
+                          <AppText className="text-label-xs font-bold text-brand underline">
+                            {t('auth.resendNow')}
+                          </AppText>
+                        </AppPressable>
+                      )}
+                    </AppView>
+                    <Button
+                      variant="primary"
+                      size="md"
+                      label={verifyEmailOtp.isPending ? t('common.loading') : t('common.verify')}
+                      loading={verifyEmailOtp.isPending}
+                      disabled={emailOtpCode.length < rules.otpLength}
+                      onPress={() => handleVerifyEmail()}
+                    />
+                  </AppView>
+                )}
+
+                {emailError ? (
+                  <AppText className="text-label-xs font-medium text-danger">{emailError}</AppText>
+                ) : null}
+              </AppView>
+            ) : null}
+          </AppView>
         </AppView>
 
         {/* Gender */}
         <AppView className="gap-2.5">
-          <AppText className="px-1 text-[13px] font-bold text-foreground-emphasis">Gender</AppText>
-          <AppView row className="gap-3">
-            {GENDERS.map((g) => {
-              const selected = gender === g.value;
-              return (
-                <AppPressable
-                  key={g.value}
-                  onPress={() => setPicked(g.value)}
-                  disabled={updateGender.isPending}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  className={`flex-1 items-center rounded-2xl border-2 py-3 ${
-                    selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface'
-                  }`}
-                >
-                  <AppText className="text-[14px] font-semibold text-foreground">{g.label}</AppText>
-                </AppPressable>
-              );
-            })}
+          <SectionLabel className="mb-0 px-1">Gender</SectionLabel>
+          <AppView row className="gap-2.5">
+            {GENDERS.map((g) => (
+              <ChoiceChip
+                key={g.value}
+                label={g.label}
+                selected={gender === g.value}
+                disabled={updateGender.isPending}
+                accessibilityRole="radio"
+                onPress={() => setPicked(g.value)}
+                className="flex-1"
+              />
+            ))}
           </AppView>
           {genderChanged ? (
             <Button
-              variant="brand"
+              variant="primary"
               label={t('common.save')}
               loading={updateGender.isPending}
               onPress={saveGender}

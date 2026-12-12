@@ -16,10 +16,10 @@ export function DriverDetailsForm() {
   return (
     <>
       <AppView className="mb-8 mt-2">
-        <AppText className="text-[28px] font-extrabold leading-8 tracking-tight text-foreground">
+        <AppText className="text-heading-md font-extrabold tracking-tight text-foreground">
           {t('auth.profileTitle')}
         </AppText>
-        <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
+        <AppText className="mt-1.5 text-paragraph-md text-muted">
           {invitedBy
             ? `You are joining ${invitedBy} as a driver. Add your details to get started.`
             : t('auth.profileSubtitle')}
@@ -40,7 +40,7 @@ export function DriverDetailsForm() {
           autoCorrect={false}
           error={form.validationErrors.name}
           leading={<Icon name="person" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         <AppView className="opacity-60">
@@ -57,9 +57,9 @@ export function DriverDetailsForm() {
             error={form.validationErrors.phone}
             hint="Your login number cannot be changed here."
             leading={
-              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+              <AppText className="text-label-md font-bold text-foreground-secondary">+91</AppText>
             }
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-paragraph-md"
           />
         </AppView>
 
@@ -76,7 +76,7 @@ export function DriverDetailsForm() {
           maxLength={14}
           error={form.validationErrors.dob}
           leading={<Icon name="calendar" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         {/* Optional Referral Code */}
@@ -90,7 +90,7 @@ export function DriverDetailsForm() {
           autoCorrect={false}
           maxLength={16}
           leading={<Icon name="gift.fill" size={18} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         <AgeConfirmationCheckbox
@@ -101,8 +101,8 @@ export function DriverDetailsForm() {
 
       {cityName ? (
         <AppView row className="mt-5 items-center gap-2">
-          <Icon name="location" size={15} tone="icon-subtle" />
-          <AppText className="text-[13px] text-muted">
+          <Icon name="location" size={15} tone="brand" />
+          <AppText className="text-paragraph-sm text-muted">
             Working in <AppText className="font-bold text-foreground">{cityName}</AppText>
           </AppText>
         </AppView>
@@ -110,17 +110,18 @@ export function DriverDetailsForm() {
 
       <AppView className="mt-10">
         <Button
+          variant="primary"
+          shape="rounded"
           label={form.isLoading ? t('common.loading') : t('common.continue')}
           onPress={form.handleSubmit}
           disabled={!form.isFormValid}
           loading={form.isLoading}
           size="lg"
-          textClassName="font-bold text-base"
         />
 
         <AppView row className="mt-5 items-center justify-center gap-1.5">
           <Icon name="shield" size={14} tone="icon-subtle" />
-          <AppText className="text-center text-[12px] text-muted">
+          <AppText className="text-center text-paragraph-xs text-muted">
             Your details are kept private and secure.
           </AppText>
         </AppView>

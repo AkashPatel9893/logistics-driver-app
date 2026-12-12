@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Switch } from 'react-native';
 
 import { AppSpinner, AppText, AppView } from '@/components/ui';
+import { useThemeColors } from '@/theme/use-theme-color';
 
 export interface DriverOnlineToggleProps {
   isOnline: boolean;
@@ -23,6 +24,7 @@ export function DriverOnlineToggle({
   // (waiting made it snap back, then jump). It resyncs to the real state when the call ends.
   // `pending` holds the tapped value only while the request runs; afterwards the real state wins.
   const [pending, setPending] = useState<boolean | null>(null);
+  const [trackOff, trackOn, thumbColor] = useThemeColors(['border-strong', 'success', 'thumb']);
   const shown = busy && pending !== null ? pending : isOnline;
 
   const handleChange = (next: boolean) => {
@@ -43,37 +45,34 @@ export function DriverOnlineToggle({
 
   return (
     <AppView
-      className={`flex-row items-center justify-between rounded-full border px-5 py-3 ${
-        isOnline
-          ? 'border-[#B9E9CA] bg-[#E8F8EE] dark:border-emerald-800/40 dark:bg-emerald-950/40'
-          : 'border-neutral-200 bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800'
+      className={`flex-row items-center justify-between rounded-2xl border px-4 py-3.5 shadow-card-subtle ${
+        shown ? 'border-success/30 bg-success-soft' : 'border-divider bg-surface'
       } ${className}`}
     >
-      <AppView className="flex-1 pr-3">
+      <AppView className="min-w-0 flex-1 pr-3">
+        <AppView row className="items-center gap-2">
+          <AppView className={`size-2.5 rounded-full ${shown ? 'bg-success' : 'bg-subtle'}`} />
+          <AppText
+            className={`text-label-md font-bold ${shown ? 'text-success' : 'text-foreground'}`}
+          >
+            {shown ? "You're online" : "You're offline"}
+          </AppText>
+        </AppView>
         <AppText
-          className={`text-[16px] font-extrabold ${
-            shown ? 'text-[#147A3B] dark:text-emerald-400' : 'text-foreground'
-          }`}
-        >
-          {shown ? "You're online" : "You're offline"}
-        </AppText>
-        <AppText
-          className={`text-[12px] font-medium ${
-            shown ? 'text-[#2B824F] dark:text-emerald-300/80' : 'text-muted'
-          }`}
+          className={`mt-0.5 text-paragraph-xs font-medium ${shown ? 'text-success' : 'text-muted'}`}
         >
           {hint}
         </AppText>
       </AppView>
 
-      {busy ? <AppSpinner tone="success" style={{ marginRight: 8 }} /> : null}
+      {busy ? <AppSpinner tone={shown ? 'success' : 'muted'} style={{ marginRight: 8 }} /> : null}
       <Switch
         value={shown}
         disabled={busy}
         onValueChange={handleChange}
         accessibilityLabel={shown ? 'Go offline' : 'Go online'}
-        trackColor={{ false: '#D1D5DB', true: '#22C55E' }}
-        thumbColor="#FFFFFF"
+        trackColor={{ false: trackOff, true: trackOn }}
+        thumbColor={thumbColor}
       />
     </AppView>
   );

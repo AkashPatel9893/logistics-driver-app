@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { Modal } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AppKeyboardAwareScrollView,
   AppPressable,
+  AppScrollView,
+  AppSheetModal,
   AppSpinner,
   AppText,
   AppView,
   Button,
   Icon,
+  RadioIndicator,
+  SectionLabel,
+  StatusTag,
   TextField,
+  type StatusTagTone,
 } from '@/components/ui';
 import { VehicleImage } from '@/features/driver/components/vehicle-image';
 import { useVehicleTypes } from '@/hooks/use-driver';
@@ -26,28 +29,29 @@ export interface AddFleetVehicleSheetProps {
   onAdded?: (vehicle: FleetVehicleResponse) => void;
 }
 
-function decisionStyle(decision: FleetRcLookupResponse['decision']) {
+function decisionStyle(decision: FleetRcLookupResponse['decision']): {
+  label: string;
+  tone: StatusTagTone;
+  borderClass: string;
+} {
   if (decision === 'OK') {
     return {
       label: 'RC verified',
-      badgeClass: 'bg-emerald-500/15',
-      textClass: 'text-emerald-700 dark:text-emerald-400',
-      borderClass: 'border-emerald-500/40',
+      tone: 'success',
+      borderClass: 'border-success/40',
     };
   }
   if (decision === 'MANUAL_REVIEW') {
     return {
       label: 'Manual review',
-      badgeClass: 'bg-amber-500/15',
-      textClass: 'text-amber-700 dark:text-amber-400',
-      borderClass: 'border-amber-500/40',
+      tone: 'warning',
+      borderClass: 'border-warning/40',
     };
   }
   return {
     label: 'Cannot add vehicle',
-    badgeClass: 'bg-red-500/15',
-    textClass: 'text-red-700 dark:text-red-400',
-    borderClass: 'border-red-500/40',
+    tone: 'danger',
+    borderClass: 'border-danger-border',
   };
 }
 
@@ -71,7 +75,6 @@ function DetailLine({ label, value }: { label: string; value: string }) {
  * from government RC records and submits `rc_lookup_id` to `POST /fleet/vehicles`.
  */
 export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehicleSheetProps) {
-  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const { data: vehicleTypes = [], isLoading: typesLoading } = useVehicleTypes();
   const rcLookup = useFleetRcLookup();
@@ -166,43 +169,23 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
   const style = lookupResult ? decisionStyle(lookupResult.decision) : null;
 
   return (
-    <Modal
+    <AppSheetModal
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={handleClose}
+      onClose={handleClose}
+      title="Add fleet vehicle"
+      subtitle="Verify RC to auto-fill make, model, fuel and documents"
+      keyboardAware
+      className="max-h-[90%]"
     >
-      <AppView className="flex-1 bg-background" style={{ paddingTop: Math.max(insets.top, 12) }}>
-        <AppView
-          row
-          className="items-center justify-between border-b border-border/70 px-5 pb-3 pt-2"
-        >
-          <AppView className="flex-1">
-            <AppText className="text-[20px] font-black text-foreground">Add fleet vehicle</AppText>
-            <AppText className="text-[12px] text-muted">
-              Verify RC to auto-fill make, model, fuel and documents
-            </AppText>
-          </AppView>
-          <AppPressable
-            onPress={handleClose}
-            disabled={addVehicle.isPending || rcLookup.isPending}
-            hitSlop={10}
-            accessibilityLabel={t('common.close')}
-            className="h-9 w-9 items-center justify-center rounded-full bg-surface-muted"
-          >
-            <Icon name="xmark" size={16} tone="icon-strong" />
-          </AppPressable>
-        </AppView>
-
-        <AppKeyboardAwareScrollView
-          contentContainerClassName="gap-5 px-5 pb-12 pt-4"
-          showsVerticalScrollIndicator={false}
-        >
+      <AppScrollView
+        className="flex-initial"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <AppView className="gap-5 pb-2">
           {/* Vehicle Type */}
           <AppView className="gap-2">
-            <AppText className="text-[13px] font-bold uppercase tracking-wider text-muted">
-              1. Vehicle type
-            </AppText>
+            <SectionLabel className="mb-0">1. Vehicle type</SectionLabel>
             {typesLoading ? (
               <AppSpinner size="small" />
             ) : (
@@ -215,8 +198,8 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                       onPress={() => setSelectedTypeId(type.id)}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: selected }}
-                      className={`flex-row items-center justify-between rounded-2xl border px-3.5 py-2.5 ${
-                        selected ? 'border-brand bg-brand/10' : 'border-border bg-card'
+                      className={`flex-row items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 ${
+                        selected ? 'border-brand bg-brand-soft' : 'border-divider bg-background'
                       }`}
                     >
                       <AppView row className="flex-1 items-center gap-3">
@@ -225,17 +208,24 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                           type={type.code || type.name}
                           className="h-9 w-12"
                         />
-                        <AppText
-                          className={`text-[14px] ${
-                            selected ? 'font-extrabold text-brand' : 'font-semibold text-foreground'
-                          }`}
-                        >
-                          {type.name}
-                        </AppText>
+                        <AppView className="flex-1">
+                          <AppText
+                            className={`text-[14px] ${
+                              selected
+                                ? 'font-extrabold text-brand-strong'
+                                : 'font-semibold text-foreground'
+                            }`}
+                          >
+                            {type.name}
+                          </AppText>
+                          {type.capacityKg != null ? (
+                            <AppText className="text-[12px] text-muted">
+                              {type.capacityKg} kg
+                            </AppText>
+                          ) : null}
+                        </AppView>
                       </AppView>
-                      <AppText className="text-[12px] font-semibold text-muted">
-                        {type.capacityKg != null ? `${type.capacityKg} kg` : '—'}
-                      </AppText>
+                      <RadioIndicator selected={selected} />
                     </AppPressable>
                   );
                 })}
@@ -245,9 +235,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
 
           {/* RC Number & Lookup */}
           <AppView className="gap-3">
-            <AppText className="text-[13px] font-bold uppercase tracking-wider text-muted">
-              2. Verify RC number
-            </AppText>
+            <SectionLabel className="mb-0">2. Verify RC number</SectionLabel>
 
             <TextField
               variant="outlined"
@@ -269,14 +257,14 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
               }}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: consent }}
-              className="flex-row items-start gap-3 rounded-2xl border border-border bg-card p-3.5"
+              className="flex-row items-start gap-3 rounded-2xl border border-divider bg-background p-3.5"
             >
               <AppView
-                className={`mt-0.5 h-5 w-5 items-center justify-center rounded-md border ${
-                  consent ? 'border-brand bg-brand' : 'border-border bg-background'
+                className={`mt-0.5 h-5 w-5 items-center justify-center rounded-md border-2 ${
+                  consent ? 'border-brand bg-brand' : 'border-border-strong bg-surface'
                 }`}
               >
-                {consent ? <Icon name="checkmark" size={12} color="#ffffff" /> : null}
+                {consent ? <Icon name="checkmark" size={12} tone="brand-foreground" /> : null}
               </AppView>
               <AppText className="flex-1 text-[12.5px] leading-5 text-foreground-secondary">
                 {t('kyc.consentLabel')}
@@ -294,19 +282,15 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
 
           {/* Lookup Result Preview */}
           {lookupResult && style ? (
-            <AppView className={`gap-2 rounded-3xl border bg-card p-4 ${style.borderClass}`}>
+            <AppView className={`gap-2 rounded-3xl border bg-background p-4 ${style.borderClass}`}>
               <AppView row className="items-center justify-between gap-2">
                 <AppText className="text-[15px] font-extrabold text-foreground">
                   {lookupResult.registration_number}
                 </AppText>
-                <AppView className={`rounded-full px-2.5 py-1 ${style.badgeClass}`}>
-                  <AppText className={`text-[11px] font-extrabold ${style.textClass}`}>
-                    {style.label}
-                  </AppText>
-                </AppView>
+                <StatusTag label={style.label} tone={style.tone} />
               </AppView>
 
-              <AppView className="border-t border-border/60 pt-2">
+              <AppView className="border-t border-divider pt-2">
                 {lookupResult.make || lookupResult.model ? (
                   <DetailLine
                     label="Make & model"
@@ -329,7 +313,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                   />
                 ) : null}
                 {lookupResult.fuel_type === 'ELECTRIC' ? (
-                  <AppText className="mt-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  <AppText className="mt-1 text-[12px] font-semibold text-success">
                     Electric vehicle detected — no PUC certificate required.
                   </AppText>
                 ) : lookupResult.puc?.valid_till ? (
@@ -347,8 +331,8 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                       key={`${problem.code}-${index}`}
                       className={`text-[12px] leading-4 ${
                         lookupResult.decision === 'REFUSED'
-                          ? 'font-semibold text-red-600 dark:text-red-400'
-                          : 'text-amber-700 dark:text-amber-400'
+                          ? 'font-semibold text-danger'
+                          : 'text-warning'
                       }`}
                     >
                       • {problem.message}
@@ -359,26 +343,27 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
             </AppView>
           ) : null}
 
-          {error ? <AppText className="text-[13px] font-medium text-error">{error}</AppText> : null}
+          {error ? (
+            <AppText className="text-[13px] font-medium text-danger">{error}</AppText>
+          ) : null}
+        </AppView>
+      </AppScrollView>
 
-          <AppView className="pt-2" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
-            <Button
-              variant="brand"
-              size="lg"
-              label={
-                addVehicle.isPending
-                  ? 'Adding vehicle…'
-                  : providerUnavailable
-                    ? 'Add vehicle without RC check'
-                    : 'Add vehicle to fleet'
-              }
-              loading={addVehicle.isPending}
-              disabled={!canSubmit}
-              onPress={() => void handleSubmit()}
-            />
-          </AppView>
-        </AppKeyboardAwareScrollView>
-      </AppView>
-    </Modal>
+      <Button
+        variant="brand"
+        size="lg"
+        className="mt-4"
+        label={
+          addVehicle.isPending
+            ? 'Adding vehicle…'
+            : providerUnavailable
+              ? 'Add vehicle without RC check'
+              : 'Add vehicle to fleet'
+        }
+        loading={addVehicle.isPending}
+        disabled={!canSubmit}
+        onPress={() => void handleSubmit()}
+      />
+    </AppSheetModal>
   );
 }

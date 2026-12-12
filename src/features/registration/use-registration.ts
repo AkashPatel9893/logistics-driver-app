@@ -30,6 +30,8 @@ export function useDriverDocuments() {
   return useQuery({ queryKey: queryKeys.driverDocuments, queryFn: fetchDriverDocuments });
 }
 
+const ELIGIBILITY_QUERY_KEY = ['driver', 'eligibility'] as const;
+
 /** Submits one driver document (create, upload front/back, verify), then refreshes the steps. */
 export function useSubmitDriverDocument() {
   const queryClient = useQueryClient();
@@ -39,6 +41,7 @@ export function useSubmitDriverDocument() {
       queryClient.invalidateQueries({ queryKey: queryKeys.driverDocuments });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile });
       queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+      queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
     },
   });
 }
@@ -60,6 +63,7 @@ export function useCompleteAadhaarDigilocker() {
         queryClient.invalidateQueries({ queryKey: queryKeys.driverDocuments });
         queryClient.invalidateQueries({ queryKey: queryKeys.profile });
         queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+        queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
       }
     },
   });
@@ -75,6 +79,7 @@ export function useLookupDrivingLicence() {
       queryClient.invalidateQueries({ queryKey: queryKeys.driverDocuments });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile });
       queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+      queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
     },
   });
 }
@@ -99,6 +104,15 @@ export function useOnboardingStatus() {
   return useQuery({
     queryKey: queryKeys.onboardingStatus,
     queryFn: ({ signal }) => onboardingApi.getStatus(signal),
+  });
+}
+
+/** Partner eligibility including non-blocking compliance warnings (`GET /partner/eligibility`). */
+export function usePartnerEligibility(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ELIGIBILITY_QUERY_KEY,
+    enabled: options.enabled ?? true,
+    queryFn: ({ signal }) => onboardingApi.getEligibility(signal),
   });
 }
 

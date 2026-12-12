@@ -11,7 +11,9 @@ import {
   AppView,
   Button,
   Icon,
+  StatusTag,
   TextField,
+  type StatusTagTone,
 } from '@/components/ui';
 import { goToNextStep } from '@/features/registration/next-step';
 import { useDriverProfile, useSaveBank } from '@/hooks/use-driver';
@@ -21,20 +23,18 @@ import { Alert } from '@/lib/app-alert';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
-const STATUS_LABEL = {
-  verified: 'Verified',
-  under_review: 'In review',
-  rejected: 'Rejected',
-} as const;
-const STATUS_STYLE = {
-  verified: 'bg-emerald-500/15 text-emerald-700',
-  under_review: 'bg-amber-500/15 text-amber-700',
-  rejected: 'bg-red-500/15 text-red-700',
-} as const;
+const STATUS_TAG: Record<
+  'verified' | 'under_review' | 'rejected',
+  { label: string; tone: StatusTagTone }
+> = {
+  verified: { label: 'Verified', tone: 'success' },
+  under_review: { label: 'In review', tone: 'warning' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+};
 
 function SavedRow({ label, value }: { label: string; value: string }) {
   return (
-    <AppView row className="items-center justify-between gap-4 border-t border-border/60 py-3">
+    <AppView row className="items-center justify-between gap-4 border-t border-divider py-3">
       <AppText className="text-[13px] text-muted">{label}</AppText>
       <AppText className="flex-1 text-right text-[14px] font-bold text-foreground">{value}</AppText>
     </AppView>
@@ -127,20 +127,15 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 28 }}
       >
         {current ? (
-          <AppView className="rounded-3xl border border-border bg-card px-5 pb-2 pt-4">
+          <AppView className="rounded-3xl border border-divider bg-surface px-5 pb-2 pt-4 shadow-card-subtle">
             <AppView row className="items-center justify-between pb-3">
               <AppText className="text-[16px] font-extrabold text-foreground">
                 Saved bank account
               </AppText>
-              <AppView
-                className={`rounded-full px-3 py-1 ${STATUS_STYLE[current.status].split(' ')[0]}`}
-              >
-                <AppText
-                  className={`text-[12px] font-bold ${STATUS_STYLE[current.status].split(' ')[1]}`}
-                >
-                  {STATUS_LABEL[current.status]}
-                </AppText>
-              </AppView>
+              <StatusTag
+                label={STATUS_TAG[current.status].label}
+                tone={STATUS_TAG[current.status].tone}
+              />
             </AppView>
             <SavedRow label="Bank" value={current.bankName} />
             <SavedRow label="Account holder" value={current.holderName} />
@@ -149,10 +144,10 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
             {current.status === 'rejected' ? (
               <AppView
                 row
-                className="mb-2 mt-1 items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3"
+                className="mb-2 mt-1 items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
               >
-                <Icon name="exclamationmark.circle.fill" size={16} color="#dc2626" />
-                <AppText className="flex-1 text-[12px] leading-[17px] text-red-700 dark:text-red-400">
+                <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
+                <AppText className="flex-1 text-[12px] leading-[17px] text-danger">
                   This bank account could not be verified. Check the account number and IFSC code,
                   then submit again below.
                 </AppText>
@@ -250,10 +245,10 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
             {error ? (
               <AppView
                 row
-                className="items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3"
+                className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
               >
-                <Icon name="exclamationmark.circle.fill" size={16} color="#dc2626" />
-                <AppText className="flex-1 text-[13px] font-medium text-error">{error}</AppText>
+                <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
+                <AppText className="flex-1 text-[13px] font-medium text-danger">{error}</AppText>
               </AppView>
             ) : null}
 

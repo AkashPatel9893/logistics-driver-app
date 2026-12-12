@@ -79,7 +79,7 @@ export function LicencePhotoCard({
           style={{ aspectRatio: CARD_RATIO }}
           className={cn(
             'w-full overflow-hidden rounded-[20px] border-2 bg-surface',
-            isVerified ? 'border-emerald-500' : hasError ? 'border-red-500' : 'border-border',
+            isVerified ? 'border-success' : hasError ? 'border-danger' : 'border-border',
           )}
         >
           <AppImage source={{ uri }} contentFit="cover" className="h-full w-full" />
@@ -87,17 +87,19 @@ export function LicencePhotoCard({
             row
             className="absolute right-3 top-3 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5"
           >
-            <Icon name="camera" size={13} color="#ffffff" />
-            <AppText className="text-[12px] font-bold text-white">{t('ocr.retakePhoto')}</AppText>
+            <Icon name="camera" size={13} tone="brand-foreground" />
+            <AppText className="text-[12px] font-bold text-brand-foreground">
+              {t('ocr.retakePhoto')}
+            </AppText>
           </AppView>
           {isScanning ? (
             <AppView className="absolute inset-0 items-center justify-center gap-2 bg-black/50 px-4">
               <AppView
                 row
-                className="items-center gap-2 rounded-full bg-white/95 px-4 py-2 shadow-sm"
+                className="items-center gap-2 rounded-full bg-surface/95 px-4 py-2 shadow-card-subtle"
               >
                 <AppSpinner size="small" />
-                <AppText className="text-[13px] font-bold text-neutral-900">
+                <AppText className="text-[13px] font-bold text-foreground">
                   {t('ocr.scanning')}
                 </AppText>
               </AppView>
@@ -108,24 +110,24 @@ export function LicencePhotoCard({
         {isVerified && ocrDetectedNumber ? (
           <AppView
             row
-            className="items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5"
+            className="items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-3.5 py-2.5"
           >
-            <Icon name="checkmark.seal.fill" size={17} color="#059669" />
-            <AppText className="flex-1 text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
+            <Icon name="checkmark.seal.fill" size={17} tone="success" />
+            <AppText className="flex-1 text-[13px] font-bold text-success">
               {t('ocr.verified', { number: ocrDetectedNumber })}
             </AppText>
           </AppView>
         ) : null}
 
         {hasError ? (
-          <AppView className="gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 p-3.5">
+          <AppView className="gap-2.5 rounded-2xl border border-danger-border bg-danger-soft p-3.5">
             <AppView row className="items-start gap-2.5">
-              <Icon name="exclamationmark.circle.fill" size={18} color="#dc2626" />
+              <Icon name="exclamationmark.circle.fill" size={18} tone="danger" />
               <AppView className="flex-1 gap-1">
-                <AppText className="text-[13px] font-extrabold text-red-700 dark:text-red-400">
+                <AppText className="text-[13px] font-extrabold text-danger">
                   {isMismatch ? t('ocr.mismatchTitle') : t('ocr.unreadableTitle')}
                 </AppText>
-                <AppText className="text-[12px] leading-[17px] text-red-700/90 dark:text-red-300">
+                <AppText className="text-[12px] leading-[17px] text-danger">
                   {isMismatch
                     ? t('ocr.mismatchBody', {
                         detected: ocrDetectedNumber ?? '—',
@@ -164,17 +166,20 @@ export function LicencePhotoCard({
   }
 
   return (
-    <AppView className="gap-3 rounded-[24px] border border-border/80 bg-card p-4 shadow-sm">
+    <AppView className="gap-3 rounded-[24px] border border-divider bg-surface p-4 shadow-card-subtle">
       <AppPressable
         onPress={() => onPick('camera')}
         disabled={disabled}
         pressScale={0.98}
         accessibilityLabel={`Take a photo: ${label}`}
         style={{ aspectRatio: CARD_RATIO }}
-        className="w-full items-center justify-center overflow-hidden rounded-2xl bg-surface"
+        className="w-full items-center justify-center overflow-hidden rounded-2xl bg-surface-muted"
       >
         <ScanCorners />
-        <AppView row className="items-center gap-2.5 rounded-full bg-card py-2 pl-2 pr-4 shadow-sm">
+        <AppView
+          row
+          className="items-center gap-2.5 rounded-full bg-surface py-2 pl-2 pr-4 shadow-card-subtle"
+        >
           <AppView className="size-9 items-center justify-center rounded-full bg-brand">
             <Icon name="camera.viewfinder" size={18} tone="brand-foreground" />
           </AppView>

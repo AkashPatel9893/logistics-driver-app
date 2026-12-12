@@ -11,7 +11,8 @@ import {
   AppView,
   Avatar,
   Button,
-  Icon,
+  EmptyState,
+  StatusTag,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/use-auth-store';
 import { readSubmittedPhoto } from '@/features/registration/drafts';
@@ -25,10 +26,8 @@ import { SetupScreenLayout } from '../components/setup-screen-layout';
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <AppView className="min-w-[45%] flex-1 gap-0.5">
-      <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
-        {label}
-      </AppText>
-      <AppText className="text-[15px] font-bold text-foreground">{value}</AppText>
+      <AppText className="text-label-xs font-semibold text-muted">{label}</AppText>
+      <AppText className="text-label-md font-bold text-foreground">{value}</AppText>
     </AppView>
   );
 }
@@ -64,11 +63,12 @@ export function DriverIdCardScreen() {
 
   const share = () => {
     if (!profile) return;
+    const idPart = profile.driverNumber ? ` (Partner ID: ${profile.driverNumber})` : '';
     const vehicle = profile.vehicle
       ? ` Vehicle: ${profile.vehicle.vehicleTypeName} ${profile.vehicle.plateNumber}.`
       : '';
     void Share.share({
-      message: `${profile.name} is a Ryno delivery partner${approved ? ' (verified by Ryno)' : ''}.${vehicle}`,
+      message: `${profile.name}${idPart} is a Ryno delivery partner${approved ? ' (verified by Ryno)' : ''}.${vehicle}`,
     });
   };
 
@@ -79,16 +79,39 @@ export function DriverIdCardScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 24 }}
         contentContainerClassName="gap-5 px-5 pt-4"
       >
-        {isLoading ? <AppSpinner /> : null}
-        {isError ? <AppText className="text-muted">Could not load your profile.</AppText> : null}
+        {isLoading ? (
+          <AppView className="items-center py-12">
+            <AppSpinner size="large" />
+          </AppView>
+        ) : null}
+        {isError ? (
+          <EmptyState
+            icon="wifi.slash"
+            title="Could not load ID card"
+            description="Check your connection and pull down to try again."
+            actionLabel={t('common.retry')}
+            onAction={() => void refetch()}
+          />
+        ) : null}
         {profile ? (
           <>
-            <AppView className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
-              <AppView className="h-24 bg-brand" />
+            <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
+              <AppView className="h-24 bg-brand px-5 pt-4">
+                <AppView row className="items-center justify-between">
+                  <AppText className="text-label-xs font-extrabold tracking-widest text-brand-foreground/90">
+                    RYNO PARTNER
+                  </AppText>
+                  {profile.driverNumber ? (
+                    <AppText className="text-label-xs font-bold text-brand-foreground">
+                      {profile.driverNumber}
+                    </AppText>
+                  ) : null}
+                </AppView>
+              </AppView>
               <AppView className="-mt-10 gap-4 px-5 pb-5">
-                <AppView row className="items-end justify-between">
+                <AppView row className="items-end justify-between gap-2">
                   {photoUri ? (
-                    <AppView className="size-20 overflow-hidden rounded-full border-4 border-card bg-surface-muted">
+                    <AppView className="size-20 overflow-hidden rounded-full border-4 border-surface bg-surface-muted">
                       <AppImage
                         source={{ uri: photoUri }}
                         contentFit="cover"
@@ -100,25 +123,27 @@ export function DriverIdCardScreen() {
                       />
                     </AppView>
                   ) : (
-                    <Avatar name={profile.name} size="xl" className="border-4 border-card" />
+                    <Avatar name={profile.name} size="xl" className="border-4 border-surface" />
                   )}
-                  <AppView
-                    row
-                    className={`items-center gap-1.5 rounded-full px-3 py-1.5 ${approved ? 'bg-emerald-500/15' : 'bg-amber-500/15'}`}
-                  >
-                    <Icon
-                      name={approved ? 'checkmark.shield.fill' : 'info.circle'}
-                      size={14}
-                      color={approved ? '#059669' : '#b45309'}
-                    />
-                    <AppText
-                      className={`text-[12px] font-bold ${approved ? 'text-emerald-700' : 'text-amber-700'}`}
-                    >
-                      {approved ? 'Approved' : 'Not yet approved'}
-                    </AppText>
-                  </AppView>
+                  <StatusTag
+                    label={approved ? 'Approved' : 'Not yet approved'}
+                    tone={approved ? 'success' : 'warning'}
+                    icon={approved ? 'checkmark.shield.fill' : 'info.circle'}
+                    className="mb-1 border border-divider bg-surface shadow-card-subtle"
+                  />
                 </AppView>
-                <AppText className="text-[22px] font-black text-foreground">{profile.name}</AppText>
+
+                <AppView className="gap-1">
+                  <AppText className="text-heading-sm font-black text-foreground">
+                    {profile.name}
+                  </AppText>
+                  {profile.driverNumber ? (
+                    <AppText className="text-label-sm font-semibold text-muted">
+                      Partner ID: {profile.driverNumber}
+                    </AppText>
+                  ) : null}
+                </AppView>
+
                 <AppView row className="flex-wrap gap-4">
                   <Field label="Mobile" value={formattedMobile} />
                   <Field label="City" value={profile.city ?? '—'} />
@@ -144,6 +169,26 @@ export function DriverIdCardScreen() {
                   />
                   <Field label="Trips" value={String(profile.lifetimeTrips)} />
                   {partnerSince ? <Field label="Partner since" value={partnerSince} /> : null}
+                </AppView>
+
+                <AppView
+                  row
+                  className="items-center justify-between gap-2 border-t border-divider pt-3.5"
+                >
+                  <AppView className="min-w-0 flex-1">
+                    <AppText className="text-label-xs font-semibold text-muted">Email</AppText>
+                    <AppText
+                      className="mt-0.5 text-label-sm font-bold text-foreground"
+                      numberOfLines={1}
+                    >
+                      {profile.email || 'Not added'}
+                    </AppText>
+                  </AppView>
+                  <StatusTag
+                    label={profile.emailVerified ? 'Verified' : 'Not verified'}
+                    tone={profile.emailVerified ? 'success' : 'warning'}
+                    icon={profile.emailVerified ? 'checkmark.circle.fill' : 'info.circle'}
+                  />
                 </AppView>
               </AppView>
             </AppView>

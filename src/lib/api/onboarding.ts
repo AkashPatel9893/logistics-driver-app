@@ -18,12 +18,47 @@ export type DocumentStatus =
   | 'RESUBMISSION_REQUIRED'
   | 'EXPIRED';
 
+export interface OnboardingChecklistStep {
+  complete: boolean;
+  /** False when shown for information only (e.g. a fleet member's vehicle steps). Defaults to true. */
+  blocking?: boolean;
+  detail: Record<string, string>;
+}
+
+export interface OnboardingFleetMembership {
+  status: 'NONE' | 'REQUESTED' | 'MEMBER';
+  fleetId: string | null;
+  companyName: string | null;
+}
+
 export interface OnboardingStatus {
   onboardingStatus: string;
   canSubmit: boolean;
   rejectionReason: string | null;
-  /** Checklist step → whether it is complete, plus per-document statuses. */
-  steps: Record<string, { complete: boolean; detail: Record<string, string> }>;
+  /** Checklist step → whether it is complete, blocking, plus per-document statuses. */
+  steps: Record<string, OnboardingChecklistStep>;
+  vehicleRequirement?: 'OWN_VEHICLE' | 'FLEET_ASSIGNED' | 'FLEET_OWNER_MIN_ONE';
+  fleetMembership?: OnboardingFleetMembership;
+  requiredDocuments?: string[];
+  missingDocuments?: string[];
+}
+
+export interface PartnerEligibility {
+  allowed: boolean;
+  reasons: string[];
+  /** Non-blocking compliance warnings (e.g. DRIVER_DOC_MISSING:AADHAAR before go-online enforcement). */
+  warnings: string[];
+  vehicleId: string | null;
+}
+
+/**
+ * True when every blocking checklist step apart from AGREEMENT is complete.
+ * Non-blocking steps (e.g. a fleet member's vehicle steps, `blocking: false`) never block submission.
+ */
+export function isReadyApartFromAgreement(status: OnboardingStatus): boolean {
+  return Object.entries(status.steps).every(
+    ([step, state]) => step === 'AGREEMENT' || state.blocking === false || state.complete,
+  );
 }
 
 export interface DocumentInput {
@@ -222,6 +257,13 @@ export function documentSentMessage(status: string): { title: string; body: stri
   };
 }
 
+export interface RejectedVehicleDocument {
+  document_type: string;
+  /** REJECTED | RESUBMISSION_REQUIRED | FAILED */
+  verification_status: string;
+  rejection_reason: string | null;
+}
+
 /** One row of GET /partner/vehicles. */
 export interface PartnerVehicle {
   id: string;
@@ -232,11 +274,16 @@ export interface PartnerVehicle {
   fuel_type: string | null;
   /** make / model / fuel_type not known yet; Ryno fills them before approval. */
   missing_details?: string[];
+  /** Vehicle status (e.g. PENDING_VERIFICATION, ACTIVE, INACTIVE). */
+  status: string;
   /** "OWNER_DRIVER", "AUTHORIZED_DRIVER" or "FLEET_DRIVER". */
   relationship_type: string;
   /** "PENDING" until an admin approves the assignment, then "ACTIVE". */
   assignment_status: string;
-  fleet?: { company_name: string } | null;
+  /** Rolled up over the vehicle's required documents: VERIFIED | PENDING | INCOMPLETE | REJECTED | EXPIRED. */
+  verification_status: string;
+  rejected_documents: RejectedVehicleDocument[];
+  fleet?: { fleet_id: string; company_name: string } | null;
   /** Only when someone else owns the vehicle: their NOC and OTP consent. */
   owner_authorization?: OwnerAuthorization | null;
 }
@@ -257,21 +304,54 @@ export const onboardingApi = {
     const res = await request<any>({ url: '/partner/onboarding/status', signal });
     const steps: OnboardingStatus['steps'] = {};
     for (const item of res.checklist ?? []) {
-      steps[item.step] = { complete: Boolean(item.complete), detail: item.detail ?? {} };
+      steps[item.step] = {
+        complete: Boolean(item.complete),
+        blocking: item.blocking !== false,
+        detail: item.detail ?? {},
+      };
     }
+    const rawFm = res.fleet_membership;
+    const fleetMembership: OnboardingFleetMembership | undefined =
+      rawFm && typeof rawFm === 'object'
+        ? {
+            status:
+              rawFm.status === 'REQUESTED' || rawFm.status === 'MEMBER' ? rawFm.status : 'NONE',
+            fleetId: typeof rawFm.fleet_id === 'string' ? rawFm.fleet_id : null,
+            companyName: typeof rawFm.company_name === 'string' ? rawFm.company_name : null,
+          }
+        : undefined;
+    const rawVehicleReq = res.vehicle_requirement;
+    const vehicleRequirement =
+      rawVehicleReq === 'FLEET_ASSIGNED' ||
+      rawVehicleReq === 'FLEET_OWNER_MIN_ONE' ||
+      rawVehicleReq === 'OWN_VEHICLE'
+        ? rawVehicleReq
+        : undefined;
+
     return {
       onboardingStatus: res.onboarding_status,
       canSubmit: Boolean(res.can_submit),
       rejectionReason: res.rejection_reason ?? null,
       steps,
+      vehicleRequirement,
+      fleetMembership,
+      requiredDocuments: Array.isArray(res.required_documents)
+        ? res.required_documents.map(String)
+        : undefined,
+      missingDocuments: Array.isArray(res.missing_documents)
+        ? res.missing_documents.map(String)
+        : undefined,
     };
   },
 
-  getEligibility: async (
-    signal?: AbortSignal,
-  ): Promise<{ allowed: boolean; reasons: string[] }> => {
+  getEligibility: async (signal?: AbortSignal): Promise<PartnerEligibility> => {
     const res = await request<any>({ url: '/partner/eligibility', signal });
-    return { allowed: Boolean(res.online_allowed), reasons: res.reasons ?? [] };
+    return {
+      allowed: Boolean(res.online_allowed),
+      reasons: Array.isArray(res.reasons) ? res.reasons.map(String) : [],
+      warnings: Array.isArray(res.warnings) ? res.warnings.map(String) : [],
+      vehicleId: typeof res.vehicle_id === 'string' ? res.vehicle_id : null,
+    };
   },
 
   listDocuments: (signal?: AbortSignal) =>
@@ -330,9 +410,38 @@ export const onboardingApi = {
   // ─── Vehicles & Owner Authorization ──────────────────────────────────────
 
   /** The vehicles the driver has now. The server also returns ended assignments (history). */
-  listVehicles: async (signal?: AbortSignal) => {
-    const list = await request<PartnerVehicle[]>({ url: '/partner/vehicles', signal });
-    return (list ?? []).filter((v) => ['PENDING', 'ACTIVE'].includes(v.assignment_status));
+  listVehicles: async (signal?: AbortSignal): Promise<PartnerVehicle[]> => {
+    const list = await request<any[]>({ url: '/partner/vehicles', signal });
+    return (list ?? [])
+      .filter((v) => ['PENDING', 'ACTIVE'].includes(v.assignment_status))
+      .map((v) => ({
+        id: String(v.id),
+        registration_number: String(v.registration_number ?? ''),
+        vehicle_type_code: String(v.vehicle_type_code ?? ''),
+        make: v.make ?? null,
+        model: v.model ?? null,
+        fuel_type: v.fuel_type ?? null,
+        missing_details: Array.isArray(v.missing_details) ? v.missing_details.map(String) : [],
+        status: String(v.status ?? 'PENDING_VERIFICATION'),
+        relationship_type: String(v.relationship_type ?? ''),
+        assignment_status: String(v.assignment_status ?? ''),
+        verification_status: String(v.verification_status ?? 'INCOMPLETE'),
+        rejected_documents: Array.isArray(v.rejected_documents)
+          ? v.rejected_documents.map((doc: any) => ({
+              document_type: String(doc.document_type ?? ''),
+              verification_status: String(doc.verification_status ?? 'REJECTED'),
+              rejection_reason: doc.rejection_reason ?? null,
+            }))
+          : [],
+        fleet:
+          v.fleet && typeof v.fleet === 'object'
+            ? {
+                fleet_id: String(v.fleet.fleet_id ?? ''),
+                company_name: String(v.fleet.company_name ?? ''),
+              }
+            : null,
+        owner_authorization: v.owner_authorization ?? null,
+      }));
   },
 
   /** Makes this the driver's primary vehicle: the one onboarding checks and driver mode uses. */

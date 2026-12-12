@@ -12,9 +12,18 @@ export interface AppRules {
 
 export const DEFAULT_APP_RULES: AppRules = { arrivalGeofenceMeters: 200, otpLength: 6 };
 
+export interface LocalizedContentPage extends ContentPage {
+  /** The language actually served by the backend (may fall back to 'en'). */
+  language: string;
+}
+
 export const contentApi = {
   getRules: async (signal?: AbortSignal): Promise<AppRules> => {
-    const res = await request<any>({ url: '/config', signal });
+    const res = await request<any>({
+      url: '/config',
+      params: { language: getSelectedLanguage() },
+      signal,
+    });
     const meters = Number(res?.arrival_geofence_meters);
     const otpLength = Number(res?.otp_length);
     return {
@@ -41,7 +50,7 @@ export const contentApi = {
    * Public CMS content block (`GET /content/{key}?language=...`).
    * Backend returns `{ key, language, title, steps: string[], version }` (and optionally `body` / `updated_at`).
    */
-  getPage: async (key: string, signal?: AbortSignal): Promise<ContentPage> => {
+  getPage: async (key: string, signal?: AbortSignal): Promise<LocalizedContentPage> => {
     const language = getSelectedLanguage();
     const res = await request<any>({
       url: `/content/${encodeURIComponent(key)}`,
@@ -55,6 +64,8 @@ export const contentApi = {
       typeof res?.body === 'string' && res.body.trim() ? res.body.trim() : steps.join('\n\n');
     return {
       key: typeof res?.key === 'string' && res.key ? res.key : key,
+      language:
+        typeof res?.language === 'string' && res.language.trim() ? res.language.trim() : language,
       title: typeof res?.title === 'string' && res.title.trim() ? res.title.trim() : '',
       body,
       version: res?.version != null ? String(res.version) : null,

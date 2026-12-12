@@ -1,4 +1,4 @@
-import { AppText, AppView, Icon } from '@/components/ui';
+import { AppText, AppView, Icon, StatusTag, type StatusTagTone } from '@/components/ui';
 import type { TripOutcome } from '@/lib/api/models';
 import { formatDayTime } from '@/lib/format';
 
@@ -24,34 +24,65 @@ export function TripOutcomeCard({ trip }: { trip: TripOutcome }) {
       : trip.result
         ? RESULT_TEXT[trip.result]
         : 'Cancelled';
+
+  const statusTone: StatusTagTone =
+    trip.kind === 'missed'
+      ? 'warning'
+      : trip.result === 'FAILED_DELIVERY' || trip.result === 'CANCELLED_BY_DRIVER'
+        ? 'danger'
+        : 'neutral';
+  const statusLabel =
+    trip.kind === 'missed' ? 'Missed' : trip.result === 'FAILED_DELIVERY' ? 'Failed' : 'Cancelled';
+
   return (
-    <AppView className="overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm">
-      <AppView row className="items-center gap-2 border-b border-border/60 pb-3">
-        <AppView className="h-8 w-8 items-center justify-center rounded-xl bg-surface-muted">
-          <Icon name={trip.kind === 'missed' ? 'clock' : 'xmark'} size={16} tone="muted" />
+    <AppView className="overflow-hidden rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
+      <AppView row className="items-start gap-2.5 border-b border-divider pb-3">
+        <AppView className="size-9 items-center justify-center rounded-xl bg-surface-muted">
+          <Icon
+            name={trip.kind === 'missed' ? 'clock' : 'xmark'}
+            size={16}
+            tone={
+              statusTone === 'warning' ? 'warning' : statusTone === 'danger' ? 'danger' : 'muted'
+            }
+          />
         </AppView>
-        <AppView className="flex-1">
-          <AppText className="text-[14px] font-bold text-foreground">{title}</AppText>
-          <AppText className="text-[11px] font-medium text-foreground-secondary">
+        <AppView className="min-w-0 flex-1">
+          <AppView row className="items-center justify-between gap-2">
+            <AppText
+              className="min-w-0 flex-1 text-label-sm font-bold text-foreground"
+              numberOfLines={1}
+            >
+              {title}
+            </AppText>
+            <StatusTag label={statusLabel} tone={statusTone} />
+          </AppView>
+          <AppText className="mt-0.5 text-label-xs font-medium text-muted">
             {`${formatDayTime(trip.endedAt)} · #${trip.orderNumber}`}
           </AppText>
           {trip.reason ? (
-            <AppText className="mt-0.5 text-[12px] text-muted">
+            <AppText className="mt-1 text-paragraph-xs text-muted">
               {readableReason(trip.reason)}
             </AppText>
           ) : null}
         </AppView>
       </AppView>
+
       <AppView className="mt-3 gap-2">
-        <AppView row className="items-start gap-2.5">
-          <AppView className="mt-1 h-2.5 w-2.5 rounded-full border border-emerald-500 bg-white" />
-          <AppText className="flex-1 text-[13px] font-medium text-foreground" numberOfLines={1}>
+        <AppView row className="items-center gap-2.5">
+          <AppView className="size-2.5 rounded-full border-2 border-pickup bg-surface" />
+          <AppText
+            className="flex-1 text-paragraph-sm font-medium text-foreground"
+            numberOfLines={1}
+          >
             {trip.pickupLabel || '—'}
           </AppText>
         </AppView>
-        <AppView row className="items-start gap-2.5">
-          <AppView className="mt-1 h-2.5 w-2.5 rounded-full bg-brand" />
-          <AppText className="flex-1 text-[13px] font-medium text-foreground" numberOfLines={1}>
+        <AppView row className="items-center gap-2.5">
+          <AppView className="size-2.5 rounded-full bg-brand" />
+          <AppText
+            className="flex-1 text-paragraph-sm font-medium text-foreground"
+            numberOfLines={1}
+          >
             {trip.dropLabel || '—'}
           </AppText>
         </AppView>

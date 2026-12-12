@@ -11,8 +11,10 @@ import {
   AppText,
   AppView,
   Button,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
+  StatusTag,
 } from '@/components/ui';
 import { syncOnboardingStatus } from '@/features/auth/use-auth-store';
 import {
@@ -136,13 +138,13 @@ function DocumentAlertsCard({
 
   return (
     <AppView
-      className={`gap-2 rounded-2xl border p-4 ${
-        anyExpired ? 'border-red-500/40 bg-red-500/10' : 'border-amber-500/40 bg-amber-500/10'
+      className={`gap-2.5 rounded-2xl border p-4 shadow-card-subtle ${
+        anyExpired ? 'border-danger/30 bg-danger-soft' : 'border-warning/30 bg-warning-soft'
       }`}
     >
       <AppView row className="items-center gap-2">
-        <Icon name="doc.text.fill" size={16} color={anyExpired ? '#dc2626' : '#d97706'} />
-        <AppText className="flex-1 text-[14px] font-extrabold text-foreground">
+        <Icon name="doc.text.fill" size={16} tone={anyExpired ? 'danger' : 'warning'} />
+        <AppText className="flex-1 text-label-sm font-bold text-foreground">
           {anyExpired ? 'Document expired' : 'Document expiring soon'}
         </AppText>
       </AppView>
@@ -153,13 +155,13 @@ function DocumentAlertsCard({
             key={key}
             onPress={() => openAlertTarget(alert)}
             accessibilityRole="button"
-            className="flex-row items-center gap-2 rounded-xl bg-background/60 px-3 py-2.5 active:opacity-80"
+            className="flex-row items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2.5 active:bg-surface-muted"
           >
             <AppView className="flex-1">
-              <AppText className="text-[13px] font-medium text-foreground-secondary">
+              <AppText className="text-paragraph-sm font-medium text-foreground-secondary">
                 {alertText(alert)}
               </AppText>
-              <AppText className="mt-0.5 text-[11px] font-bold text-brand">
+              <AppText className="mt-0.5 text-label-xs font-bold text-brand">
                 {isVehicleDocumentAlert(alert)
                   ? 'Update vehicle document'
                   : 'Update driver document'}
@@ -207,46 +209,38 @@ function PreKycStatusCard({ profile }: { profile: DriverProfile }) {
       : t('home.completeSetupAction');
 
   const containerStyle = isRejected
-    ? 'border-red-500/40 bg-red-500/10'
+    ? 'border-danger/30 bg-danger-soft'
     : isUnderReview
-      ? 'border-amber-500/40 bg-amber-500/10'
-      : 'border-brand/35 bg-brand-soft';
-  const badgeStyle = isRejected
-    ? 'bg-red-500 text-white'
-    : isUnderReview
-      ? 'bg-amber-500 text-white'
-      : 'bg-brand text-white';
+      ? 'border-warning/30 bg-warning-soft'
+      : 'border-brand-border bg-brand-soft';
 
   return (
-    <AppView className={`gap-3 rounded-[24px] border p-4 shadow-sm ${containerStyle}`}>
-      <AppView row className="items-start justify-between gap-2">
-        <AppView className="flex-1 gap-1">
-          <AppView className="self-start rounded-full px-2.5 py-0.5 overflow-hidden">
-            <AppText
-              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide ${badgeStyle}`}
-            >
-              {badgeText}
-            </AppText>
-          </AppView>
-          <AppText className="mt-1 text-[17px] font-black text-foreground">{title}</AppText>
-          <AppText className="text-[13px] leading-5 text-foreground-secondary">{subtitle}</AppText>
+    <AppView className={`gap-3 rounded-3xl border p-4 shadow-card-subtle ${containerStyle}`}>
+      <AppView row className="items-start justify-between gap-3">
+        <AppView className="min-w-0 flex-1 gap-1.5">
+          <StatusTag
+            label={badgeText}
+            tone={isRejected ? 'danger' : isUnderReview ? 'warning' : 'brand'}
+            emphasis="solid"
+          />
+          <AppText className="text-label-lg font-bold text-foreground">{title}</AppText>
+          <AppText className="text-paragraph-sm text-foreground-secondary">{subtitle}</AppText>
         </AppView>
-        <AppView className="h-11 w-11 items-center justify-center rounded-2xl bg-card shadow-sm">
+        <AppView className="size-11 items-center justify-center rounded-2xl border border-divider bg-surface shadow-card-subtle">
           <Icon
             name={isRejected ? 'exclamationmark.triangle.fill' : 'checkmark.shield.fill'}
             size={20}
-            color={isRejected ? '#dc2626' : isUnderReview ? '#d97706' : '#FF5A1F'}
+            tone={isRejected ? 'danger' : isUnderReview ? 'warning' : 'brand'}
           />
         </AppView>
       </AppView>
 
       <Button
-        variant={isRejected ? 'brand' : isUnderReview ? 'outline' : 'brand'}
+        variant={isRejected ? 'primary' : isUnderReview ? 'outline' : 'primary'}
         size="md"
+        shape="pill"
         label={ctaLabel}
         onPress={() => router.push('/registration')}
-        className="rounded-full"
-        textClassName="font-extrabold text-[14px]"
       />
     </AppView>
   );
@@ -276,15 +270,18 @@ export function DriverHomeScreen() {
   const walletQuery = useWallet();
   const setOnline = useSetOnline();
 
-  // Fleet Owner state
+  // Fleet Owner & Multi-Vehicle state
   const dashboardRole = useFleetStore((s) => s.dashboardRole);
   const fleetVehiclesQuery = useFleetVehicles();
   const { data: vehicles = [] } = fleetVehiclesQuery;
   const { assigningVehicleId, driveVehicle, driveOwnVehicle } = useDriveVehicle();
-  // The owner's own (non-fleet) vehicles, so the vehicle switch can also go back to one of them.
-  const { data: myVehicles = [] } = useMyVehicles({ enabled: dashboardRole === 'driver' });
+  // All vehicles linked to this driver (personal + assigned), enabling active-vehicle switching
+  // for BOTH fleet owners and independent drivers with 2+ personal vehicles.
+  const myVehiclesQuery = useMyVehicles({ enabled: dashboardRole === 'driver' });
+  const myVehicles = myVehiclesQuery.data ?? [];
+  const fleetVehicleIds = new Set(vehicles.map((v) => v.id));
   const ownVehicles = myVehicles.filter(
-    (v) => v.relationship_type !== 'FLEET_DRIVER' && v.assignment_status === 'ACTIVE',
+    (v) => !fleetVehicleIds.has(v.id) && v.assignment_status === 'ACTIVE',
   );
   const [showVehiclePicker, setShowVehiclePicker] = useState(false);
   const fleetCompanyQuery = useFleetCompany();
@@ -300,12 +297,13 @@ export function DriverHomeScreen() {
     return (
       <AppView className="flex-1 items-center justify-center bg-background p-6">
         {profileQuery.isError ? (
-          <>
-            <AppText className="text-center text-[15px] text-muted">
-              {getErrorMessage(profileQuery.error)}
-            </AppText>
-            <Button label="Retry" className="mt-4" onPress={() => profileQuery.refetch()} />
-          </>
+          <EmptyState
+            icon="exclamationmark.triangle.fill"
+            title="Could not load profile"
+            description={getErrorMessage(profileQuery.error)}
+            actionLabel="Retry"
+            onAction={() => void profileQuery.refetch()}
+          />
         ) : (
           <AppSpinner size="large" />
         )}
@@ -314,7 +312,8 @@ export function DriverHomeScreen() {
   }
 
   const isPreKyc = profile.onboarding.status !== 'approved';
-  const fleetVehicleIds = new Set(vehicles.map((v) => v.id));
+  const isDriverMode = dashboardRole === 'driver';
+  const canSwitchVehicle = isDriverMode && (vehicles.length > 0 || ownVehicles.length >= 2);
 
   const blockedReason = profile.canGoOnline
     ? null
@@ -353,7 +352,6 @@ export function DriverHomeScreen() {
   // The vehicle the owner is assigned to as its driver.
   const activeDriverVehicle = vehicles.find((v) => v.driver?.isOwnerSelf);
 
-  const isDriverMode = dashboardRole === 'driver';
   // Fleet Owner mode is about the company, not the vehicle the owner rides as a driver.
   const vehicleSubtitle = !isDriverMode
     ? company?.companyName || 'Fleet Owner'
@@ -395,16 +393,16 @@ export function DriverHomeScreen() {
           <AppPressable
             onPress={() => setMenuOpen(true)}
             accessibilityLabel="Open menu"
-            className="mr-3 h-10 w-10 items-center justify-center rounded-full border border-border bg-card shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+            className="mr-3 size-10 items-center justify-center rounded-full border border-divider bg-surface shadow-card-subtle active:bg-surface-muted"
           >
             <Icon name="line.3.horizontal" size={20} tone="icon-strong" />
           </AppPressable>
-          <AppView className="flex-1 pr-3">
-            <AppText className="text-[12.5px] font-semibold text-muted" numberOfLines={1}>
+          <AppView className="min-w-0 flex-1 pr-3">
+            <AppText className="text-label-xs font-semibold text-muted" numberOfLines={1}>
               {greetingFor()},
             </AppText>
             <AppText
-              className="text-[22px] font-black leading-tight text-foreground"
+              className="text-heading-sm font-extrabold tracking-tight text-foreground"
               numberOfLines={2}
               adjustsFontSizeToFit
               minimumFontScale={0.8}
@@ -413,22 +411,24 @@ export function DriverHomeScreen() {
             </AppText>
             <AppPressable
               onPress={handleSwitchActiveVehicle}
-              disabled={dashboardRole !== 'driver' || vehicles.length === 0}
+              disabled={!canSwitchVehicle}
+              accessibilityRole={canSwitchVehicle ? 'button' : 'text'}
+              accessibilityLabel={
+                canSwitchVehicle ? `Switch active vehicle: ${vehicleSubtitle}` : undefined
+              }
               className="mt-0.5 flex-row items-center gap-1.5"
             >
-              <AppText className="text-[13.5px] font-medium text-muted" numberOfLines={1}>
+              <AppText className="text-paragraph-sm font-medium text-muted" numberOfLines={1}>
                 {vehicleSubtitle}
               </AppText>
-              {dashboardRole === 'driver' && vehicles.length > 0 ? (
-                <Icon name="chevron.down" size={13} tone="icon-subtle" />
-              ) : null}
+              {canSwitchVehicle ? <Icon name="chevron.down" size={13} tone="brand" /> : null}
             </AppPressable>
           </AppView>
 
           <AppPressable
             onPress={() => router.push('/support')}
             accessibilityLabel="Help and support"
-            className="h-10 w-10 items-center justify-center rounded-full border border-border bg-card shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+            className="size-10 items-center justify-center rounded-full border border-divider bg-surface shadow-card-subtle active:bg-surface-muted"
           >
             <Icon name="questionmark.circle" size={20} tone="icon-strong" />
           </AppPressable>
@@ -437,8 +437,7 @@ export function DriverHomeScreen() {
 
       <AppScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 28 }}
-        contentContainerClassName="px-4 pt-1 gap-4"
+        contentContainerClassName="gap-4 px-4 pb-6 pt-1"
         refreshControl={
           <AppRefreshControl
             refreshing={refreshing}
@@ -450,6 +449,7 @@ export function DriverHomeScreen() {
                   ...(profile.isOnline && !activeJob
                     ? [offersQuery.refetch({ throwOnError: true })]
                     : []),
+                  ...(isDriverMode ? [myVehiclesQuery.refetch({ throwOnError: true })] : []),
                   todayQuery.refetch({ throwOnError: true }),
                   walletQuery.refetch({ throwOnError: true }),
                   ...(dashboardRole === 'owner'
@@ -482,7 +482,7 @@ export function DriverHomeScreen() {
               offers.length > 0 ? (
                 <AppView className="gap-2.5">
                   <AppView row className="items-center justify-between px-1">
-                    <AppText className="text-[18px] font-black text-foreground">
+                    <AppText className="text-label-lg font-bold text-foreground">
                       {offers.length > 1
                         ? t('offer.newRequests', { count: offers.length })
                         : 'New delivery request'}
@@ -493,7 +493,7 @@ export function DriverHomeScreen() {
                         accessibilityRole="button"
                         hitSlop={8}
                       >
-                        <AppText className="text-[13px] font-bold text-brand">View all</AppText>
+                        <AppText className="text-label-sm font-bold text-brand">View all</AppText>
                       </AppPressable>
                     ) : null}
                   </AppView>
@@ -507,12 +507,12 @@ export function DriverHomeScreen() {
                   ))}
                 </AppView>
               ) : (
-                <AppView className="items-center justify-center rounded-2xl border border-dashed border-border p-6">
+                <AppView className="items-center justify-center rounded-2xl border border-dashed border-border bg-surface p-6 shadow-card-subtle">
                   <AppSpinner />
-                  <AppText className="mt-3 text-[14px] font-bold text-foreground">
+                  <AppText className="mt-3 text-label-sm font-bold text-foreground">
                     {t('home.waitingForOrders')}
                   </AppText>
-                  <AppText className="mt-1 text-center text-[12px] text-muted">
+                  <AppText className="mt-1 text-center text-paragraph-xs text-muted">
                     Keep the app open. New requests appear here and ring on screen.
                   </AppText>
                 </AppView>
@@ -525,7 +525,7 @@ export function DriverHomeScreen() {
               walletBalance={walletQuery.data?.balance}
             />
 
-            <TripTracker completedTrips={profile.lifetimeTrips} />
+            <TripTracker completedTrips={profile.lifetimeTrips} performance={profile.performance} />
 
             {profile.documentAlerts.length > 0 ? (
               <DocumentAlertsCard
@@ -557,10 +557,12 @@ export function DriverHomeScreen() {
         )}
 
         {/* Hero Banner */}
-        <AppView className="relative overflow-hidden rounded-[26px] bg-[#FF5722] p-5 shadow-md">
+        <AppView className="relative overflow-hidden rounded-3xl bg-brand p-5 shadow-hero-card">
           <AppView className="max-w-[62%]">
-            <AppText className="text-[17px] font-bold text-white/95">Delivering More</AppText>
-            <AppText className="mt-0.5 text-[28px] font-black leading-tight text-white">
+            <AppText className="text-label-md font-bold text-brand-foreground/90">
+              Delivering More
+            </AppText>
+            <AppText className="mt-0.5 text-heading-md font-extrabold text-brand-foreground">
               Worrying{'\n'}Less.
             </AppText>
           </AppView>

@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/ui": "~58.0.30",
     "@expo/vector-icons": "^15.1.1",
     "@shopify/flash-list": "2.3.3",
@@ -72,6 +73,7 @@
     "lint": "expo lint",
     "lint:strict": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
+    "arch:check": "node scripts/check-architecture.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"

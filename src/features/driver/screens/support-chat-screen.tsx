@@ -1,23 +1,29 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, type ScrollViewInstance } from 'react-native';
+import { Linking, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  ActionPill,
   AppKeyboardAvoidingView,
   AppKeyboardAwareScrollView,
   AppPressable,
   AppRefreshControl,
   AppScrollView,
+  AppSheetModal,
   AppSpinner,
   AppText,
   AppTextInput,
   AppView,
   Button,
+  ChoiceChip,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
-  LiquidGlassBackButton,
+  ScreenHeader,
+  StatusTag,
   TextField,
+  type StatusTagTone,
 } from '@/components/ui';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import {
@@ -37,6 +43,7 @@ import {
   type TicketMessage,
 } from '@/lib/api/support';
 import { Alert } from '@/lib/app-alert';
+import { cn } from '@/lib/cn';
 import { formatDayTime } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 
@@ -54,23 +61,26 @@ const TICKET_CATEGORIES: { value: TicketCategory; label: string }[] = [
   { value: 'OTHER', label: 'Other' },
 ];
 
-function statusBadgeInfo(chat: SupportChatSession | undefined, isClosed: boolean) {
-  if (!chat) return { label: 'Connecting', dotClass: 'bg-muted', pillClass: 'bg-surface-muted' };
+function statusBadgeInfo(
+  chat: SupportChatSession | undefined,
+  isClosed: boolean,
+): { label: string; tone: StatusTagTone } {
+  if (!chat) return { label: 'Connecting', tone: 'neutral' };
   if (isClosed) {
     return chat.status === 'CLOSED'
-      ? { label: 'Closed', dotClass: 'bg-muted', pillClass: 'bg-surface-muted' }
-      : { label: 'Resolved', dotClass: 'bg-success', pillClass: 'bg-success/15' };
+      ? { label: 'Closed', tone: 'neutral' }
+      : { label: 'Resolved', tone: 'success' };
   }
   if (chat.channel === 'TICKET') {
-    return { label: 'Ticket raised', dotClass: 'bg-brand', pillClass: 'bg-brand-soft' };
+    return { label: 'Ticket raised', tone: 'brand' };
   }
   if (chat.agentJoined) {
-    return { label: 'Agent connected', dotClass: 'bg-success', pillClass: 'bg-success/15' };
+    return { label: 'Agent connected', tone: 'success' };
   }
   if (chat.handedOff) {
-    return { label: 'Waiting for agent', dotClass: 'bg-accent', pillClass: 'bg-brand-soft' };
+    return { label: 'Waiting for agent', tone: 'warning' };
   }
-  return { label: '24×7 Assistant', dotClass: 'bg-brand', pillClass: 'bg-brand-soft' };
+  return { label: '24×7 Assistant', tone: 'brand' };
 }
 
 function isActionVisible(
@@ -104,7 +114,6 @@ function CreateTicketModal({
   onClose: () => void;
   onSubmit: (input: { category: TicketCategory; subject: string; description: string }) => void;
 }) {
-  const insets = useSafeAreaInsets();
   const [category, setCategory] = useState<TicketCategory>('OTHER');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -122,98 +131,70 @@ function CreateTicketModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <AppKeyboardAvoidingView className="justify-end bg-black/50">
-        <AppView
-          style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
-          className="max-h-[88%] rounded-t-3xl bg-background px-5 pt-5"
-        >
-          <AppView row className="mb-3 items-center justify-between">
-            <AppView className="flex-1">
-              <AppText className="text-[18px] font-extrabold text-foreground">
-                Create a support ticket
-              </AppText>
-              <AppText className="mt-0.5 text-[12px] text-muted">
-                Your chat transcript stays attached so our team has full context.
-              </AppText>
-            </AppView>
-            <AppPressable
-              onPress={onClose}
-              disabled={submitting}
-              className="h-9 w-9 items-center justify-center rounded-full bg-surface-muted"
-              accessibilityLabel="Close"
-            >
-              <Icon name="xmark" size={16} tone="foreground" />
-            </AppPressable>
+    <AppSheetModal
+      visible={visible}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      title="Create a support ticket"
+      subtitle="Your chat transcript stays attached so our team has full context."
+      keyboardAware
+      className="max-h-[88%]"
+    >
+      <AppKeyboardAwareScrollView
+        contentContainerClassName="gap-3.5 pb-2"
+        showsVerticalScrollIndicator={false}
+      >
+        <AppView>
+          <AppText className="mb-2 text-label-xs font-semibold text-muted">Category</AppText>
+          <AppView row className="flex-wrap gap-2">
+            {TICKET_CATEGORIES.map((item) => (
+              <ChoiceChip
+                key={item.value}
+                label={item.label}
+                size="sm"
+                selected={category === item.value}
+                onPress={() => setCategory(item.value)}
+              />
+            ))}
           </AppView>
-
-          <AppKeyboardAwareScrollView
-            contentContainerClassName="gap-3.5 pb-2"
-            showsVerticalScrollIndicator={false}
-          >
-            <AppView>
-              <AppText className="mb-2 text-[12px] font-semibold text-muted">Category</AppText>
-              <AppView row className="flex-wrap gap-2">
-                {TICKET_CATEGORIES.map((item) => {
-                  const selected = category === item.value;
-                  return (
-                    <AppPressable
-                      key={item.value}
-                      onPress={() => setCategory(item.value)}
-                      accessibilityState={{ selected }}
-                      className={`rounded-full border px-3 py-1.5 ${
-                        selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface'
-                      }`}
-                    >
-                      <AppText
-                        className={`text-[12px] font-bold ${
-                          selected ? 'text-brand-strong' : 'text-foreground'
-                        }`}
-                      >
-                        {item.label}
-                      </AppText>
-                    </AppPressable>
-                  );
-                })}
-              </AppView>
-            </AppView>
-
-            <TextField
-              variant="outlined"
-              label="Subject"
-              placeholder="Short summary of the issue"
-              value={subject}
-              onChangeText={setSubject}
-              maxLength={200}
-            />
-
-            <TextField
-              variant="outlined"
-              label="Describe the problem"
-              placeholder="Share details so partner care can resolve it faster"
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              maxLength={2000}
-              inputClassName="min-h-24 text-top"
-            />
-
-            {error ? (
-              <AppText className="text-[12px] font-medium text-error">{error}</AppText>
-            ) : null}
-
-            <Button
-              label="Submit ticket"
-              variant="brand"
-              size="lg"
-              loading={submitting}
-              disabled={submitting}
-              onPress={handleSubmit}
-            />
-          </AppKeyboardAwareScrollView>
         </AppView>
-      </AppKeyboardAvoidingView>
-    </Modal>
+
+        <TextField
+          variant="outlined"
+          label="Subject"
+          placeholder="Short summary of the issue"
+          value={subject}
+          onChangeText={setSubject}
+          maxLength={200}
+        />
+
+        <TextField
+          variant="outlined"
+          label="Describe the problem"
+          placeholder="Share details so partner care can resolve it faster"
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          maxLength={2000}
+          textAlignVertical="top"
+          inputClassName="min-h-24 text-paragraph-sm"
+        />
+
+        {error ? (
+          <AppText className="text-label-xs font-medium text-danger">{error}</AppText>
+        ) : null}
+
+        <Button
+          label="Submit ticket"
+          variant="primary"
+          size="lg"
+          loading={submitting}
+          disabled={submitting}
+          onPress={handleSubmit}
+        />
+      </AppKeyboardAwareScrollView>
+    </AppSheetModal>
   );
 }
 
@@ -236,7 +217,7 @@ function MessageBubble({
     return (
       <AppView className="my-1 items-center">
         <AppView className="rounded-full bg-surface-muted px-3.5 py-1.5">
-          <AppText className="text-center text-[12px] font-medium text-muted">
+          <AppText className="text-center text-label-xs font-medium text-muted">
             {message.text}
           </AppText>
         </AppView>
@@ -253,7 +234,7 @@ function MessageBubble({
   const cardActions = visibleActions.filter((a) => a.type.toUpperCase() !== 'TOPIC');
 
   return (
-    <AppView className={`max-w-[86%] ${mine ? 'self-end' : 'self-start'}`}>
+    <AppView className={cn('max-w-[86%]', mine ? 'self-end' : 'self-start')}>
       {!mine ? (
         <AppView row className="mb-1 ml-1 items-center gap-1.5">
           <Icon
@@ -261,31 +242,33 @@ function MessageBubble({
             size={12}
             tone={isAgent ? 'success' : 'brand'}
           />
-          <AppText className="text-[11px] font-semibold text-muted">
+          <AppText className="text-label-xs font-semibold text-muted">
             {isAgent ? 'RYNO Support Agent' : 'RYNO Assistant'}
           </AppText>
         </AppView>
       ) : null}
 
       <AppView
-        className={`rounded-2xl px-3.5 py-2.5 ${
+        className={cn(
+          'rounded-2xl px-3.5 py-2.5',
           mine
             ? 'rounded-br-sm bg-brand'
             : isAgent
-              ? 'rounded-bl-sm border border-brand-border bg-surface shadow-xs'
-              : 'rounded-bl-sm border border-border bg-surface shadow-xs'
-        }`}
+              ? 'rounded-bl-sm border border-brand-border bg-surface shadow-card-subtle'
+              : 'rounded-bl-sm border border-divider bg-surface shadow-card-subtle',
+        )}
       >
         <AppText
-          className={`text-[14px] leading-5 ${mine ? 'text-brand-foreground' : 'text-foreground'}`}
+          className={cn('text-paragraph-sm', mine ? 'text-brand-foreground' : 'text-foreground')}
         >
           {message.text}
         </AppText>
         {message.createdAt ? (
           <AppText
-            className={`mt-1 text-right text-[10px] ${
-              mine ? 'text-brand-foreground/80' : 'text-muted'
-            }`}
+            className={cn(
+              'mt-1 text-right text-label-xs',
+              mine ? 'text-brand-foreground/80' : 'text-muted',
+            )}
           >
             {formatDayTime(message.createdAt)}
           </AppText>
@@ -303,10 +286,12 @@ function MessageBubble({
                 onPress={() => onActionPress(message.id, action, index)}
                 disabled={actionsDisabled && !isBusy}
                 pressScale={0.96}
-                className="flex-row items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 shadow-xs"
+                className="flex-row items-center gap-1.5 rounded-full border border-divider bg-surface px-3.5 py-2 shadow-card-subtle active:bg-surface-muted"
               >
                 {isBusy ? <AppSpinner size="small" /> : null}
-                <AppText className="text-[12px] font-bold text-foreground">{action.label}</AppText>
+                <AppText className="text-label-xs font-bold text-foreground">
+                  {action.label}
+                </AppText>
               </AppPressable>
             );
           })}
@@ -339,11 +324,11 @@ function MessageBubble({
                   <Icon name={iconName} size={15} tone="brand" />
                 )}
                 <AppView className="flex-1">
-                  <AppText className="text-[13px] font-bold text-brand-strong">
+                  <AppText className="text-label-sm font-bold text-brand-strong">
                     {action.label}
                   </AppText>
                   {action.description ? (
-                    <AppText className="text-[11px] text-muted">{action.description}</AppText>
+                    <AppText className="text-label-xs text-muted">{action.description}</AppText>
                   ) : null}
                 </AppView>
                 <Icon name="chevron.right" size={14} tone="brand" />
@@ -531,52 +516,32 @@ export function SupportChatScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="border-b border-border/80 bg-surface px-4 pb-3 shadow-xs"
-      >
-        <AppView row className="items-center gap-3">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-          <AppView className="flex-1">
-            <AppView row className="items-center gap-2">
-              <AppText
-                accessibilityRole="header"
-                numberOfLines={1}
-                className="shrink text-[18px] font-black text-foreground"
-              >
-                RYNO Support
-              </AppText>
-              <AppView
-                row
-                className={`items-center gap-1.5 rounded-full px-2.5 py-0.5 ${statusMeta.pillClass}`}
-              >
-                <AppView className={`h-1.5 w-1.5 rounded-full ${statusMeta.dotClass}`} />
-                <AppText className="text-[11px] font-bold text-foreground">
-                  {statusMeta.label}
-                </AppText>
-              </AppView>
-            </AppView>
-            <AppText numberOfLines={1} className="mt-0.5 text-[12px] text-muted">
-              {liveHoursSubtitle}
-            </AppText>
-          </AppView>
-        </AppView>
-      </AppView>
+      <ScreenHeader
+        title="RYNO Support"
+        subtitle={liveHoursSubtitle}
+        variant="surface"
+        onBack={() => goBack(router)}
+        right={<StatusTag label={statusMeta.label} tone={statusMeta.tone} dot />}
+      />
 
       <AppKeyboardAvoidingView>
         {isInitialLoading ? (
           <AppView className="flex-1 items-center justify-center gap-3 px-8">
             <AppSpinner size="large" />
-            <AppText className="text-center text-[13px] text-muted">
+            <AppText className="text-center text-paragraph-sm text-muted">
               Connecting to RYNO Support…
             </AppText>
           </AppView>
         ) : initialError || !chat ? (
-          <AppView className="flex-1 items-center justify-center gap-4 px-8">
-            <AppText className="text-center text-[14px] text-muted">
-              {initialError ?? 'Could not connect to RYNO Support.'}
-            </AppText>
-            <Button label="Try again" variant="brand" size="md" onPress={startOrResume} />
+          <AppView className="flex-1 items-center justify-center px-6">
+            <EmptyState
+              icon="wifi.slash"
+              title="Could not connect"
+              description={initialError ?? 'Could not connect to RYNO Support.'}
+              actionLabel="Try again"
+              onAction={startOrResume}
+              className="w-full"
+            />
           </AppView>
         ) : (
           <>
@@ -586,19 +551,23 @@ export function SupportChatScreen() {
               contentContainerClassName="flex-grow gap-3 px-4 py-4"
               showsVerticalScrollIndicator={false}
             >
-              <AppView className="rounded-2xl border border-border bg-surface p-3.5 shadow-xs">
-                <AppView row className="items-center justify-between gap-2">
-                  <AppView row className="items-center gap-2">
+              <AppView className="rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle">
+                <AppView row className="flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                  <AppView row className="min-w-0 shrink items-center gap-2">
                     <Icon name="clock" size={14} tone={chat.liveHoursOpen ? 'success' : 'muted'} />
-                    <AppText className="text-[12px] font-bold text-foreground">
+                    <AppText className="shrink text-label-xs font-bold text-foreground">
                       {chat.liveHours
                         ? `Live support hours: ${chat.liveHours}`
                         : '24×7 Support Assistant'}
                     </AppText>
                   </AppView>
-                  <AppText className="text-[11px] font-semibold text-muted">
-                    {chat.ticketNumber}
-                  </AppText>
+                  {chat.ticketNumber ? (
+                    <AppView className="rounded-full bg-surface-muted px-2.5 py-0.5">
+                      <AppText className="text-label-xs font-semibold text-muted">
+                        {chat.ticketNumber}
+                      </AppText>
+                    </AppView>
+                  ) : null}
                 </AppView>
 
                 {chat.channel === 'TICKET' ? (
@@ -606,29 +575,26 @@ export function SupportChatScreen() {
                     row
                     className="mt-2.5 items-center justify-between gap-2 rounded-xl bg-brand-soft px-3 py-2"
                   >
-                    <AppText className="flex-1 text-[12px] font-semibold text-brand-strong">
+                    <AppText className="flex-1 text-label-xs font-semibold text-brand-strong">
                       Converted to a ticket. Full transcript saved.
                     </AppText>
-                    <AppPressable
+                    <ActionPill
+                      label="View ticket"
+                      variant="brand"
+                      size="xs"
                       onPress={() =>
                         router.push({
                           pathname: '/support-tickets',
                           params: { ticketId: chat.id },
                         })
                       }
-                      pressScale={0.96}
-                      className="rounded-full bg-brand px-3 py-1.5"
-                    >
-                      <AppText className="text-[11px] font-bold text-brand-foreground">
-                        View ticket
-                      </AppText>
-                    </AppPressable>
+                    />
                   </AppView>
                 ) : null}
               </AppView>
 
               {chat.messages.length === 0 ? (
-                <AppText className="mt-6 text-center text-[13px] text-muted">
+                <AppText className="mt-6 text-center text-paragraph-sm text-muted">
                   Pick a topic or type your question below.
                 </AppText>
               ) : (
@@ -649,14 +615,14 @@ export function SupportChatScreen() {
             {isClosed ? (
               <AppView
                 style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}
-                className="gap-3 border-t border-border/80 bg-surface px-4 pt-3.5"
+                className="gap-3 border-t border-divider bg-surface px-4 pt-3.5"
               >
-                <AppText className="text-center text-[13px] font-medium text-muted">
+                <AppText className="text-center text-paragraph-sm font-medium text-muted">
                   This conversation has ended. Need more help?
                 </AppText>
                 <Button
                   label="Start a new chat"
-                  variant="brand"
+                  variant="primary"
                   size="md"
                   loading={openChat.isPending}
                   onPress={handleStartNewChat}
@@ -665,44 +631,39 @@ export function SupportChatScreen() {
             ) : (
               <>
                 {canRequestHandoff || canRaiseTicket ? (
-                  <AppView row className="gap-2 border-t border-border/40 bg-surface/90 px-4 py-2">
+                  <AppView row className="gap-2 border-t border-divider bg-surface px-4 py-2">
                     {canRequestHandoff ? (
-                      <AppPressable
-                        onPress={() => handleHandoff()}
+                      <ActionPill
+                        label="Talk to support team"
+                        icon="headphones"
+                        iconTone="brand"
+                        variant="surface"
+                        size="sm"
+                        loading={handoff.isPending}
                         disabled={isMutatingAction}
-                        pressScale={0.96}
-                        className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-brand-border bg-brand-soft px-3 py-2"
-                      >
-                        {handoff.isPending ? (
-                          <AppSpinner size="small" tone="brand" />
-                        ) : (
-                          <Icon name="headphones" size={14} tone="brand" />
-                        )}
-                        <AppText className="text-[12px] font-bold text-brand-strong">
-                          Talk to support team
-                        </AppText>
-                      </AppPressable>
+                        onPress={() => handleHandoff()}
+                        className="flex-1 border border-brand-border bg-brand-soft"
+                        textClassName="text-brand-strong"
+                      />
                     ) : null}
 
                     {canRaiseTicket ? (
-                      <AppPressable
-                        onPress={() => setTicketModalOpen(true)}
+                      <ActionPill
+                        label="Create a ticket"
+                        icon="doc.text.fill"
+                        variant="muted"
+                        size="sm"
                         disabled={isMutatingAction}
-                        pressScale={0.96}
-                        className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-border bg-surface-muted px-3 py-2"
-                      >
-                        <Icon name="doc.text.fill" size={14} tone="foreground" />
-                        <AppText className="text-[12px] font-bold text-foreground">
-                          Create a ticket
-                        </AppText>
-                      </AppPressable>
+                        onPress={() => setTicketModalOpen(true)}
+                        className="flex-1"
+                      />
                     ) : null}
                   </AppView>
                 ) : null}
 
                 <AppView
                   style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}
-                  className="border-t border-border/80 bg-surface px-4 pt-3"
+                  className="border-t border-divider bg-surface px-4 pt-3"
                 >
                   {chat.handedOff && !chat.agentJoined ? (
                     <AppView
@@ -710,7 +671,7 @@ export function SupportChatScreen() {
                       className="mb-2 items-center gap-2 rounded-xl bg-brand-soft px-3 py-1.5"
                     >
                       <AppSpinner size="small" tone="brand" />
-                      <AppText className="flex-1 text-[12px] font-medium text-brand-strong">
+                      <AppText className="flex-1 text-label-xs font-medium text-brand-strong">
                         Waiting for a support agent to join. You can still type details below.
                       </AppText>
                     </AppView>
@@ -723,7 +684,7 @@ export function SupportChatScreen() {
                       placeholder="Write a message…"
                       accessibilityLabel="Support message"
                       maxLength={MAX_CHAT_MESSAGE_LENGTH}
-                      className="flex-1 rounded-full border border-border bg-surface-muted px-5 py-3 text-[15px] text-foreground"
+                      className="flex-1 rounded-full border border-border bg-surface-muted px-5 py-3 text-paragraph-md text-foreground"
                       onSubmitEditing={handleSend}
                       returnKeyType="send"
                     />
@@ -731,17 +692,22 @@ export function SupportChatScreen() {
                       onPress={handleSend}
                       disabled={sendMessage.isPending || !draft.trim()}
                       pressScale={0.94}
-                      className={`h-12 w-12 items-center justify-center rounded-full ${
+                      className={cn(
+                        'size-12 items-center justify-center rounded-full',
                         draft.trim() && !sendMessage.isPending
-                          ? 'bg-brand shadow-md'
-                          : 'bg-brand/50'
-                      }`}
+                          ? 'bg-brand shadow-card-subtle'
+                          : 'bg-disabled-bg',
+                      )}
                       accessibilityLabel="Send message"
                     >
                       {sendMessage.isPending ? (
                         <AppSpinner size="small" tone="brand-foreground" />
                       ) : (
-                        <Icon name="paperplane.fill" size={18} tone="brand-foreground" />
+                        <Icon
+                          name="paperplane.fill"
+                          size={18}
+                          tone={draft.trim() ? 'brand-foreground' : 'disabled-fg'}
+                        />
                       )}
                     </AppPressable>
                   </AppView>

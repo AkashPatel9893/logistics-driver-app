@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppFlatList,
   AppPressable,
   AppRefreshControl,
-  AppSpinner,
   AppText,
   AppView,
+  ChoiceChip,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
+  ScreenHeader,
   SegmentedControl,
+  SkeletonCardList,
 } from '@/components/ui';
 import { useTripOutcomes, useTrips } from '@/hooks/use-earnings';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -58,15 +60,19 @@ type ListItem = TripSummary | TripOutcome;
 
 function SummaryCard({ value, label }: { value: string; label: string }) {
   return (
-    <AppView className="flex-1 items-center rounded-2xl border border-border bg-card px-3 py-3.5">
-      <AppText className="text-[22px] font-black text-foreground">{value}</AppText>
-      <AppText className="mt-0.5 text-[12px] font-medium text-muted">{label}</AppText>
+    <AppView className="flex-1 items-center rounded-2xl border border-divider bg-surface px-3 py-3.5 shadow-card-subtle">
+      <AppText
+        style={{ fontVariant: ['tabular-nums'] }}
+        className="text-heading-xs font-extrabold text-foreground"
+      >
+        {value}
+      </AppText>
+      <AppText className="mt-0.5 text-label-xs font-medium text-muted">{label}</AppText>
     </AppView>
   );
 }
 
 export function DriverTripsScreen() {
-  const insets = useSafeAreaInsets();
   const tripsQuery = useTrips();
   const { refreshing, refresh } = usePullToRefresh();
   const [period, setPeriod] = useState<TripPeriod>('day');
@@ -94,15 +100,7 @@ export function DriverTripsScreen() {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="border-b border-border/80 bg-background/95 px-5 pb-3.5"
-      >
-        <AppText className="text-[24px] font-black text-foreground">My trips</AppText>
-        <AppText className="text-[12px] font-medium text-muted">
-          Your trips and what you earned
-        </AppText>
-      </AppView>
+      <ScreenHeader title="My trips" subtitle="Your trips and what you earned" variant="surface" />
 
       <AppFlatList
         data={(status === 'completed' ? trips : (outcomesQuery.data ?? [])) as ListItem[]}
@@ -112,7 +110,7 @@ export function DriverTripsScreen() {
           'kind' in item ? <TripOutcomeCard trip={item} /> : <DriverPastTripCard trip={item} />
         }
         ItemSeparatorComponent={TripGap}
-        contentContainerClassName="px-5 pb-32 pt-4"
+        contentContainerClassName="px-5 pb-6 pt-4"
         refreshControl={
           <AppRefreshControl
             refreshing={refreshing}
@@ -132,7 +130,7 @@ export function DriverTripsScreen() {
               >
                 <Icon name="chevron.left" size={18} tone="brand" />
               </AppPressable>
-              <AppView row className="flex-1 justify-between">
+              <AppView row className="flex-1 justify-between gap-1.5">
                 {offsets
                   .filter((o) => o <= oldest)
                   .map((o) => {
@@ -144,15 +142,23 @@ export function DriverTripsScreen() {
                         onPress={() => setOffset(o)}
                         accessibilityState={{ selected }}
                         accessibilityLabel={`${item.label} ${item.sub}`}
-                        className={`min-w-14 items-center rounded-xl px-2 py-2 ${selected ? 'bg-brand' : 'bg-surface-muted'}`}
+                        className={`min-w-14 flex-1 items-center rounded-xl border px-2 py-2 ${
+                          selected
+                            ? 'border-brand bg-brand shadow-card-subtle'
+                            : 'border-divider bg-surface'
+                        }`}
                       >
                         <AppText
-                          className={`text-[11px] font-semibold ${selected ? 'text-white' : 'text-muted'}`}
+                          className={`text-label-xs font-semibold ${
+                            selected ? 'text-brand-foreground/90' : 'text-muted'
+                          }`}
                         >
                           {item.label}
                         </AppText>
                         <AppText
-                          className={`text-[14px] font-extrabold ${selected ? 'text-white' : 'text-foreground'}`}
+                          className={`text-label-sm font-extrabold ${
+                            selected ? 'text-brand-foreground' : 'text-foreground'
+                          }`}
                         >
                           {item.sub}
                         </AppText>
@@ -175,47 +181,39 @@ export function DriverTripsScreen() {
               <SummaryCard value={formatRupees(earned)} label="Trip earnings" />
             </AppView>
 
-            <AppView className="gap-3">
-              <AppText className="text-[15px] font-extrabold text-foreground">Trip history</AppText>
-              <AppView row className="gap-2">
-                {STATUSES.map((s) => {
-                  const selected = status === s.value;
-                  return (
-                    <AppPressable
-                      key={s.value}
-                      onPress={() => setStatus(s.value)}
-                      accessibilityState={{ selected }}
-                      className={`rounded-full border px-4 py-2 ${selected ? 'border-brand bg-brand/10' : 'border-border bg-surface-muted'}`}
-                    >
-                      <AppText
-                        className={`text-[13px] font-bold ${selected ? 'text-brand' : 'text-muted'}`}
-                      >
-                        {s.label}
-                      </AppText>
-                    </AppPressable>
-                  );
-                })}
+            <AppView className="gap-2.5">
+              <AppText className="text-label-md font-bold text-foreground">Trip history</AppText>
+              <AppView row className="flex-wrap gap-2">
+                {STATUSES.map((s) => (
+                  <ChoiceChip
+                    key={s.value}
+                    size="sm"
+                    label={s.label}
+                    selected={status === s.value}
+                    onPress={() => setStatus(s.value)}
+                  />
+                ))}
               </AppView>
             </AppView>
           </AppView>
         }
         ListEmptyComponent={
           listQuery.isLoading ? (
-            <AppSpinner />
+            <SkeletonCardList count={3} withBody />
           ) : listQuery.isError ? (
-            <AppText className="text-muted">Could not load trips. Pull to retry.</AppText>
+            <EmptyState
+              icon="exclamationmark.triangle.fill"
+              title="Could not load trips"
+              description="Pull down to refresh or try again."
+              actionLabel="Retry"
+              onAction={() => void listQuery.refetch()}
+            />
           ) : (
-            <AppView className="mt-2 items-center justify-center rounded-3xl border border-dashed border-border bg-card p-8">
-              <AppView className="h-16 w-16 items-center justify-center rounded-2xl bg-brand/10">
-                <Icon name="box.truck" size={30} tone="brand" />
-              </AppView>
-              <AppText className="mt-4 text-center text-[16px] font-extrabold text-foreground">
-                {EMPTY_TITLE[status]}
-              </AppText>
-              <AppText className="mt-1 text-center text-[13px] leading-5 text-muted">
-                {EMPTY_HINT[status]}
-              </AppText>
-            </AppView>
+            <EmptyState
+              icon="box.truck"
+              title={EMPTY_TITLE[status]}
+              description={EMPTY_HINT[status]}
+            />
           )
         }
       />

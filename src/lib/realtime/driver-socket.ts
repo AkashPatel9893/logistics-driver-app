@@ -5,19 +5,6 @@
  *   over the backend's authenticated `WS /ws/trips/{tripId}` channel.
  */
 import { subscribeAuthedSocket } from './authed-socket';
-import type { DriverEvent } from './driver-events';
-
-type Listener = (event: DriverEvent) => void;
-
-export const driverChannel = (userId: string) => `driver:${userId}`;
-
-/**
- * Legacy per-driver channel stub. Offers stream over SSE and trip lifecycle events stream over
- * `subscribeToTripSocket` (`WS /ws/trips/{tripId}`).
- */
-export function subscribeToDriverChannel(_channel: string, _listener: Listener): () => void {
-  return () => {};
-}
 
 const TERMINAL_TRIP_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'FAILED']);
 
@@ -37,13 +24,6 @@ export type TripSocketEvent =
       trip_id?: string;
       status: string;
       order_stop_id?: string;
-    }
-  | {
-      type: 'payment_collected';
-      trip_id?: string;
-      order_id?: string;
-      status?: string;
-      collected_via?: string;
     }
   | {
       type: 'location';
@@ -75,21 +55,18 @@ function terminalStatusFrom(event: TripSocketEvent): string | null {
     const status = String(snap.trip?.status ?? '').toUpperCase();
     return TERMINAL_TRIP_STATUSES.has(status) ? status : null;
   }
-  if (event.type === 'payment_collected') {
-    const status = String((event as { status?: unknown }).status ?? '').toUpperCase();
-    return status === 'PAID' || status === 'DELIVERED' ? 'DELIVERED' : null;
-  }
   return null;
 }
 
 /**
- * Subscribes to `WS /ws/trips/{tripId}` using the shared authenticated WebSocket helper.
- * Immediately surfaces `trip_status` (`DELIVERED`, `CANCELLED`, etc.) and `payment_collected`
- * events so UPI QR settlements transition cleanly without getting trapped on the QR screen.
+ * Subscribes to `WS /ws/trips/{tripId}` using the shared authenticated WebSocket helper
+ * (`WS_URL` already ends in `/ws`, so the relative path is `/trips/${tripId}`).
+ * Immediately surfaces `trip_status` (`DELIVERED`, `CANCELLED`, `FAILED`, etc.) so UPI QR
+ * settlements transition cleanly without getting trapped on the QR screen.
  */
 export function subscribeToTripSocket(tripId: string, handlers: TripSocketHandlers): () => void {
   if (!tripId) return () => {};
-  return subscribeAuthedSocket<TripSocketEvent>(`/ws/trips/${tripId}`, {
+  return subscribeAuthedSocket<TripSocketEvent>(`/trips/${tripId}`, {
     onEvent: handlers.onEvent,
     onLiveChange: handlers.onLiveChange,
     isFinal: (event) => terminalStatusFrom(event) !== null,

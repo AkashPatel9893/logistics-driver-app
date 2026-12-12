@@ -11,7 +11,10 @@ import {
   AppText,
   AppView,
   Button,
+  EmptyState,
   Icon,
+  SectionLabel,
+  StatusTag,
   TextField,
   type IconName,
 } from '@/components/ui';
@@ -89,7 +92,6 @@ export function DailyCheckScreen() {
   });
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [uploadedPhotoId, setUploadedPhotoId] = useState<string | null>(null);
-  const [notes, setNotes] = useState('');
   const [completedResult, setCompletedResult] = useState<DailyCheckResult | null>(null);
   const [alreadyDoneToday, setAlreadyDoneToday] = useState(false);
 
@@ -184,6 +186,7 @@ export function DailyCheckScreen() {
   };
 
   const isLoadingVehicles = profileQuery.isLoading || vehiclesQuery.isLoading;
+  const checkFlagged = Boolean(completedResult && !completedResult.passed);
 
   return (
     <SetupScreenLayout title={t('home.dailyCheckTitle')} subtitle={t('home.dailyCheckSubtitle')}>
@@ -193,33 +196,37 @@ export function DailyCheckScreen() {
         contentContainerClassName="gap-5 px-5 pt-5"
       >
         {completedResult || alreadyDoneToday ? (
-          <AppView className="items-center gap-4 rounded-3xl border border-emerald-500/25 bg-card p-6 shadow-sm">
+          <AppView className="items-center gap-4 rounded-3xl border border-divider bg-surface p-6 shadow-card-subtle">
             <AppView
               className={cn(
                 'size-16 items-center justify-center rounded-full',
-                completedResult && !completedResult.passed
-                  ? 'bg-amber-500/15'
-                  : 'bg-emerald-500/15',
+                checkFlagged ? 'bg-warning-soft' : 'bg-success-soft',
               )}
             >
               <Icon
-                name={
-                  completedResult && !completedResult.passed
-                    ? 'exclamationmark.triangle.fill'
-                    : 'checkmark.seal.fill'
-                }
+                name={checkFlagged ? 'exclamationmark.triangle.fill' : 'checkmark.seal.fill'}
                 size={34}
-                color={completedResult && !completedResult.passed ? '#d97706' : '#059669'}
+                tone={checkFlagged ? 'warning' : 'success'}
               />
             </AppView>
-            <AppText className="text-center text-[20px] font-black text-foreground">
+            <StatusTag
+              label={
+                alreadyDoneToday
+                  ? 'Completed today'
+                  : completedResult?.passed
+                    ? 'Passed'
+                    : 'Flagged for attention'
+              }
+              tone={checkFlagged ? 'warning' : 'success'}
+            />
+            <AppText className="text-center text-heading-xs font-extrabold text-foreground">
               {alreadyDoneToday
                 ? 'Today’s check already completed'
                 : completedResult?.passed
                   ? 'Vehicle check passed!'
                   : 'Vehicle check recorded'}
             </AppText>
-            <AppText className="text-center text-[14px] leading-5 text-muted">
+            <AppText className="text-center text-paragraph-sm text-muted">
               {alreadyDoneToday
                 ? 'You have already submitted today’s daily vehicle inspection. You are good to drive!'
                 : completedResult?.passed
@@ -227,7 +234,7 @@ export function DailyCheckScreen() {
                   : 'We logged the items you flagged for attention. Please get them inspected soon — you can still go online.'}
             </AppText>
             <Button
-              variant="brand"
+              variant="primary"
               size="lg"
               label={t('common.done')}
               onPress={() => goBack(router)}
@@ -237,34 +244,21 @@ export function DailyCheckScreen() {
         ) : isLoadingVehicles ? (
           <AppView className="items-center justify-center gap-3 py-16">
             <AppSpinner size="large" />
-            <AppText className="text-[13px] text-muted">{t('common.loading')}</AppText>
+            <AppText className="text-paragraph-sm text-muted">{t('common.loading')}</AppText>
           </AppView>
         ) : !activeVehicleId ? (
-          <AppView className="items-center gap-4 rounded-3xl border border-border bg-card p-6 shadow-sm">
-            <AppView className="size-14 items-center justify-center rounded-2xl bg-brand/10">
-              <Icon name="box.truck.fill" size={28} tone="brand" />
-            </AppView>
-            <AppText className="text-center text-[17px] font-bold text-foreground">
-              No vehicle linked yet
-            </AppText>
-            <AppText className="text-center text-[13px] leading-5 text-muted">
-              Add your vehicle details first before submitting a daily safety check.
-            </AppText>
-            <Button
-              variant="brand"
-              size="md"
-              label="Set up vehicle"
-              onPress={() => router.push('/setup-vehicle')}
-              className="w-full"
-            />
-          </AppView>
+          <EmptyState
+            icon="box.truck.fill"
+            title="No vehicle linked yet"
+            description="Add your vehicle details first before submitting a daily safety check."
+            actionLabel="Set up vehicle"
+            onAction={() => router.push('/setup-vehicle')}
+          />
         ) : (
           <>
             {/* Vehicle selection */}
             <AppView className="gap-2.5">
-              <AppText className="px-1 text-[13px] font-bold text-foreground-emphasis">
-                Vehicle
-              </AppText>
+              <SectionLabel className="mb-0 px-1">Vehicle</SectionLabel>
               <AppView className="gap-2">
                 {(vehicles.length > 0
                   ? vehicles
@@ -287,10 +281,10 @@ export function DailyCheckScreen() {
                         setSelectedVehicleId(vehicle.id);
                       }}
                       className={cn(
-                        'flex-row items-center gap-3 rounded-2xl border p-3.5',
+                        'flex-row items-center gap-3 rounded-2xl border p-3.5 shadow-card-subtle',
                         selected
                           ? 'border-brand bg-brand-soft'
-                          : 'border-border bg-card active:bg-surface-muted',
+                          : 'border-divider bg-surface active:bg-surface-muted',
                       )}
                     >
                       <AppView
@@ -305,11 +299,11 @@ export function DailyCheckScreen() {
                           tone={selected ? 'brand-foreground' : 'foreground'}
                         />
                       </AppView>
-                      <AppView className="flex-1">
-                        <AppText className="text-[15px] font-extrabold text-foreground">
+                      <AppView className="min-w-0 flex-1">
+                        <AppText className="text-label-md font-extrabold text-foreground">
                           {vehicle.registration_number}
                         </AppText>
-                        <AppText className="text-[12px] text-muted">
+                        <AppText className="text-label-xs text-muted">
                           {vehicle.vehicle_type_code}
                         </AppText>
                       </AppView>
@@ -334,15 +328,13 @@ export function DailyCheckScreen() {
               keyboardType="number-pad"
               returnKeyType="done"
               leading={<Icon name="car" size={18} tone="icon-subtle" />}
-              inputClassName="ml-2 text-[15px]"
+              inputClassName="ml-2 text-paragraph-md"
             />
 
             {/* Safety Checklist */}
             <AppView className="gap-2.5">
-              <AppText className="px-1 text-[13px] font-bold text-foreground-emphasis">
-                Safety checklist
-              </AppText>
-              <AppView className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+              <SectionLabel className="mb-0 px-1">Safety checklist</SectionLabel>
+              <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
                 {CHECKLIST_ITEMS.map((item, idx) => {
                   const checked = checklist[item.key];
                   return (
@@ -352,39 +344,36 @@ export function DailyCheckScreen() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked }}
                       className={cn(
-                        'flex-row items-center gap-3.5 px-4 py-3.5',
-                        idx < CHECKLIST_ITEMS.length - 1 ? 'border-b border-border/60' : '',
+                        'flex-row items-center gap-3.5 px-4 py-3.5 active:bg-surface-muted',
+                        idx < CHECKLIST_ITEMS.length - 1 && 'border-b border-divider',
                       )}
                     >
                       <AppView
                         className={cn(
                           'size-10 shrink-0 items-center justify-center rounded-xl',
-                          checked ? 'bg-emerald-500/15' : 'bg-surface-muted',
+                          checked ? 'bg-success-soft' : 'bg-surface-muted',
                         )}
                       >
-                        <Icon
-                          name={item.icon}
-                          size={18}
-                          color={checked ? '#059669' : undefined}
-                          tone={checked ? undefined : 'muted'}
-                        />
+                        <Icon name={item.icon} size={18} tone={checked ? 'success' : 'muted'} />
                       </AppView>
                       <AppView className="min-w-0 flex-1">
-                        <AppText className="text-[14px] font-bold text-foreground">
+                        <AppText className="text-label-sm font-bold text-foreground">
                           {item.title}
                         </AppText>
-                        <AppText className="mt-0.5 text-[12px] text-muted">{item.subtitle}</AppText>
+                        <AppText className="mt-0.5 text-paragraph-xs text-muted">
+                          {item.subtitle}
+                        </AppText>
                       </AppView>
                       <AppView
                         center
                         className={cn(
                           'size-6 rounded-lg border-2',
-                          checked
-                            ? 'border-emerald-600 bg-emerald-600'
-                            : 'border-border-strong bg-surface',
+                          checked ? 'border-success bg-success' : 'border-border-strong bg-surface',
                         )}
                       >
-                        {checked ? <Icon name="checkmark" size={13} color="#ffffff" /> : null}
+                        {checked ? (
+                          <Icon name="checkmark" size={13} tone="brand-foreground" />
+                        ) : null}
                       </AppView>
                     </AppPressable>
                   );
@@ -394,10 +383,10 @@ export function DailyCheckScreen() {
               {!allItemsChecked ? (
                 <AppView
                   row
-                  className="items-center gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5"
+                  className="items-center gap-2 rounded-2xl border border-warning/25 bg-warning-soft px-3.5 py-2.5"
                 >
-                  <Icon name="info.circle" size={16} color="#b45309" />
-                  <AppText className="flex-1 text-[12px] leading-4 text-foreground-secondary">
+                  <Icon name="info.circle" size={16} tone="warning" />
+                  <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">
                     Unchecked items are recorded for safety follow-up and will not block you from
                     going online.
                   </AppText>
@@ -407,11 +396,11 @@ export function DailyCheckScreen() {
 
             {/* Vehicle photo */}
             <AppView className="gap-2.5">
-              <AppText className="px-1 text-[13px] font-bold text-foreground-emphasis">
+              <AppText className="px-1 text-label-sm font-semibold text-muted">
                 Vehicle photo <AppText className="text-brand">*</AppText>
               </AppText>
               {photoUri ? (
-                <AppView className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+                <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
                   <AppImage
                     source={{ uri: photoUri }}
                     contentFit="cover"
@@ -438,13 +427,13 @@ export function DailyCheckScreen() {
               ) : (
                 <AppView className="gap-2.5 rounded-3xl border border-dashed border-border-strong bg-surface p-5">
                   <AppView className="items-center gap-1.5">
-                    <AppView className="size-12 items-center justify-center rounded-2xl bg-brand/10">
+                    <AppView className="size-12 items-center justify-center rounded-2xl bg-brand-soft">
                       <Icon name="camera.fill" size={22} tone="brand" />
                     </AppView>
-                    <AppText className="text-[14px] font-bold text-foreground">
+                    <AppText className="text-label-sm font-bold text-foreground">
                       Add a clear photo of your vehicle
                     </AppText>
-                    <AppText className="text-center text-[12px] text-muted">
+                    <AppText className="text-center text-paragraph-xs text-muted">
                       Show the front or side with your registration plate visible.
                     </AppText>
                   </AppView>
@@ -470,28 +459,13 @@ export function DailyCheckScreen() {
               )}
             </AppView>
 
-            {/* Optional notes */}
-            <TextField
-              variant="filled"
-              label={`Notes (${t('common.optional').toLowerCase()})`}
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Any vehicle maintenance note for your record"
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-              maxLength={250}
-              inputClassName="min-h-[76px] text-[14px]"
-            />
-
             <Button
-              variant="brand"
+              variant="primary"
               size="lg"
               label={submitCheck.isPending ? 'Submitting…' : t('common.submit')}
               loading={submitCheck.isPending}
               disabled={!canSubmit}
               onPress={handleSubmit}
-              textClassName="font-extrabold text-base"
             />
           </>
         )}

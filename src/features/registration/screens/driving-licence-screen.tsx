@@ -221,14 +221,14 @@ export function DrivingLicenceScreen() {
           ) : current?.verificationSource === 'PROVIDER' ? (
             <AppView
               row
-              className="items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"
+              className="items-center gap-3 rounded-2xl border border-success/30 bg-success-soft p-4"
             >
-              <Icon name="checkmark.seal.fill" size={22} color="#059669" />
+              <Icon name="checkmark.seal.fill" size={22} tone="success" />
               <AppView className="flex-1">
-                <AppText className="text-[14px] font-extrabold text-emerald-700 dark:text-emerald-400">
+                <AppText className="text-[14px] font-extrabold text-success">
                   Verified with transport records
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] text-emerald-700/80 dark:text-emerald-300">
+                <AppText className="mt-0.5 text-[12px] text-foreground-secondary">
                   Your driving licence was verified electronically. No photo is required.
                 </AppText>
               </AppView>
@@ -237,9 +237,9 @@ export function DrivingLicenceScreen() {
         ) : (
           <>
             {/* Instant DL Verification (PR #31 Easebuzz DL Lookup) */}
-            <AppView className="gap-3.5 rounded-[24px] border border-brand/30 bg-card p-4 shadow-sm">
+            <AppView className="gap-3.5 rounded-[24px] border border-brand-border bg-surface p-4 shadow-card-subtle">
               <AppView row className="items-start gap-3">
-                <AppView className="size-11 items-center justify-center rounded-2xl bg-brand/10">
+                <AppView className="size-11 items-center justify-center rounded-2xl bg-brand-soft">
                   <Icon name="checkmark.shield.fill" size={22} tone="brand" />
                 </AppView>
                 <AppView className="flex-1">
@@ -292,10 +292,10 @@ export function DrivingLicenceScreen() {
                   className={cn(
                     'gap-2 rounded-2xl border p-3.5',
                     lookupResult.decision === 'OK'
-                      ? 'border-emerald-500/35 bg-emerald-500/10'
+                      ? 'border-success/35 bg-success-soft'
                       : lookupResult.decision === 'MANUAL_REVIEW'
-                        ? 'border-amber-500/35 bg-amber-500/10'
-                        : 'border-red-500/35 bg-red-500/10',
+                        ? 'border-warning/35 bg-warning-soft'
+                        : 'border-danger-border bg-danger-soft',
                   )}
                 >
                   <AppView row className="items-center gap-2">
@@ -308,22 +308,22 @@ export function DrivingLicenceScreen() {
                             : 'exclamationmark.circle.fill'
                       }
                       size={18}
-                      color={
+                      tone={
                         lookupResult.decision === 'OK'
-                          ? '#059669'
+                          ? 'success'
                           : lookupResult.decision === 'MANUAL_REVIEW'
-                            ? '#d97706'
-                            : '#dc2626'
+                            ? 'warning'
+                            : 'danger'
                       }
                     />
                     <AppText
                       className={cn(
                         'flex-1 text-[14px] font-extrabold',
                         lookupResult.decision === 'OK'
-                          ? 'text-emerald-700 dark:text-emerald-400'
+                          ? 'text-success'
                           : lookupResult.decision === 'MANUAL_REVIEW'
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-red-700 dark:text-red-400',
+                            ? 'text-warning'
+                            : 'text-danger',
                       )}
                     >
                       {lookupResult.decision === 'OK'
@@ -353,10 +353,7 @@ export function DrivingLicenceScreen() {
                     </AppText>
                   ) : null}
                   {lookupResult.problems.map((prob) => (
-                    <AppText
-                      key={prob.code}
-                      className="text-[12px] leading-[17px] text-red-700 dark:text-red-300"
-                    >
+                    <AppText key={prob.code} className="text-[12px] leading-[17px] text-danger">
                       • {prob.message}
                     </AppText>
                   ))}
@@ -399,10 +396,10 @@ export function DrivingLicenceScreen() {
                   {lookupError ? (
                     <AppView
                       row
-                      className="items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3"
+                      className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
                     >
-                      <Icon name="exclamationmark.circle.fill" size={16} color="#dc2626" />
-                      <AppText className="flex-1 text-[12px] leading-[17px] text-red-700 dark:text-red-400">
+                      <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
+                      <AppText className="flex-1 text-[12px] leading-[17px] text-danger">
                         {lookupError}
                       </AppText>
                     </AppView>
@@ -492,14 +489,14 @@ export function DrivingLicenceScreen() {
                       accessibilityState={{ expanded: showSample }}
                       className="flex-row items-center gap-2 self-start py-1"
                     >
-                      <Icon name="questionmark.circle" size={16} color="#2563eb" />
-                      <AppText className="text-[13px] font-semibold text-[#2563eb]">
+                      <Icon name="questionmark.circle" size={16} tone="brand" />
+                      <AppText className="text-[13px] font-semibold text-brand">
                         Where do I find these?
                       </AppText>
                       <Icon
                         name={showSample ? 'chevron.up' : 'chevron.down'}
                         size={14}
-                        color="#2563eb"
+                        tone="brand"
                       />
                     </AppPressable>
                     {showSample ? (

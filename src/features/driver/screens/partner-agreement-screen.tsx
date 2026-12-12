@@ -7,6 +7,7 @@ import {
   AppText,
   AppView,
   Icon,
+  StatusTag,
 } from '@/components/ui';
 import { usePartnerAgreement } from '@/hooks/use-content';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -86,33 +87,34 @@ export function PartnerAgreementScreen() {
         {query.isLoading ? (
           <AppView className="items-center justify-center gap-3 py-16">
             <AppSpinner size="large" />
-            <AppText className="text-[13px] text-muted">{t('common.loading')}</AppText>
+            <AppText className="text-paragraph-sm text-muted">{t('common.loading')}</AppText>
           </AppView>
         ) : (
           <>
             {isNetworkFailure ? (
               <AppView
                 row
-                className="items-center gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3"
+                className="items-center gap-2.5 rounded-2xl border border-warning/25 bg-warning-soft px-4 py-3"
               >
-                <Icon name="wifi.slash" size={16} color="#b45309" />
-                <AppText className="flex-1 text-[12px] leading-4 text-foreground-secondary">
+                <Icon name="wifi.slash" size={16} tone="warning" />
+                <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">
                   Showing standard partner agreement while offline. Pull down to refresh.
                 </AppText>
               </AppView>
             ) : null}
 
-            <AppView className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
               <AppView row className="mb-4 items-center gap-3">
-                <AppView className="size-10 items-center justify-center rounded-2xl bg-brand/10">
+                <AppView className="size-10 items-center justify-center rounded-2xl bg-brand-soft">
                   <Icon name="doc.text.fill" size={20} tone="brand" />
                 </AppView>
-                <AppView className="flex-1">
-                  <AppText className="text-[16px] font-extrabold text-foreground">
+                <AppView className="min-w-0 flex-1">
+                  <AppText className="text-label-md font-extrabold text-foreground">
                     {page?.title || t('auth.partnerAgreement')}
                   </AppText>
-                  <AppText className="text-[12px] text-muted">{subtitle}</AppText>
+                  <AppText className="mt-0.5 text-label-xs text-muted">{subtitle}</AppText>
                 </AppView>
+                <StatusTag label={versionLabel} tone="neutral" />
               </AppView>
 
               {hasLiveContent ? (
@@ -122,11 +124,11 @@ export function PartnerAgreementScreen() {
                       key={index}
                       className={
                         index < liveParagraphs.length - 1
-                          ? 'border-b border-border/50 pb-4'
+                          ? 'border-b border-divider pb-4'
                           : undefined
                       }
                     >
-                      <AppText className="text-[14px] leading-6 text-foreground-secondary">
+                      <AppText className="text-paragraph-sm text-foreground-secondary">
                         {paragraph}
                       </AppText>
                     </AppView>
@@ -139,14 +141,14 @@ export function PartnerAgreementScreen() {
                       key={section.heading}
                       className={
                         index < FALLBACK_SECTIONS.length - 1
-                          ? 'gap-1.5 border-b border-border/50 pb-4'
+                          ? 'gap-1.5 border-b border-divider pb-4'
                           : 'gap-1.5'
                       }
                     >
-                      <AppText className="text-[14px] font-bold text-foreground">
+                      <AppText className="text-label-sm font-bold text-foreground">
                         {section.heading}
                       </AppText>
-                      <AppText className="text-[13px] leading-5 text-foreground-secondary">
+                      <AppText className="text-paragraph-sm text-foreground-secondary">
                         {section.body}
                       </AppText>
                     </AppView>
@@ -155,7 +157,7 @@ export function PartnerAgreementScreen() {
               )}
             </AppView>
 
-            <AppText className="px-2 text-center text-[11px] leading-4 text-muted">
+            <AppText className="px-2 text-center text-paragraph-xs text-muted">
               Continuing to use the RYNO Partner app confirms your acceptance of these terms.
             </AppText>
           </>

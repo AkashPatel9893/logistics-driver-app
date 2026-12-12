@@ -5,19 +5,17 @@ import { ApiError } from './api-error';
 /** Maximum upload size accepted by the backend (10 MB). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-/** MIME types the backend accepts, keyed by file extension. */
+/** MIME types the backend accepts, keyed by file extension (strictly JPG, PNG, PDF). */
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
-  webp: 'image/webp',
   pdf: 'application/pdf',
 };
 
 const EXTENSION_BY_MIME: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
-  'image/webp': 'webp',
   'application/pdf': 'pdf',
 };
 
@@ -108,10 +106,7 @@ export async function validateLocalUploadFile(
     throw new ApiError('File is larger than 10 MB. Retake or pick a smaller photo.', 'unknown');
   }
   if (!EXTENSION_BY_MIME[info.mimeType]) {
-    throw new ApiError(
-      'Unsupported file format. Please upload a JPG, PNG, WebP, or PDF.',
-      'unknown',
-    );
+    throw new ApiError('Unsupported file format. Please upload a JPG, PNG, or PDF.', 'unknown');
   }
   return { mimeType: info.mimeType, extension: info.extension };
 }

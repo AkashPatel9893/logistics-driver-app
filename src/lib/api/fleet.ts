@@ -227,6 +227,24 @@ export interface FleetWalletTransactionResponse {
   created_at: string;
 }
 
+export interface FleetVehicleDocumentResponse {
+  id: string;
+  vehicle_id: string;
+  document_type: string;
+  identifier_masked: string | null;
+  name_on_document: string | null;
+  has_front: boolean;
+  has_back: boolean;
+  front_url: string | null;
+  back_url: string | null;
+  urls_expire_at: string | null;
+  issue_date: string | null;
+  expiry_date: string | null;
+  verification_status: string;
+  verification_source: string | null;
+  rejection_reason: string | null;
+}
+
 export interface FleetPayoutResponse {
   id: string;
   payout_reference: string;
@@ -246,12 +264,33 @@ export const fleetApi = {
   submitVehicleDocument: (vehicleId: string, input: DocumentInput) =>
     submitDocument(`/fleet/vehicles/${vehicleId}/documents`, input),
 
-  /** Every current paper of a fleet vehicle (RC, insurance, PUC, fitness, permits). */
-  listVehicleDocuments: (vehicleId: string, signal?: AbortSignal) =>
-    request<{ document_type: string; verification_status: string; expiry_date: string | null }[]>({
+  /** Every current paper of a fleet vehicle (RC, insurance, PUC, fitness, permits) with signed URLs and review metadata. */
+  listVehicleDocuments: async (
+    vehicleId: string,
+    signal?: AbortSignal,
+  ): Promise<FleetVehicleDocumentResponse[]> => {
+    const list = await request<any[]>({
       url: `/fleet/vehicles/${vehicleId}/documents`,
       signal,
-    }),
+    });
+    return (list ?? []).map((d) => ({
+      id: String(d.id ?? ''),
+      vehicle_id: String(d.vehicle_id ?? vehicleId),
+      document_type: String(d.document_type ?? ''),
+      identifier_masked: d.identifier_masked ?? null,
+      name_on_document: d.name_on_document ?? null,
+      has_front: Boolean(d.has_front),
+      has_back: Boolean(d.has_back),
+      front_url: d.front_url ?? null,
+      back_url: d.back_url ?? null,
+      urls_expire_at: d.urls_expire_at ?? null,
+      issue_date: d.issue_date ?? null,
+      expiry_date: d.expiry_date ?? null,
+      verification_status: String(d.verification_status ?? 'PENDING'),
+      verification_source: d.verification_source ?? null,
+      rejection_reason: d.rejection_reason ?? null,
+    }));
+  },
 
   getCompany: (signal?: AbortSignal) =>
     request<CompanyResponse>({
@@ -283,6 +322,7 @@ export const fleetApi = {
       aadhaar: string;
       bank: string;
       vehicle_count: number;
+      approved_vehicle_count?: number;
       can_add_vehicle: boolean;
       can_operate: boolean;
       blocking_reasons: string[];
@@ -292,11 +332,39 @@ export const fleetApi = {
     });
     const vehicleCount = Number(res.vehicle_count) || 0;
     const blockingReasons = Array.isArray(res.blocking_reasons) ? res.blocking_reasons : [];
+
+    // GET /fleet/setup-status counts any non-INACTIVE vehicle in `vehicle_count` (including
+    // PENDING_VERIFICATION), so absence of NO_VEHICLE does NOT mean a vehicle is approved.
+    let hasApprovedVehicle = false;
+    let hasDriver = false;
+    if (typeof res.approved_vehicle_count === 'number') {
+      hasApprovedVehicle = res.approved_vehicle_count > 0;
+    } else if (
+      vehicleCount > 0 &&
+      res.company_registered &&
+      !blockingReasons.includes('NO_VEHICLE') &&
+      !blockingReasons.includes('VEHICLE_NOT_ACTIVE')
+    ) {
+      const vehicles = await fleetApi.listVehicles(signal).catch(() => null);
+      if (Array.isArray(vehicles)) {
+        hasApprovedVehicle = vehicles.some((v) => {
+          if (v.status === 'ACTIVE') return true;
+          if (v.status !== 'UNASSIGNED') return false;
+          const rcOk = v.documents?.rc?.verified === true;
+          const insOk = v.documents?.insurance?.verified === true;
+          const pucOk =
+            v.fuel_type?.toUpperCase() === 'ELECTRIC' || v.documents?.pollution?.verified === true;
+          return rcOk && insOk && pucOk;
+        });
+        hasDriver = vehicles.some((v) => v.driver != null);
+      }
+    }
+
     return {
       companyComplete: Boolean(res.company_registered),
       hasVehicle: vehicleCount > 0,
-      hasApprovedVehicle: vehicleCount > 0 && !blockingReasons.includes('NO_VEHICLE'),
-      hasDriver: false,
+      hasApprovedVehicle,
+      hasDriver,
       bankComplete: Boolean(res.bank) && res.bank !== 'NOT_ADDED',
       bankVerified: res.bank === 'VERIFIED',
       ready: Boolean(res.can_operate),

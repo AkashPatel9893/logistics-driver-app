@@ -5,6 +5,7 @@ import { Linking, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  ActionPill,
   AppKeyboardAvoidingView,
   AppPressable,
   AppRefreshControl,
@@ -13,10 +14,11 @@ import {
   AppText,
   AppTextInput,
   AppView,
-  Button,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
-  LiquidGlassBackButton,
+  ScreenHeader,
+  StatusTag,
 } from '@/components/ui';
 import { env } from '@/env';
 import { useActiveJob } from '@/hooks/use-jobs';
@@ -34,6 +36,7 @@ import {
   type OrderChatPage,
 } from '@/lib/api/order-chat';
 import { Alert } from '@/lib/app-alert';
+import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 import { queryKeys } from '@/lib/queries/keys';
@@ -47,6 +50,14 @@ const MAX_MESSAGE_LENGTH = 1000;
 
 function orderChatThreadKey(orderId: string) {
   return [...queryKeys.messages(orderId), 'thread'] as const;
+}
+
+function latestMessageCursor(messages: OrderChatMessage[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const cursor = messages[i]?.cursor;
+    if (cursor) return cursor;
+  }
+  return null;
 }
 
 function Chat({ job }: { job: DriverJob }) {
@@ -78,7 +89,20 @@ function Chat({ job }: { job: DriverJob }) {
 
   const chatQuery = useQuery({
     queryKey: threadKey,
-    queryFn: ({ signal }) => fetchOrderMessages(job.id, null, signal),
+    queryFn: async ({ signal }) => {
+      const existing = queryClient.getQueryData<OrderChatPage>(threadKey);
+      const after = existing ? latestMessageCursor(existing.messages) : null;
+      if (existing && after) {
+        const delta = await fetchOrderMessages(job.id, { after }, signal);
+        return {
+          messages: mergeOrderMessages(existing.messages, delta.messages),
+          olderCursor: existing.olderCursor,
+          chatOpen: delta.chatOpen,
+          unreadCount: delta.unreadCount,
+        };
+      }
+      return fetchOrderMessages(job.id, undefined, signal);
+    },
     subscribed: isFocused,
     refetchInterval: (q) => {
       if (wsLive || socketClosed || q.state.data?.chatOpen === false) return false;
@@ -139,7 +163,7 @@ function Chat({ job }: { job: DriverJob }) {
   }, [job.id, isFocused, chatOpen, queryClient, threadKey]);
 
   const loadOlder = useMutation({
-    mutationFn: (before: string) => fetchOrderMessages(job.id, before),
+    mutationFn: (before: string) => fetchOrderMessages(job.id, { before }),
     onSuccess: (older) => {
       queryClient.setQueryData<OrderChatPage>(threadKey, (prev) => {
         if (!prev) return older;
@@ -301,51 +325,30 @@ function Chat({ job }: { job: DriverJob }) {
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
 
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="border-b border-border/70 bg-surface px-5 pb-3 shadow-xs"
-      >
-        <AppView row className="items-center justify-between">
-          <AppView row className="flex-1 items-center gap-3">
-            <LiquidGlassBackButton onPress={() => goBack(router)} />
-            <AppView className="h-11 w-11 items-center justify-center rounded-full bg-brand/10">
-              <AppText className="text-[17px] font-black text-brand">
-                {job.sender.name.slice(0, 1)}
-              </AppText>
-            </AppView>
-            <AppView className="flex-1">
-              <AppView row className="items-center gap-1.5">
-                <AppText
-                  className="shrink text-[17px] font-black text-foreground"
-                  numberOfLines={1}
-                >
-                  {job.sender.name}
-                </AppText>
-                {chatOpen && wsLive ? (
-                  <AppView className="h-2 w-2 rounded-full bg-success" />
-                ) : null}
-              </AppView>
-              <AppText className="text-[12px] font-medium text-muted">
-                Sender · {JOB_STAGE_LABEL[job.status]}
-              </AppText>
-            </AppView>
+      <ScreenHeader
+        title={job.sender.name}
+        subtitle={`Sender · ${JOB_STAGE_LABEL[job.status]}`}
+        variant="surface"
+        onBack={() => goBack(router)}
+        right={
+          <AppView row className="items-center gap-2">
+            {chatOpen && wsLive ? <StatusTag label="Live" tone="success" dot /> : null}
+            <ActionPill
+              label="Call"
+              icon="phone.fill"
+              variant="muted"
+              size="sm"
+              onPress={() => Linking.openURL(`tel:${job.sender.phone}`)}
+            />
           </AppView>
+        }
+      />
 
-          <AppPressable
-            onPress={() => Linking.openURL(`tel:${job.sender.phone}`)}
-            pressScale={0.94}
-            className="rounded-full border border-border bg-surface px-4 py-1.5 shadow-xs"
-          >
-            <AppText className="text-[13px] font-black text-foreground">Call</AppText>
-          </AppPressable>
-        </AppView>
-      </AppView>
-
-      <AppView className="border-b border-border/60 bg-background px-5 py-3">
-        <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
-          ORDER #{job.number} · {stop === 'pickup' ? 'PICKUP POINT' : 'DROP POINT'}
+      <AppView className="border-b border-divider bg-background px-5 py-3">
+        <AppText className="text-label-xs font-semibold text-muted">
+          Order #{job.number} · {stop === 'pickup' ? 'Pickup point' : 'Drop point'}
         </AppText>
-        <AppText className="mt-1 text-[14px] font-bold text-foreground" numberOfLines={1}>
+        <AppText className="mt-0.5 text-label-sm font-bold text-foreground" numberOfLines={1}>
           {[stopLabel.houseNumber, stopLabel.label].filter(Boolean).join(', ')}
         </AppText>
       </AppView>
@@ -359,40 +362,34 @@ function Chat({ job }: { job: DriverJob }) {
         >
           {olderCursor ? (
             <AppView className="items-center pb-2">
-              <AppPressable
-                onPress={() => loadOlder.mutate(olderCursor)}
-                disabled={loadOlder.isPending}
-                pressScale={0.96}
-                className="flex-row items-center gap-2 rounded-full border border-border bg-surface px-4 py-2"
-              >
-                {loadOlder.isPending ? (
-                  <AppSpinner size="small" />
-                ) : (
-                  <Icon name="arrow.clockwise" size={13} tone="muted" />
-                )}
-                <AppText className="text-[12px] font-bold text-foreground">
-                  {loadOlder.isPending ? 'Loading older messages…' : 'Load older messages'}
-                </AppText>
-              </AppPressable>
-            </AppView>
-          ) : null}
-
-          {chatQuery.isLoading ? <AppSpinner /> : null}
-          {chatQuery.isError && messages.length === 0 ? (
-            <AppView className="items-center gap-3 py-6">
-              <AppText className="text-center text-[13px] text-muted">
-                Could not load messages. Check your connection and try again.
-              </AppText>
-              <Button
-                label="Retry"
-                variant="secondary"
+              <ActionPill
+                label={loadOlder.isPending ? 'Loading older messages…' : 'Load older messages'}
+                icon="arrow.clockwise"
+                variant="surface"
                 size="sm"
-                onPress={() => void chatQuery.refetch()}
+                loading={loadOlder.isPending}
+                onPress={() => loadOlder.mutate(olderCursor)}
+                className="border border-divider bg-surface"
               />
             </AppView>
           ) : null}
+
+          {chatQuery.isLoading ? (
+            <AppView className="items-center py-6">
+              <AppSpinner />
+            </AppView>
+          ) : null}
+          {chatQuery.isError && messages.length === 0 ? (
+            <EmptyState
+              icon="wifi.slash"
+              title="Could not load messages"
+              description="Check your connection and try again."
+              actionLabel="Retry"
+              onAction={() => void chatQuery.refetch()}
+            />
+          ) : null}
           {!chatQuery.isLoading && !chatQuery.isError && messages.length === 0 ? (
-            <AppText className="text-center text-[13px] text-muted">
+            <AppText className="text-center text-paragraph-sm text-muted">
               Messages with {job.sender.name.split(' ')[0]} appear here. Numbers stay private.
             </AppText>
           ) : null}
@@ -402,7 +399,7 @@ function Chat({ job }: { job: DriverJob }) {
               return (
                 <AppView key={msg.id} className="my-1 items-center">
                   <AppView className="rounded-full bg-surface-muted px-3.5 py-1.5">
-                    <AppText className="text-center text-[12px] font-medium text-muted">
+                    <AppText className="text-center text-label-xs font-medium text-muted">
                       {msg.text}
                     </AppText>
                   </AppView>
@@ -413,21 +410,26 @@ function Chat({ job }: { job: DriverJob }) {
             return (
               <AppView
                 key={msg.id}
-                className={`max-w-[82%] rounded-[20px] p-3.5 shadow-xs ${
-                  isDriver ? 'self-end bg-brand' : 'self-start border border-border bg-surface'
-                }`}
+                className={cn(
+                  'max-w-[82%] rounded-[20px] p-3.5 shadow-card-subtle',
+                  isDriver
+                    ? 'self-end rounded-br-sm bg-brand'
+                    : 'self-start rounded-bl-sm border border-divider bg-surface',
+                )}
               >
                 <AppText
-                  className={`text-[15px] font-medium leading-5 ${
-                    isDriver ? 'text-brand-foreground' : 'text-foreground'
-                  }`}
+                  className={cn(
+                    'text-paragraph-sm font-medium',
+                    isDriver ? 'text-brand-foreground' : 'text-foreground',
+                  )}
                 >
                   {msg.text}
                 </AppText>
                 <AppText
-                  className={`mt-1.5 text-[11px] ${
-                    isDriver ? 'self-end text-brand-foreground/80' : 'text-muted'
-                  }`}
+                  className={cn(
+                    'mt-1 text-label-xs',
+                    isDriver ? 'self-end text-brand-foreground/80' : 'text-muted',
+                  )}
                 >
                   {msg.createdAt ? formatTime(msg.createdAt) : '—'}
                 </AppText>
@@ -438,7 +440,7 @@ function Chat({ job }: { job: DriverJob }) {
 
         {chatOpen ? (
           <>
-            <AppView className="border-t border-border/40 bg-surface/80 px-4 py-2">
+            <AppView className="border-t border-divider bg-surface px-4 py-2">
               <AppScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -450,9 +452,9 @@ function Chat({ job }: { job: DriverJob }) {
                     onPress={() => sendQuickReply(reply)}
                     disabled={send.isPending}
                     pressScale={0.96}
-                    className="rounded-full border border-border bg-brand-soft px-4 py-2"
+                    className="rounded-full border border-brand-border bg-brand-soft px-3.5 py-2 active:opacity-80"
                   >
-                    <AppText className="text-[12px] font-semibold text-foreground-secondary">
+                    <AppText className="text-label-xs font-semibold text-brand-strong">
                       {reply}
                     </AppText>
                   </AppPressable>
@@ -462,7 +464,7 @@ function Chat({ job }: { job: DriverJob }) {
 
             <AppView
               style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}
-              className="border-t border-border/80 bg-surface px-4 pt-3"
+              className="border-t border-divider bg-surface px-4 pt-3"
             >
               <AppView row className="items-center gap-2.5">
                 <AppTextInput
@@ -471,7 +473,7 @@ function Chat({ job }: { job: DriverJob }) {
                   placeholder={`Message ${job.sender.name.split(' ')[0]}…`}
                   accessibilityLabel="Message"
                   maxLength={MAX_MESSAGE_LENGTH}
-                  className="flex-1 rounded-full border border-border bg-surface-muted px-5 py-3 text-[15px] text-foreground"
+                  className="flex-1 rounded-full border border-border bg-surface-muted px-5 py-3 text-paragraph-md text-foreground"
                   onSubmitEditing={sendDraft}
                   returnKeyType="send"
                 />
@@ -479,11 +481,23 @@ function Chat({ job }: { job: DriverJob }) {
                   onPress={sendDraft}
                   disabled={send.isPending || !inputText.trim()}
                   pressScale={0.94}
-                  className={`rounded-full px-6 py-3.5 ${
-                    inputText.trim() && !send.isPending ? 'bg-brand shadow-md' : 'bg-brand/50'
-                  }`}
+                  className={cn(
+                    'rounded-full px-5 py-3',
+                    inputText.trim() && !send.isPending
+                      ? 'bg-brand shadow-card-subtle'
+                      : 'bg-disabled-bg',
+                  )}
                 >
-                  <AppText className="text-[14px] font-black text-brand-foreground">Send</AppText>
+                  <AppText
+                    className={cn(
+                      'text-label-sm font-bold',
+                      inputText.trim() && !send.isPending
+                        ? 'text-brand-foreground'
+                        : 'text-disabled-fg',
+                    )}
+                  >
+                    Send
+                  </AppText>
                 </AppPressable>
               </AppView>
             </AppView>
@@ -491,14 +505,14 @@ function Chat({ job }: { job: DriverJob }) {
         ) : (
           <AppView
             style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}
-            className="border-t border-border/80 bg-surface px-5 pt-3.5"
+            className="border-t border-divider bg-surface px-5 pt-3.5"
           >
             <AppView
               row
               className="items-center justify-center gap-2 rounded-2xl bg-surface-muted px-4 py-3"
             >
               <Icon name="lock.fill" size={14} tone="muted" />
-              <AppText className="text-[13px] font-semibold text-muted">
+              <AppText className="text-label-sm font-semibold text-muted">
                 This conversation is closed.
               </AppText>
             </AppView>
@@ -515,17 +529,23 @@ export function CustomerChatScreen() {
 
   if (!job) {
     return (
-      <AppView className="flex-1 items-center justify-center bg-background p-6">
-        {isLoading ? (
-          <AppSpinner size="large" />
-        ) : (
-          <>
-            <AppText className="text-[16px] font-bold text-foreground">
-              Chat is available during a trip.
-            </AppText>
-            <Button label="Back" className="mt-5" onPress={() => goBack(router)} />
-          </>
-        )}
+      <AppView className="flex-1 bg-background">
+        <FocusAwareStatusBar />
+        <ScreenHeader title="Customer chat" variant="surface" onBack={() => goBack(router)} />
+        <AppView className="flex-1 items-center justify-center p-6">
+          {isLoading ? (
+            <AppSpinner size="large" />
+          ) : (
+            <EmptyState
+              icon="message"
+              title="No active delivery"
+              description="Chat with the customer is available while you are on an active trip."
+              actionLabel="Back"
+              onAction={() => goBack(router)}
+              className="w-full"
+            />
+          )}
+        </AppView>
       </AppView>
     );
   }

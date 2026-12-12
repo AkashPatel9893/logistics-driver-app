@@ -2,6 +2,14 @@ import '@/global.css';
 // Registers the background location task before anything else runs.
 import '@/lib/background-location';
 
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { Stack, ThemeProvider } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -54,13 +62,23 @@ function Providers({ children }: { children: ReactNode }) {
 
 export default function RootLayout() {
   const animation = useStackAnimation();
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+  });
 
   // Tab screens mount a commit after this layout, so wait a moment: Home can then ask to keep the
   // splash up while its profile loads (holdSplash) before this hides it.
   useEffect(() => {
+    if (!fontsLoaded) return;
     const timer = setTimeout(hideSplashUnlessHeld, 400);
     return () => clearTimeout(timer);
-  }, []);
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) return null;
 
   return (
     <Providers>

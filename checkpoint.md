@@ -131,3 +131,146 @@
   - `pnpm run format && pnpm run typecheck && pnpm run lint:strict && pnpm run format:check` → **PASS (0 errors, 0 warnings)**.
   - Live Android QA on `emulator-5554` (`com.ryno.driver.app`) at **`font_scale 2.0` (200% Max)** and **`font_scale 0.8` (80% Min)** (restored to `1.0` after): verified signed-in Driver Home screen scales cleanly within 85%–120% with zero icon blow-up, zero giant line gaps, zero truncation, and clean 3-button nav spacing.
 - **Open Blockers / Handoff Notes:** None.
+
+---
+
+## CP-20261212-003 — Driver Profile/Auth/Chat/Support Backend Parity, Ride Alert Sound Controls, Fleet Email OTP & Full Ryno Design System Polish
+
+- **Timestamp:** 2026-12-12 02:46 IST
+- **Agent / API / Author:** Antigravity Subagent (Conversation `f6c2ce19-f054-41ca-95b1-3fbd68142bb0`, parent `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-002`
+- **Work Summary:**
+  - **Backend Parity across Owned APIs (`driver.ts`, `auth.ts`, `content.ts`, `order-chat.ts`, `support.ts`, `safety.ts`):**
+    - Added `'LPG'` and `'HYBRID'` to `driver.ts` `FuelType` parser; mapped `driver_number` (`driverNumber`), `email_verified` (`emailVerified`), `account_status` (`accountStatus`), `compliance_status` (`complianceStatus`), and `performance` (`DriverPerformance`) from `/partner/profile` + `/auth/me`.
+    - Upgraded `driverApi.reportLocation` to accept optional `heading`, `accuracyMeters`, `tripId`, `recordedAt`, preserve nullable `speedKph` (no `null → 0` coercion) and provided `recordedAt`, and map `DailyCheckResponse.reward_credited` cleanly without reading nonexistent `valid_until`.
+    - Mapped `authUser.email ?? ''` in `authApi.verifyOtp`; mapped `email`, `emailVerified`, and `driverAccountStatus` in `authApi.getMe`; preserved `res.referral` from `POST /partner/onboarding/start` before the `age_confirmed` PATCH and surfaced non-blocking `Alert` feedback in `use-onboarding-form.ts` and `use-fleet-signup-form.ts` when `referral.applied === false && referral.errorCode`.
+    - Passed `params: { language: getSelectedLanguage() }` on `GET /config` and preserved `res.language` in `contentApi.getPage`.
+    - Added optional `{ before, after, limit }` cursor options to `fetchOrderMessages` and wired incremental `after` refetching in `CustomerChatScreen`; added optional `priority?: TicketPriority` to `supportApi.createTicket`; clamped `speed_kph` (`<= 300`) in `safety.ts`.
+  - **Features & UX Fixes:**
+    - Added **Ride alert sound** preference card (`ToggleSwitch` + `ActionPill` `"Test sound"` wired to `ride-alert-sound.ts`), fixed double bottom padding (`pb-6` with existing `FloatingTabBarSpacer`), removed non-functional `backdrop-blur-md`, and switched Sign out to `Button variant="destructive-soft"` on `DriverAccountScreen`.
+    - Added inline **Email OTP Verification** for Fleet Owners on `DriverProfileScreen` (matching `MyProfileScreen`).
+    - Displayed `profile.driverNumber` (`Partner ID: DRV-...`) and `StatusTag` (`Verified` / `Not verified`) for `profile.emailVerified` on `MyProfileScreen` and `DriverIdCardScreen`.
+    - Removed unbacked `"Notes (optional)"` input from `DailyCheckScreen`.
+    - Added non-interactive **"Training & safety videos"** row badged `<StatusTag label={t('common.soon')} tone="brand" />` and switched WhatsApp icon color to `BRAND_COLORS.whatsappGreen` on `DriverSupportScreen`.
+  - **Full Ryno Design System Polish:**
+    - Replaced all `bg-card` / `border-card` → `bg-surface` / `border-surface`, eliminated all hardcoded hex colors and raw Tailwind emerald/amber/red/neutral classes across all 11 owned screens and `FleetSignupForm`, migrated raw `<Modal>` sheets in `DriverSupportScreen` and `SupportChatScreen` to `AppSheetModal`, and standardized on `ScreenHeader`, `SectionLabel`, `StatusTag`, `ChoiceChip`, `ActionPill`, `EmptyState`, unified Ryno Orange `Button`, and Uber Base `TYPE_SCALE` typography.
+- **Files Touched / Created:**
+  - `src/lib/api/{driver,auth,content,order-chat,support,safety}.ts`
+  - `src/features/auth/hooks/{use-onboarding-form,use-fleet-signup-form}.ts`
+  - `src/features/auth/components/fleet-signup-form.tsx`
+  - `src/features/driver/screens/{driver-account-screen,my-profile-screen,driver-profile-screen,driver-id-card-screen,daily-check-screen,delete-account-screen,partner-agreement-screen,driver-support-screen,support-chat-screen,support-tickets-screen,customer-chat-screen}.tsx`
+- **API / Schema / Contract Impact:** Full parity with backend `/partner/profile`, `/auth/me`, `/partner/onboarding/start` (`referral`), `/partner/daily-check` (`reward_credited`), `/tracking/location`, `/config`, `/content/{key}`, `/orders/{id}/chat/messages` (`after`/`limit`), and `/support/tickets` (`priority`). Read-only backend untouched.
+- **Verification Run:**
+  - `pnpm typecheck` (`tsc --noEmit`) → **0 errors in all 20 owned files** (only 1 unrelated error reported in sibling-owned `src/features/driver/components/other-vehicle-papers.tsx:216`).
+  - `pnpm exec eslint --max-warnings=0` on all 20 owned files → **PASS (0 errors, 0 warnings)**.
+  - `pnpm exec prettier --write` on all 20 owned files → **PASS**.
+  - Legacy token/modal grep audit across all 20 owned files → **0 violations**.
+  - `git -C ../ryno-logis-fastapi-backend status -s` → empty (untouched).
+- **Open Blockers / Handoff Notes:**
+  - Sibling worker file `src/features/driver/components/other-vehicle-papers.tsx:216` still has a TS error (`existingDocument` prop) left untouched per strict file ownership.
+
+---
+
+## CP-20261212-004 — Registration, Eligibility & Fleet Backend Parity + Full RYNO Design System Visual Polish
+
+- **Timestamp:** 2026-12-12 02:50 IST
+- **Agent / API / Author:** Antigravity Subagent (Conversation `0ecdc9ac-41d6-45b2-b0db-79a74758e436`, parent `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-003`
+- **Work Summary:**
+  - **Backend Parity Gaps Closed (`onboarding.ts`, `eligibility-reason.ts`, `fleet.ts`, `registration-steps.ts`, `use-registration.ts`, `next-step.ts`):**
+    - Mapped `ChecklistItem.blocking` (`blocking !== false`), `vehicle_requirement`, `fleet_membership`, `required_documents`, and `missing_documents` in `onboardingApi.getStatus`, plus `isReadyApartFromAgreement` & `isStepBlocking` so non-blocking fleet-driver vehicle steps (`blocking: false`) never block `canSubmit`, `nextStep`, `allSubmitted`, `goToNextStep`, or `ownerPermissionPending`, and render cleanly as informational `"Fleet managed"` rows.
+    - Mapped `EligibilityResponse.warnings[]` and `vehicle_id` in `onboardingApi.getEligibility`, added `usePartnerEligibility()`, and surfaced non-blocking compliance warnings in `RegistrationHubScreen`, `RegistrationProgressCard`, and `MyDocumentsScreen`.
+    - Mapped `status`, `verification_status`, `rejected_documents`, and `fleet.fleet_id` on `PartnerVehicle` (`onboardingApi.listVehicles`) and surfaced rejection reasons/status in `OtherVehiclesCard` and `SetupVehicleScreen`.
+    - Updated wallet-blocked copy (`NEGATIVE_WALLET_BALANCE`, `WALLET_LIMIT_REACHED`, and added `FLEET_WALLET_LOW`) in `eligibility-reason.ts` to instruct partners to contact RYNO Support (online recharge coming soon).
+    - Mapped all 9 previously dropped fields on `GET /fleet/vehicles/{id}/documents` (`id`, `rejection_reason`, `identifier_masked`, `has_front`, `has_back`, `front_url`, `back_url`, `urls_expire_at`, `verification_source`) in `fleetApi.listVehicleDocuments`, rendered signed thumbnails, verification source badges, and formatted rejection reasons (`rejectionMessage`) in `VehicleDetailsScreen`, `VehicleDocumentSheet`, and `OtherVehiclePapers`, and forwarded RC `backFileUri` + `expectedPlate`.
+    - Fixed `fleetApi.getSetupStatus` so `hasApprovedVehicle` checks actual vehicle approval/readiness rather than falsely returning `true` whenever `NO_VEHICLE` is absent; updated `FleetAttentionSection` and `FleetSetupScreen` accordingly.
+  - **Full RYNO Design System Visual Polish:**
+    - Replaced every undefined `bg-card`/`border-card` → `bg-surface`/`border-surface`, every hardcoded `#FF5722` and off-brand blue (`#2563eb`, `#E8F1FD`, `#132339`) → `brand` / `bg-brand-soft` / `border-brand-border`, `#F3ECE6` & `#F9F9FB` → `bg-surface-muted`, all hardcoded `<Icon color="#...">` → semantic `tone="..."`, and all raw Tailwind emerald/amber/red classes → semantic status tokens across all owned Registration, Setup, and Fleet files.
+    - Fixed `FleetDriversScreen` header centering bug (and upgraded `VehicleDetailsScreen`, `AddDriverScreen`, `CompanyDetailsScreen`) using unified pinned `<ScreenHeader variant="surface" />`.
+    - Migrated all 5 Fleet `<Modal>` sheets (`AddFleetVehicleSheet`, `DriveVehiclePicker`, `DriverChoiceSheet`, `DriverOptionsSheet`, `VehicleDocumentSheet`) to `AppSheetModal` with Android 3-button nav bottom insets.
+    - Adopted `StatusTag`, `ChoiceChip`, `RadioIndicator`, `SectionLabel`, `ActionPill`, `EmptyState`, and unified Ryno Orange `<Button>` cleanly across all owned files.
+- **Files Touched / Created:**
+  - `src/lib/api/{onboarding,eligibility-reason,fleet}.ts`
+  - `src/features/registration/{registration-steps,use-registration,next-step}.ts`
+  - `src/features/registration/components/{step-row,doc-photo-slot,document-preview,document-status-note,licence-photo-card,registration-progress-card}.tsx`
+  - `src/features/registration/screens/{registration-hub-screen,driving-licence-screen,identity-screen,my-documents-screen,permissions-screen,profile-photo-screen,selfie-screen,vehicle-type-screen}.tsx`
+  - `src/features/driver/screens/{setup-vehicle-screen,setup-bank-screen,owner-permission-screen}.tsx`
+  - `src/features/driver/components/{photo-upload-box,other-vehicle-papers,other-vehicles-card}.tsx`
+  - `src/features/fleet/components/{add-fleet-vehicle-sheet,company-type-picker,drive-vehicle-picker,driver-choice-sheet,driver-options-sheet,fleet-attention-section,fleet-driver-picker,fleet-member-card,fleet-stats-row,fleet-vehicle-card,fleet-vehicles-section,join-request-card,join-requests-banner,role-switcher,vehicle-document-sheet}.tsx`
+  - `src/features/fleet/screens/{add-driver-screen,company-details-screen,fleet-drivers-screen,fleet-setup-screen,vehicle-details-screen}.tsx`
+- **API / Schema / Contract Impact:** Full parity with `partner_onboarding/schemas.py` (`ChecklistItem.blocking`, `OnboardingStatusResponse` metadata, `EligibilityResponse.warnings[]`), `vehicle/schemas.py` (`VehicleResponse.status/verification_status/rejected_documents/fleet.fleet_id`, `VehicleDocumentResponse` all 9 fields), and `fleet/setup.py` (`hasApprovedVehicle`). Read-only backend untouched.
+- **Verification Run:**
+  - `pnpm typecheck` (`tsc --noEmit`) → **PASS (0 errors across the entire project)** (also resolves the transient `other-vehicle-papers.tsx` prop error noted in `CP-20261212-003`).
+  - `npx eslint --max-warnings=0` on all owned files → **PASS (0 errors, 0 warnings)**.
+  - `npx prettier --check` on all owned files → **PASS**.
+  - Forbidden token/modal/raw-color grep audit across all owned files → **0 matches**.
+  - `git -C ../ryno-logis-fastapi-backend status -s` → empty (untouched).
+- **Open Blockers / Handoff Notes:** None.
+
+---
+
+## CP-20261212-005 — Unified RYNO Design System, Cross-Platform Ride Alert Sound Module, Remaining Backend Parity Fixes & Architecture Check (`6/6 PASS`)
+
+- **Timestamp:** 2026-12-12 03:18 IST
+- **Agent / API / Author:** Antigravity (Conversation `77450815-595d-4ad2-9715-4dca958dab28`, orchestrated with 2 research auditors + 4 parallel implementation engineers)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-002`, `CP-20261212-003`, `CP-20261212-004`
+- **Work Summary:**
+  - **1. Unified RYNO Design System & Folder Structure (Matching Customer App `logistics-app`):**
+    - Synced `src/global.css` to warm Kraft Sand (`#f9f8f5` canvas, `#f4f1eb` muted, `#e7e2d8` border, `#141210` warm ink, `#fff3e6` brand-soft), added missing semantic tokens (`success-soft`, `warning`, `warning-soft`, `disabled-bg`, `disabled-fg`), Uber Base `@theme` type scale (`text-display-*`, `text-heading-*`, `text-label-*`, `text-paragraph-*`), and elevation/hairline utilities (`shadow-card`, `shadow-card-subtle`, `shadow-sheet`, `h-hairline`).
+    - Created `src/theme/{colors,typography,motion,use-theme-color,index}.ts` (preserving backwards-compatible shims at `src/hooks/use-theme-color.ts` and `src/lib/motion.ts`), installed `@expo-google-fonts/plus-jakarta-sans` (400–800 loaded via `useFonts` in `src/app/_layout.tsx` + `app.config.ts` + `WEIGHT_FONT_MAP` in `AppText`/`AppTextInput`), added categorized barrels (`src/components/{ui,feedback,layout}/index.ts`, `CATALOG.md`), and ported `CloseButton`, `StatusTag`, `ActionPill`, `ChoiceChip`, `RadioIndicator`, `ToggleSwitch`, `AppSheetModal`, `EmptyState`, and `Skeleton`.
+    - Unified `Button` (`primary` = `brand` = Ryno Orange `bg-brand`, `destructive-soft`, `shape`, width-stable loading), standardized `LiquidGlassBackButton` (44pt + iOS `frame()` centering) + `ScreenHeader` (shared by `SetupScreenLayout` across 26 screens), upgraded `FloatingTabBar` to match Customer App's full-width docked bar, and fixed double bottom padding on Orders & Account.
+    - Eliminated **100% of undefined `bg-card` / `border-card` (122 → 0)**, **100% of hardcoded `#hex` in `src/features/` (170+ → 0)** (including `#FF5722` orange drift, `#1A1A1A` black CTAs, and `#2563eb` off-brand blue), migrated all bottom sheets to `AppSheetModal`, and added `scripts/check-architecture.mjs` (`pnpm run arch:check`, 6/6 metrics at `0/0`).
+  - **2. Cross-Platform Incoming-Ride Alert Sound (`modules/ride-alert-sound/` + `src/lib/ride-alert-sound.ts`):**
+    - Built standalone local Expo Module `modules/ride-alert-sound/` (`platforms: ["apple", "android"]`) — kept strictly separate from Android-only `modules/floating-bubble` so `isBubbleSupported` stays false on iOS.
+    - Implemented Android Kotlin `AudioTrack` (`USAGE_NOTIFICATION_RINGTONE`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, honors `ringerMode`) and iOS Swift `AVAudioPlayer` (`AVFoundation`, `.ambient` + `.duckOthers`) synthesized 3-note rising bell chimes (plus urgent double-chime for Priority offers), with OTA-safe `requireOptionalNativeModule` + rhythmic haptic fallback.
+    - Wired `playRideAlert`/`stopRideAlert` into `src/app/(tabs)/_layout.tsx`, `incoming-job-screen.tsx`, and `use-driver-realtime.ts`, and added **"Ride alert sound"** `<ToggleSwitch>` + **"Test sound"** `<ActionPill>` in `DriverAccountScreen`.
+  - **3. Final Exhaustive Backend Delta Fixes & Clean "Coming Soon" Badges:**
+    - Fixed P0 Trip WS double `/ws/ws/trips/{id}` bug (`driver-socket.ts` → `/trips/${tripId}`), P0 Background GPS telemetry (`heading`, `accuracy_meters`, `trip_id`, `recorded_at`, nullable `speed_kph`), P0 WebP MIME client-side rejection (`file-part.ts` strictly JPG/PNG/PDF), P1 `ChecklistItem.blocking: false` fleet-driver onboarding support, and P1 tip double-count after `final_amount` (`payment.hasFinalAmount`).
+    - Wired `GET /wallet/orders/{order_id}` on `TripDetailsScreen` in Driver mode, multi-vehicle switching for independent drivers on Home header, real `profile.performance` in `TripTracker`, `driver_number` + `email_verified` on Profile/ID card, Fleet Owner email OTP on `DriverProfileScreen`, `tiers[]` + claim `note`/`tier_target` on Incentives, `referralEarnings` on Earnings, `per_minute`/`gst_percent`/`handling_fee`/`commission_base` on Rate Card, all 9 `FleetVehicleDocumentResponse` fields (thumbnails + rejection reasons) in `VehicleDetailsScreen`, `referral` apply/reject feedback on onboarding, `after` cursor on Order Chat, real stop contact name on drop complete, and `?language=` on `GET /config`.
+    - Removed unbacked Daily Check `"Notes"` input; added clean `<StatusTag label="Soon" />` cards for Training & safety videos (Support), Online wallet recharge (Wallet), Partner Insurance & Fuel Perks (Rewards), and Driver Referrals (501).
+- **Files Touched / Created:** `src/global.css`, `src/theme/**`, `src/components/{CATALOG.md,floating-tab-bar.tsx,ui/**,feedback/index.ts,layout/index.ts}`, `modules/ride-alert-sound/**`, `src/lib/ride-alert-sound.ts`, `scripts/check-architecture.mjs`, `package.json`, `app.config.ts`, `src/app/_layout.tsx`, `src/app/(tabs)/_layout.tsx`, and all Driver/Fleet/Auth/Registration screens & APIs (`ryno-logis-fastapi-backend/` strictly untouched).
+- **API / Schema / Contract Impact:** Fixed `WS /api/v1/ws/trips/{id}` path, full `/tracking/location` background payload, `GET /wallet/orders/{id}`, `GET /config?language=`, and exact schema parity across onboarding, fleet docs, incentives, rate card, earnings, and daily check.
+- **Verification Run:**
+  - `pnpm run arch:check` → **6/6 PASS** (`bgCardUndefined: 0/0`, `hexInFeatures: 0/0`, `rnAlertImports: 0/0`, `rawRnTextOrView: 0/0`, `featureToApp: 0/0`, `unguardedConsole: 0/0`)
+  - `pnpm run typecheck` (`tsc --noEmit`) → **PASS (0 errors)**
+  - `pnpm run lint:strict` (`eslint . --max-warnings=0`) → **PASS (0 errors, 0 warnings)**
+  - `pnpm run format:check` → **PASS**
+  - Live Android QA on `emulator-5554` (`com.ryno.driver.app` against cleared Metro `:8082`): visually verified polished Kraft Sand + crisp white elevated cards, Plus Jakarta Sans typography, live `profile.performance` tracker (`Last 10 trips · 38% acceptance`), full-width docked tab bar, Orders `ChoiceChip`/`EmptyState`, Account `Partner ID`, **Ride alert sound** toggle & `Test sound` pill, and zero 3-button nav overlaps.
+  - `git -C ../ryno-logis-fastapi-backend status -s` → **empty (untouched)**.
+- **Open Blockers / Handoff Notes:**
+  - Run a native build (`pnpm android` / `cd ios && pod install && pnpm ios`) when ready to bake `modules/ride-alert-sound` native bell audio, `BubbleView.kt` `"TOTAL FARE"`, `AndroidManifest.xml` `configChanges`, and the white launcher icon into the installed binary (existing prebuilt APK runs cleanly via rhythmic haptic fallback in the meantime).
+
+---
+
+## CP-20261212-006 — Live Android Cross-Check Visual QA Fixes & Full-Screen Verification
+
+- **Timestamp:** 2026-12-12 09:08 IST
+- **Agent / API / Author:** Antigravity (Conversation `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-005`
+- **Work Summary:**
+  - Conducted a full live Android cross-check across 16+ signed-in screens on `emulator-5554` (`com.ryno.driver.app` on cleared Metro `:8082`) and caught & fixed 3 visual polish issues directly from rendered screenshots:
+    1. **Support Chat Banner Overflow:** Wrapped the `"Live support hours"` + ticket code row in `support-chat-screen.tsx` with `flex-wrap` and a `bg-surface-muted` ticket badge so long ticket IDs (`TKT-261212-Q898JBE9`) never clip past the card border on narrow screens or max font scale.
+    2. **Segmented Control Contrast & Font Scaling:** Replaced `@expo/ui/community/segmented-control` inside `src/components/ui/segmented-control.tsx` (which rendered dark gray text on `#FF4F17` on Android Material3 and ignored bounded font scaling) with a cross-platform RYNO pill segmented control (`bg-brand` active pill with crisp white `text-brand-foreground` and bounded `AppText` scaling). Verified live on Earnings (`Today / This week / This month`) and Incentives (`Daily / Weekly / Bonus`).
+    3. **Driver ID Card Status Pill Contrast:** Added a solid elevated `bg-surface border border-divider shadow-card-subtle` container to the `"Approved"` `StatusTag` over the Ryno Orange ID card header banner so the green shield badge pops sharply.
+  - Verified live screenshots for Home, Orders, Account (top/bottom/footer + Ride alert sound + Language sheet), Side Drawer (`Soon` badges), Help & Support, Live Support Chat (`24×7 Assistant`), Earnings, Rate Card, Incentives, Rewards (`Soon`), Wallet (`Online wallet recharge · Soon`), Driver ID Card, Daily Vehicle Check, My Vehicle, Documents & KYC, and Account Deletion (with live backend blockers).
+- **Files Touched / Created:**
+  - `src/features/driver/screens/support-chat-screen.tsx` — Wrapped live hours & ticket reference pill cleanly.
+  - `src/components/ui/segmented-control.tsx` — Unified high-contrast RYNO pill segmented control with bounded `AppText` font scaling.
+  - `src/features/driver/screens/driver-id-card-screen.tsx` — Solid white elevated pill surface for status badge over orange card banner.
+- **API / Schema / Contract Impact:** None (UI presentation polish only; `ryno-logis-fastapi-backend/` untouched).
+- **Verification Run:**
+  - `pnpm run arch:check` → **6/6 PASS (0/0)**
+  - `pnpm run typecheck` → **PASS (0 errors)**
+  - `pnpm run lint:strict` → **PASS (0 errors, 0 warnings)**
+  - `pnpm run format:check` → **PASS**
+  - Live Android visual verification (`emulator-5554`) → **PASS (0 Metro JS errors, all 3 polish fixes verified in live re-captures)**.
+- **Open Blockers / Handoff Notes:**
+  - Driver App parity, design system unification, font scaling, ride alert sound, and live QA are complete. Before/After showcase PDF & guide stored outside the repo in conversation artifacts (`parity-docs/`).

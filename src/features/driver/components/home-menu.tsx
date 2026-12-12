@@ -12,7 +12,9 @@ import {
   AppText,
   AppView,
   Avatar,
+  CloseButton,
   Icon,
+  StatusTag,
 } from '@/components/ui';
 import { showsDriverId } from '@/features/fleet/mode-switch';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
@@ -35,7 +37,7 @@ interface MenuItem {
 }
 
 /** The panel takes this share of the screen, up to a fixed width on large phones and tablets. */
-const PANEL_SHARE = 0.82;
+const PANEL_SHARE = 0.84;
 const PANEL_MAX_WIDTH = 340;
 
 export interface HomeMenuProps {
@@ -50,8 +52,8 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
   const insets = useSafeAreaInsets();
   const { data: profile } = useDriverProfile();
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
-  // Rewards show only when perks exist. Driver referrals are NOT polled on launch (501 by default):
-  // the row stays visible with a clean "Soon" badge and only checks availability if opened.
+  // Live rewards come from CMS; driver referrals are NOT polled on launch (501 by default),
+  // so Refer friends keeps a clean "Soon" StatusTag and checks availability only when opened.
   const { data: rewards } = useRewards({ enabled: !isOwner });
   const hasRewards = rewards?.available === true && rewards.data.length > 0;
   const { width } = useWindowDimensions();
@@ -114,8 +116,9 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
       icon: 'tag.fill',
       label: 'Rewards',
       driverOnly: true,
-      sublabel: 'Insurance and discounts',
+      sublabel: 'Insurance, fuel and partner perks',
       route: '/rewards',
+      badge: hasRewards ? undefined : t('common.soon'),
     },
     {
       id: 'trips',
@@ -159,7 +162,6 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
 
   const visibleItems = items.filter((item) => {
     if (item.id === 'id-card') return showsDriverId(profile, isOwner);
-    if (item.id === 'rewards' && !hasRewards) return false;
     return !(isOwner && item.driverOnly);
   });
 
@@ -176,7 +178,7 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
     >
       <AppView className="flex-1">
         {/* Dims the whole screen, behind the panel. */}
-        <AnimatedView style={[StyleSheet.absoluteFill, backdropStyle]} className="bg-black/40">
+        <AnimatedView style={[StyleSheet.absoluteFill, backdropStyle]} className="bg-black/45">
           <AppPressable
             onPress={onClose}
             accessibilityRole="button"
@@ -189,68 +191,90 @@ export function HomeMenu({ visible, onClose }: HomeMenuProps) {
           style={[
             {
               width: panelWidth,
-              paddingTop: Math.max(insets.top, 12),
-              paddingBottom: Math.max(insets.bottom, 12),
+              paddingTop: Math.max(insets.top, 12) + 6,
+              paddingBottom: Math.max(insets.bottom, 12) + 4,
             },
             panelStyle,
           ]}
-          className="flex-1 bg-background"
+          className="flex-1 bg-background shadow-floating"
         >
-          <AppPressable
-            onPress={() => go(isOwner ? '/driver-profile' : '/my-profile')}
-            accessibilityRole="button"
-            accessibilityLabel={t('account.profile')}
-            className="flex-row items-center gap-3.5 border-b border-border/70 bg-surface-muted px-5 py-5"
-          >
-            <Avatar name={profile?.name} size="lg" />
-            <AppView className="flex-1">
-              <AppText numberOfLines={1} className="text-[17px] font-black text-foreground">
-                {profile?.name ?? t('account.profile')}
-              </AppText>
-              {profile?.rating != null ? (
-                <AppView row className="items-center gap-1">
-                  <AppText className="text-[13px] font-semibold text-muted">
-                    {profile.rating.toFixed(1)}
-                  </AppText>
-                  <Icon name="star.fill" size={12} color="#f59e0b" />
-                </AppView>
-              ) : null}
-            </AppView>
-            <Icon name="chevron.right" size={16} tone="icon-subtle" />
-          </AppPressable>
+          <AppView row className="items-center justify-between px-4 pb-3">
+            <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
+              {isOwner ? 'Fleet partner' : 'Delivery partner'}
+            </AppText>
+            <CloseButton variant="filled" onPress={onClose} label={t('common.close')} />
+          </AppView>
 
-          <AppScrollView showsVerticalScrollIndicator={false} className="flex-1">
-            {visibleItems.map((item) => (
-              <AppPressable
-                key={item.id}
-                onPress={() => go(item.route)}
-                accessibilityRole="button"
-                className="flex-row items-center gap-4 border-b border-border/60 px-5 py-4"
-              >
-                <AppView className="size-10 items-center justify-center rounded-full bg-surface-muted">
-                  <Icon name={item.icon} size={18} tone="icon-strong" />
-                </AppView>
-                <AppView className="flex-1">
-                  <AppView row className="items-center gap-2">
-                    <AppText className="text-[16px] font-bold text-foreground">
-                      {item.label}
+          <AppView className="px-4 pb-3">
+            <AppPressable
+              onPress={() => go(isOwner ? '/driver-profile' : '/my-profile')}
+              accessibilityRole="button"
+              accessibilityLabel={t('account.profile')}
+              pressScale={0.98}
+              className="flex-row items-center gap-3.5 rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle"
+            >
+              <Avatar name={profile?.name} size="lg" />
+              <AppView className="min-w-0 flex-1">
+                <AppText numberOfLines={1} className="text-label-lg font-extrabold text-foreground">
+                  {profile?.name ?? t('account.profile')}
+                </AppText>
+                {profile?.rating != null ? (
+                  <AppView row className="mt-0.5 items-center gap-1">
+                    <AppText className="text-label-sm font-semibold tabular-nums text-muted">
+                      {profile.rating.toFixed(1)}
                     </AppText>
-                    {item.badge ? (
-                      <AppView className="rounded-full bg-brand/15 px-2 py-0.5">
-                        <AppText className="text-[10px] font-extrabold uppercase tracking-wide text-brand">
-                          {item.badge}
-                        </AppText>
-                      </AppView>
-                    ) : null}
+                    <Icon name="star.fill" size={13} tone="warning" />
                   </AppView>
-                  <AppText className="text-[12px] text-muted">{item.sublabel}</AppText>
-                </AppView>
-              </AppPressable>
-            ))}
+                ) : (
+                  <AppText className="mt-0.5 text-label-xs text-muted">
+                    {t('account.profile')}
+                  </AppText>
+                )}
+              </AppView>
+              <Icon name="chevron.right" size={16} tone="icon-subtle" />
+            </AppPressable>
+          </AppView>
+
+          <AppScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="px-4 pb-4 pt-1"
+            className="flex-1"
+          >
+            <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
+              {visibleItems.map((item, index) => (
+                <AppPressable
+                  key={item.id}
+                  onPress={() => go(item.route)}
+                  accessibilityRole="button"
+                  className={`flex-row items-center gap-3.5 px-4 py-3.5 active:bg-surface-muted ${
+                    index === 0 ? '' : 'border-t border-divider'
+                  }`}
+                >
+                  <AppView center className="size-10 rounded-xl bg-brand-soft">
+                    <Icon name={item.icon} size={18} tone="brand" />
+                  </AppView>
+                  <AppView className="min-w-0 flex-1">
+                    <AppView row className="items-center gap-2">
+                      <AppText
+                        numberOfLines={1}
+                        className="shrink text-label-md font-bold text-foreground"
+                      >
+                        {item.label}
+                      </AppText>
+                      {item.badge ? <StatusTag label={item.badge} tone="brand" /> : null}
+                    </AppView>
+                    <AppText numberOfLines={1} className="mt-0.5 text-label-xs text-muted">
+                      {item.sublabel}
+                    </AppText>
+                  </AppView>
+                  <Icon name="chevron.right" size={14} tone="icon-subtle" />
+                </AppPressable>
+              ))}
+            </AppView>
           </AppScrollView>
 
-          <AppView className="border-t border-border/60 px-5 pb-2 pt-3">
-            <AppText className="text-center text-[11px] font-medium text-muted">
+          <AppView className="border-t border-divider px-5 pb-1 pt-3">
+            <AppText className="text-center text-label-xs font-medium text-muted">
               {t('common.proudlyMadeInIndia')}
             </AppText>
           </AppView>

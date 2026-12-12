@@ -9,6 +9,7 @@ import {
   AppText,
   AppView,
   Button,
+  EmptyState,
   FocusAwareStatusBar,
   Icon,
   LiquidGlassBackButton,
@@ -250,6 +251,8 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
     !isMiddleDrop &&
     ((isPickup && payment.timing === 'on-pickup') ||
       (!isPickup && payment.timing === 'on-delivery'));
+  // Once finalized (`hasFinalAmount`), `job.fare` already includes `job.tipTotal`.
+  const totalFare = payment.hasFinalAmount ? job.fare : job.fare + job.tipTotal;
 
   const paymentNote =
     payment.mode === 'prepaid'
@@ -306,14 +309,14 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
             pressScale={0.94}
             accessibilityRole="button"
             accessibilityLabel={t('trip.emergencySos')}
-            className="flex-row items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-2.5 shadow-lg"
+            className="flex-row items-center gap-1.5 rounded-full bg-danger px-3.5 py-2.5 shadow-floating"
           >
             {sos.isPending ? (
               <AppSpinner size="small" tone="brand-foreground" />
             ) : (
-              <Icon name="exclamationmark.shield.fill" size={16} color="#ffffff" />
+              <Icon name="exclamationmark.shield.fill" size={16} tone="brand-foreground" />
             )}
-            <AppText className="text-[13px] font-black tracking-wide text-white">
+            <AppText className="text-label-sm font-bold tracking-wide text-brand-foreground">
               {t('home.sos')}
             </AppText>
           </AppPressable>
@@ -326,10 +329,12 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
               }
               pressScale={0.95}
               accessibilityLabel="Open directions in Google Maps"
-              className="flex-row items-center gap-2 rounded-full bg-brand px-4 py-2.5 shadow-lg"
+              className="flex-row items-center gap-2 rounded-full bg-brand px-4 py-2.5 shadow-floating"
             >
-              <Icon name="location.north.fill" size={16} color="#ffffff" />
-              <AppText className="text-[14px] font-black text-white">{t('trip.navigate')}</AppText>
+              <Icon name="location.north.fill" size={16} tone="brand-foreground" />
+              <AppText className="text-label-sm font-bold text-brand-foreground">
+                {t('trip.navigate')}
+              </AppText>
             </AppPressable>
           ) : null}
         </AppView>
@@ -337,37 +342,35 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
 
       <AppView
         style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
-        className="rounded-t-3xl border-t border-border bg-card px-5 pt-4 shadow-2xl"
+        className="rounded-t-3xl border-t border-divider bg-surface px-5 pt-4 shadow-sheet"
       >
         {activeSos ? (
           <AppView
             row
-            className="mb-3 items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5"
+            className="mb-3 items-center gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-3.5 py-2.5"
           >
-            <Icon name="exclamationmark.shield.fill" size={16} color="#dc2626" />
-            <AppText className="flex-1 text-[12.5px] font-bold text-red-700 dark:text-red-400">
+            <Icon name="exclamationmark.shield.fill" size={16} tone="danger" />
+            <AppText className="flex-1 text-label-xs font-bold text-danger">
               SOS active (#{activeSos.number}) · Safety team alerted
             </AppText>
             <AppPressable onPress={() => Linking.openURL('tel:112')} hitSlop={8}>
-              <AppText className="text-[12px] font-black text-red-700 underline dark:text-red-400">
-                112
-              </AppText>
+              <AppText className="text-label-xs font-extrabold text-danger underline">112</AppText>
             </AppPressable>
           </AppView>
         ) : null}
 
-        <AppView row className="items-center justify-between border-b border-border/60 pb-3">
-          <AppView row className="flex-1 items-center gap-3">
-            <AppView className="h-10 w-10 items-center justify-center rounded-full bg-brand/10">
-              <AppText className="text-[16px] font-black text-brand">
+        <AppView row className="items-center justify-between border-b border-divider pb-3">
+          <AppView row className="min-w-0 flex-1 items-center gap-3">
+            <AppView className="size-10 items-center justify-center rounded-full bg-brand-soft">
+              <AppText className="text-label-md font-extrabold text-brand">
                 {contact.name.slice(0, 1)}
               </AppText>
             </AppView>
-            <AppView className="flex-1">
-              <AppText className="text-[15px] font-extrabold text-foreground" numberOfLines={1}>
+            <AppView className="min-w-0 flex-1">
+              <AppText className="text-label-md font-bold text-foreground" numberOfLines={1}>
                 {contact.name}
               </AppText>
-              <AppText className="text-[12px] text-muted">
+              <AppText className="text-label-xs text-muted">
                 {isPickup || !job.drop.contact ? 'Sender' : 'Receiver'} · #{job.number}
               </AppText>
             </AppView>
@@ -378,7 +381,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
               onPress={() => Linking.openURL(`tel:${contact.phone}`)}
               accessibilityLabel={`Call ${contact.name}`}
               pressScale={0.92}
-              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-background"
+              className="size-11 items-center justify-center rounded-full border border-divider bg-surface-muted active:bg-border"
             >
               <Icon name="phone.fill" size={18} tone="brand" />
             </AppPressable>
@@ -386,12 +389,12 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
               onPress={() => router.push('/customer-chat')}
               accessibilityLabel={`Chat with ${job.sender.name}${job.unreadMessages ? `, ${job.unreadMessages} unread` : ''}`}
               pressScale={0.92}
-              className="relative h-11 w-11 items-center justify-center rounded-full border border-border bg-background"
+              className="relative size-11 items-center justify-center rounded-full border border-divider bg-surface-muted active:bg-border"
             >
               <Icon name="message.fill" size={18} tone="brand" />
               {job.unreadMessages > 0 ? (
                 <AppView className="absolute -right-0.5 -top-0.5 h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1">
-                  <AppText className="text-[10px] font-black text-white">
+                  <AppText className="text-label-xs font-extrabold text-brand-foreground">
                     {job.unreadMessages}
                   </AppText>
                 </AppView>
@@ -401,14 +404,14 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
         </AppView>
 
         <AppView className="my-3 gap-1">
-          <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
+          <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
             {stopStepTitle}
           </AppText>
           {addressLines(job, leg.stop, leg.target.label, leg.target.houseNumber).map((line, i) => (
             <AppText
               key={line}
               className={
-                i === 0 ? 'text-[15px] font-bold text-foreground' : 'text-[13px] text-muted'
+                i === 0 ? 'text-label-md font-bold text-foreground' : 'text-paragraph-sm text-muted'
               }
             >
               {line}
@@ -419,24 +422,24 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
         {items ? (
           <AppView
             row
-            className="mb-3 items-start gap-2.5 rounded-2xl border border-border/60 bg-background px-3 py-2.5"
+            className="mb-3 items-start gap-2.5 rounded-2xl border border-divider bg-background px-3 py-2.5"
           >
             <AppView className="mt-0.5">
               <Icon name="shippingbox.fill" size={16} tone="brand" />
             </AppView>
-            <AppView className="flex-1 gap-0.5">
+            <AppView className="min-w-0 flex-1 gap-0.5">
               {goodsSummaryLine ? (
-                <AppText className="text-[13px] font-bold text-foreground" numberOfLines={1}>
+                <AppText className="text-label-sm font-bold text-foreground" numberOfLines={1}>
                   {goodsSummaryLine}
                 </AppText>
               ) : null}
               {items.description ? (
-                <AppText className="text-[12px] text-muted" numberOfLines={2}>
+                <AppText className="text-paragraph-xs text-muted" numberOfLines={2}>
                   {items.description}
                 </AppText>
               ) : null}
               {items.notes ? (
-                <AppText className="text-[11.5px] font-semibold text-amber-700 dark:text-amber-400">
+                <AppText className="text-label-xs font-semibold text-warning">
                   {items.notes}
                 </AppText>
               ) : null}
@@ -448,14 +451,15 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
           row
           className="mb-4 items-center justify-between gap-2 rounded-2xl bg-surface-muted p-3"
         >
-          <AppText className="flex-1 text-[13px] font-semibold text-foreground-secondary">
+          <AppText className="flex-1 text-label-sm font-semibold text-foreground-secondary">
             {paymentNote}
           </AppText>
           {isMiddleDrop ? null : (
-            <AppText className="text-[16px] font-black text-foreground">
-              {showCollectAmount
-                ? formatRupees(payment.amount)
-                : formatRupees(job.fare + job.tipTotal)}
+            <AppText
+              style={{ fontVariant: ['tabular-nums'] }}
+              className="text-label-md font-extrabold text-foreground"
+            >
+              {showCollectAmount ? formatRupees(payment.amount) : formatRupees(totalFare)}
             </AppText>
           )}
         </AppView>
@@ -464,18 +468,18 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
           label={primaryLabel}
           onPress={handlePrimary}
           loading={busy}
-          variant="brand"
+          variant="primary"
+          shape="rounded"
           size="lg"
-          textClassName="font-extrabold text-base"
         />
         <AppView row className="mt-3 justify-center gap-8">
           {canCancel ? (
             <AppPressable onPress={() => setCancelSheetOpen(true)} className="py-1">
-              <AppText className="text-[13px] font-semibold text-muted">Cancel trip</AppText>
+              <AppText className="text-label-sm font-semibold text-muted">Cancel trip</AppText>
             </AppPressable>
           ) : null}
           <AppPressable onPress={() => setReportOpen(true)} className="py-1">
-            <AppText className="text-[13px] font-semibold text-muted">Report a problem</AppText>
+            <AppText className="text-label-sm font-semibold text-muted">Report a problem</AppText>
           </AppPressable>
         </AppView>
       </AppView>
@@ -518,13 +522,12 @@ export function ActiveDeliveryScreen() {
         {isLoading ? (
           <AppSpinner size="large" />
         ) : (
-          <>
-            <Icon name="box.truck" size={48} tone="icon-subtle" />
-            <AppText className="mt-3 text-[18px] font-bold text-foreground">
-              No trip in progress
-            </AppText>
-            <Button label="Go to home" onPress={() => router.replace('/home')} className="mt-6" />
-          </>
+          <EmptyState
+            icon="box.truck"
+            title="No trip in progress"
+            actionLabel="Go to home"
+            onAction={() => router.replace('/home')}
+          />
         )}
       </AppView>
     );

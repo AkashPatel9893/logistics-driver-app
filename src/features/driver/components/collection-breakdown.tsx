@@ -15,17 +15,17 @@ export function CollectionBreakdownCard({ breakdown }: { breakdown: CollectionBr
   return (
     <AppView className="gap-2">
       {discount > 0 ? (
-        <AppView row className="items-center gap-2 rounded-2xl bg-emerald-500/10 p-3">
-          <Icon name="tag.fill" size={16} color="#059669" />
-          <AppText className="flex-1 text-[13px] font-bold text-emerald-700 dark:text-emerald-400">
+        <AppView row className="items-center gap-2 rounded-2xl bg-success-soft p-3">
+          <Icon name="tag.fill" size={16} tone="success" />
+          <AppText className="flex-1 text-label-sm font-semibold text-success">
             Includes a {formatRupees(discount)} coupon discount
           </AppText>
         </AppView>
       ) : null}
       {waitingCharge > 0 ? (
-        <AppView row className="items-center gap-2 rounded-2xl bg-amber-500/10 p-3">
-          <Icon name="clock" size={16} color="#d97706" />
-          <AppText className="flex-1 text-[13px] font-bold text-amber-800 dark:text-amber-300">
+        <AppView row className="items-center gap-2 rounded-2xl bg-warning-soft p-3">
+          <Icon name="clock" size={16} tone="warning" />
+          <AppText className="flex-1 text-label-sm font-semibold text-warning">
             Includes {formatRupees(waitingCharge)} waiting charge
           </AppText>
         </AppView>

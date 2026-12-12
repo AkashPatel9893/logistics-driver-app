@@ -117,6 +117,10 @@ const ANDROID_ICON_REGISTRY = {
   'camera.viewfinder': { set: 'ionicons', name: 'scan-outline' },
   headphones: { set: 'ionicons', name: 'headset-outline' },
   'exclamationmark.shield.fill': { set: 'ionicons', name: 'shield-half' },
+  'speaker.wave.2.fill': { set: 'ionicons', name: 'volume-high-outline' },
+  'speaker.slash.fill': { set: 'ionicons', name: 'volume-mute-outline' },
+  'play.circle.fill': { set: 'ionicons', name: 'play-circle-outline' },
+  'graduationcap.fill': { set: 'ionicons', name: 'school-outline' },
 } as const satisfies Record<string, AndroidGlyph>;
 
 export type IconName = keyof typeof ANDROID_ICON_REGISTRY;

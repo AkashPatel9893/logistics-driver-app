@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
+import { AppPressable, AppText, AppView, Icon, SectionLabel } from '@/components/ui';
 import { useFleetDrivers, useFleetSetupStatus } from '@/hooks/use-fleet';
 
 import type { FleetVehicle } from '../types';
@@ -36,8 +36,11 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
         },
         {
           key: 'vehicle',
-          label: 'Vehicle',
-          done: setupStatus.hasVehicle || vehicles.length > 0,
+          label:
+            setupStatus.hasVehicle && !setupStatus.hasApprovedVehicle
+              ? 'Vehicle (review)'
+              : 'Vehicle',
+          done: setupStatus.hasApprovedVehicle,
           route: '/driver-profile',
         },
         {
@@ -72,7 +75,7 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
   return (
     <AppView className="gap-3">
       {showSetupBanner ? (
-        <AppView className="gap-2.5 rounded-3xl border border-border bg-card p-4 shadow-sm">
+        <AppView className="gap-2.5 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
           <AppView row className="items-center justify-between">
             <AppText className="text-[15px] font-extrabold text-foreground">
               Fleet readiness
@@ -89,21 +92,17 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
                 accessibilityRole="button"
                 className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${
                   item.done
-                    ? 'border-emerald-500/30 bg-emerald-500/10'
-                    : 'border-amber-500/40 bg-amber-500/10'
+                    ? 'border-success/30 bg-success-soft'
+                    : 'border-warning/40 bg-warning-soft'
                 }`}
               >
                 <Icon
                   name={item.done ? 'checkmark.circle.fill' : 'clock'}
                   size={13}
-                  color={item.done ? '#059669' : '#d97706'}
+                  tone={item.done ? 'success' : 'warning'}
                 />
                 <AppText
-                  className={`text-[12px] font-bold ${
-                    item.done
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-amber-700 dark:text-amber-400'
-                  }`}
+                  className={`text-[12px] font-bold ${item.done ? 'text-success' : 'text-warning'}`}
                 >
                   {item.label}
                 </AppText>
@@ -115,16 +114,14 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
 
       {rows.length > 0 ? (
         <AppView className="gap-2.5">
-          <AppText className="px-1 text-[18px] font-extrabold text-foreground">
-            Needs your attention
-          </AppText>
+          <SectionLabel className="mb-0 px-1">Needs your attention</SectionLabel>
           {rows.map(({ vehicle, attention }) => (
             <AppPressable
               key={vehicle.id}
               onPress={() => open(vehicle.id)}
               pressScale={0.98}
               accessibilityRole="button"
-              className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4"
+              className="flex-row items-center gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle"
             >
               <Icon
                 name={

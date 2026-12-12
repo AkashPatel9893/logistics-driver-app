@@ -11,9 +11,13 @@ import {
   AppText,
   AppView,
   Button,
+  ChoiceChip,
   Icon,
+  RadioIndicator,
+  StatusTag,
   TextField,
   type IconName,
+  type StatusTagTone,
 } from '@/components/ui';
 import { DriverChoiceSheet } from '@/features/fleet/components';
 import { FLEET_VEHICLE_DOCUMENTS_ENABLED } from '@/features/fleet/config';
@@ -47,6 +51,7 @@ import {
   type BackendDocumentRecord,
   type RcLookupResponse,
 } from '@/lib/api/onboarding';
+import { rejectionMessage } from '@/lib/api/rejection-reason';
 import { Alert } from '@/lib/app-alert';
 import { cn } from '@/lib/cn';
 import {
@@ -77,29 +82,6 @@ const CAPACITIES = [
   { value: 2000, label: '2 Ton (2000 kg)' },
 ];
 
-function Chip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <AppPressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      className={`rounded-xl border px-4 py-2.5 ${selected ? 'border-brand bg-brand' : 'border-border bg-card'}`}
-    >
-      <AppText className={selected ? 'font-bold text-brand-foreground' : 'text-foreground'}>
-        {label}
-      </AppText>
-    </AppPressable>
-  );
-}
-
 function capacityOptionsFor(maxPayloadKg: number | null): { value: number; label: string }[] {
   if (maxPayloadKg == null) return CAPACITIES;
   const options = CAPACITIES.filter((cap) => cap.value < maxPayloadKg);
@@ -127,12 +109,12 @@ const RC_SAMPLE = require('@/assets/images/driver/sample-rc.webp');
 
 const DOC_LABEL: Record<string, string> = { RC: 'RC', INSURANCE: 'Insurance', PUC: 'PUC' };
 
-function docStatus(status: string): { label: string; className: string } {
-  if (status === 'VERIFIED') return { label: 'Verified', className: 'text-emerald-700' };
-  if (status === 'REJECTED' || status === 'FAILED') {
-    return { label: 'Rejected', className: 'text-red-600' };
+function docStatus(status: string): { label: string; tone: StatusTagTone } {
+  if (status === 'VERIFIED') return { label: 'Verified', tone: 'success' };
+  if (['REJECTED', 'FAILED', 'RESUBMISSION_REQUIRED', 'EXPIRED'].includes(status)) {
+    return { label: status === 'EXPIRED' ? 'Expired' : 'Rejected', tone: 'danger' };
   }
-  return { label: 'In review', className: 'text-amber-700' };
+  return { label: 'In review', tone: 'warning' };
 }
 
 /** Waits for the saved details, so the form never opens empty while they are still loading. */
@@ -487,7 +469,7 @@ function SetupVehicleForm({
   };
 
   const linkRequestCard = linkRequest ? (
-    <AppView className="gap-1 rounded-2xl border border-border bg-card p-4">
+    <AppView className="gap-1 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
       <AppText className="text-[14px] font-bold text-foreground">
         Join request sent to {linkRequest.to}
       </AppText>
@@ -747,11 +729,18 @@ function SetupVehicleForm({
     }
   };
 
-  // Enrich vehicleDocs with backend signed front_url / back_url for saved summary & OtherVehiclePapers
+  // Enrich vehicleDocs with backend signed front_url / back_url, source & rejection_reason
   const docRecordByType = new Map(vehicleDocRecords.map((r) => [r.document_type, r]));
   const enrichedPapers = vehicleDocs.map((d) => {
     const rec = docRecordByType.get(d.type);
-    return { ...d, frontUrl: rec?.front_url ?? null, backUrl: rec?.back_url ?? null };
+    return {
+      ...d,
+      identifierMasked: rec?.identifier_masked ?? null,
+      frontUrl: rec?.front_url ?? null,
+      backUrl: rec?.back_url ?? null,
+      verificationSource: rec?.verification_source ?? null,
+      rejectionReason: rec?.rejection_reason ?? null,
+    };
   });
 
   return (
@@ -767,7 +756,7 @@ function SetupVehicleForm({
     >
       <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-16 pt-3">
         {saved ? (
-          <AppView className="gap-3 rounded-3xl border border-border bg-card p-4">
+          <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
             <AppText className="text-[15px] font-extrabold text-foreground">
               {saved.isFleet ? (saved.fleetName ?? 'Fleet vehicle') : 'Saved vehicle'}
             </AppText>
@@ -799,18 +788,28 @@ function SetupVehicleForm({
               .filter((d) => d.type in DOC_LABEL)
               .map((d) => {
                 const status = docStatus(d.status);
+                const reason = rejectionMessage(d.rejectionReason);
                 const thumbs = [d.frontUrl, d.backUrl].filter(Boolean);
                 return (
-                  <AppView key={d.type} className="gap-2 border-t border-border/60 pt-2.5">
-                    <AppView row className="items-center justify-between">
-                      <AppText className="text-[13px] text-foreground">
+                  <AppView key={d.type} className="gap-2 border-t border-divider pt-2.5">
+                    <AppView row className="items-center justify-between gap-2">
+                      <AppText className="flex-1 text-[13px] text-foreground">
                         {DOC_LABEL[d.type] ?? d.type}
                         {d.expiryDate ? ` · valid till ${toFormDate(d.expiryDate)}` : ''}
                       </AppText>
-                      <AppText className={`text-[12px] font-bold ${status.className}`}>
-                        {status.label}
-                      </AppText>
+                      <StatusTag label={status.label} tone={status.tone} />
                     </AppView>
+                    {reason && status.tone === 'danger' ? (
+                      <AppView
+                        row
+                        className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
+                      >
+                        <Icon name="exclamationmark.circle.fill" size={14} tone="danger" />
+                        <AppText className="flex-1 text-[12px] leading-4 text-danger">
+                          {reason}
+                        </AppText>
+                      </AppView>
+                    ) : null}
                     {thumbs.length > 0 ? (
                       <SubmittedPhotos
                         uris={[d.frontUrl, d.backUrl]}
@@ -867,9 +866,9 @@ function SetupVehicleForm({
             ) : null}
           </AppView>
         ) : ownershipType === 'FLEET' ? (
-          <AppView className="gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm">
+          <AppView className="gap-4 rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
             <AppView row className="items-center gap-3">
-              <AppView className="h-12 w-12 items-center justify-center rounded-2xl bg-[#FF5722]/10">
+              <AppView className="h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft">
                 <Icon name="building.2" size={24} tone="brand" />
               </AppView>
               <AppView className="flex-1">
@@ -933,7 +932,7 @@ function SetupVehicleForm({
                   </AppView>
                   {current ? null : (
                     <AppPressable onPress={() => router.push('/register-vehicle-type')} hitSlop={8}>
-                      <AppText className="text-[13px] font-bold text-[#2563eb]">Change</AppText>
+                      <AppText className="text-[13px] font-bold text-brand">Change</AppText>
                     </AppPressable>
                   )}
                 </AppView>
@@ -947,7 +946,7 @@ function SetupVehicleForm({
                       KeyboardController.dismiss();
                       setShowTypePicker((prev) => !prev);
                     }}
-                    className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+                    className="flex-row items-center justify-between rounded-2xl border border-divider bg-surface px-4 py-3.5 shadow-card-subtle active:bg-surface-muted"
                   >
                     <AppView row className="items-center gap-3">
                       {selectedType ? (
@@ -971,7 +970,7 @@ function SetupVehicleForm({
                   </AppPressable>
 
                   {showTypePicker ? (
-                    <AppView className="mt-2 rounded-2xl border border-border bg-card p-2 shadow-md">
+                    <AppView className="mt-2 rounded-2xl border border-divider bg-surface p-2 shadow-card-elevated">
                       {vehicleTypes.map((type) => (
                         <AppPressable
                           key={type.id}
@@ -981,9 +980,7 @@ function SetupVehicleForm({
                             setShowTypePicker(false);
                           }}
                           className={`flex-row items-center justify-between rounded-xl px-3 py-2.5 ${
-                            typeId === type.id
-                              ? 'bg-[#FF5722]/10'
-                              : 'active:bg-neutral-100 dark:active:bg-neutral-800'
+                            typeId === type.id ? 'bg-brand-soft' : 'active:bg-surface-muted'
                           }`}
                         >
                           <AppView row className="flex-1 items-center gap-3">
@@ -995,7 +992,7 @@ function SetupVehicleForm({
                             <AppText
                               className={`text-[14px] ${
                                 typeId === type.id
-                                  ? 'font-bold text-[#FF5722]'
+                                  ? 'font-bold text-brand-strong'
                                   : 'font-medium text-foreground'
                               }`}
                             >
@@ -1044,7 +1041,7 @@ function SetupVehicleForm({
 
                 {plateLocked ? null : (
                   <>
-                    <AppView className="gap-2.5 rounded-2xl border border-brand/25 bg-surface p-3.5">
+                    <AppView className="gap-2.5 rounded-2xl border border-brand-border bg-brand-soft/60 p-3.5">
                       <AppView row className="items-center gap-2">
                         <Icon name="checkmark.shield.fill" size={18} tone="brand" />
                         <AppText className="flex-1 text-[13px] font-extrabold text-foreground">
@@ -1063,7 +1060,7 @@ function SetupVehicleForm({
                         }}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: rcConsent }}
-                        className="flex-row items-start gap-2.5 rounded-xl border border-border bg-card p-2.5"
+                        className="flex-row items-start gap-2.5 rounded-xl border border-divider bg-surface p-2.5"
                       >
                         <AppView
                           className={cn(
@@ -1090,7 +1087,7 @@ function SetupVehicleForm({
                       />
 
                       {rcLookupError ? (
-                        <AppText className="text-[12px] font-medium text-error">
+                        <AppText className="text-[12px] font-medium text-danger">
                           {rcLookupError}
                         </AppText>
                       ) : null}
@@ -1100,10 +1097,10 @@ function SetupVehicleForm({
                           className={cn(
                             'gap-1.5 rounded-xl border p-3',
                             activeRcLookup.decision === 'OK'
-                              ? 'border-emerald-500/35 bg-emerald-500/10'
+                              ? 'border-success/35 bg-success-soft'
                               : activeRcLookup.decision === 'MANUAL_REVIEW'
-                                ? 'border-amber-500/35 bg-amber-500/10'
-                                : 'border-red-500/35 bg-red-500/10',
+                                ? 'border-warning/35 bg-warning-soft'
+                                : 'border-danger-border bg-danger-soft',
                           )}
                         >
                           <AppView row className="items-center gap-2">
@@ -1116,22 +1113,22 @@ function SetupVehicleForm({
                                     : 'exclamationmark.circle.fill'
                               }
                               size={17}
-                              color={
+                              tone={
                                 activeRcLookup.decision === 'OK'
-                                  ? '#059669'
+                                  ? 'success'
                                   : activeRcLookup.decision === 'MANUAL_REVIEW'
-                                    ? '#d97706'
-                                    : '#dc2626'
+                                    ? 'warning'
+                                    : 'danger'
                               }
                             />
                             <AppText
                               className={cn(
                                 'flex-1 text-[13px] font-extrabold',
                                 activeRcLookup.decision === 'OK'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-success'
                                   : activeRcLookup.decision === 'MANUAL_REVIEW'
-                                    ? 'text-amber-700 dark:text-amber-400'
-                                    : 'text-red-700 dark:text-red-400',
+                                    ? 'text-warning'
+                                    : 'text-danger',
                               )}
                             >
                               {activeRcLookup.decision === 'OK'
@@ -1175,7 +1172,7 @@ function SetupVehicleForm({
                           {activeRcLookup.problems.map((prob) => (
                             <AppText
                               key={prob.code}
-                              className="text-[12px] leading-[17px] text-red-700 dark:text-red-300"
+                              className="text-[12px] leading-[17px] text-danger"
                             >
                               • {prob.message}
                             </AppText>
@@ -1245,10 +1242,11 @@ function SetupVehicleForm({
                   </AppText>
                   <AppView row className="flex-wrap gap-2" accessibilityRole="radiogroup">
                     {FUEL_OPTIONS.map((option) => (
-                      <Chip
+                      <ChoiceChip
                         key={option.value}
                         label={option.label}
                         selected={fuelType === option.value}
+                        accessibilityRole="radio"
                         onPress={() => {
                           setFuelChoice(option.value);
                           setMissing((m) => m.filter((key) => key !== 'fuel'));
@@ -1301,10 +1299,11 @@ function SetupVehicleForm({
                         { value: 'INDIVIDUAL', label: 'A person' },
                         { value: 'BUSINESS', label: 'A business' },
                       ].map((option) => (
-                        <Chip
+                        <ChoiceChip
                           key={option.value}
                           label={option.label}
                           selected={ownerKind === option.value}
+                          accessibilityRole="radio"
                           onPress={() => setOwnerKind(option.value)}
                         />
                       ))}
@@ -1342,7 +1341,7 @@ function SetupVehicleForm({
                     KeyboardController.dismiss();
                     setShowCapacityPicker((prev) => !prev);
                   }}
-                  className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+                  className="flex-row items-center justify-between rounded-2xl border border-divider bg-surface px-4 py-3.5 shadow-card-subtle active:bg-surface-muted"
                 >
                   <AppView row className="items-center gap-3">
                     <Icon name="scalemass" size={20} tone="icon-subtle" />
@@ -1358,7 +1357,7 @@ function SetupVehicleForm({
                 </AppPressable>
 
                 {showCapacityPicker ? (
-                  <AppView className="mt-2 rounded-2xl border border-border bg-card p-2 shadow-md">
+                  <AppView className="mt-2 rounded-2xl border border-divider bg-surface p-2 shadow-card-elevated">
                     {capacityOptions.map((cap) => (
                       <AppPressable
                         key={cap.value}
@@ -1367,15 +1366,13 @@ function SetupVehicleForm({
                           setShowCapacityPicker(false);
                         }}
                         className={`flex-row items-center justify-between rounded-xl px-3 py-2.5 ${
-                          capacityKg === cap.value
-                            ? 'bg-[#FF5722]/10'
-                            : 'active:bg-neutral-100 dark:active:bg-neutral-800'
+                          capacityKg === cap.value ? 'bg-brand-soft' : 'active:bg-surface-muted'
                         }`}
                       >
                         <AppText
                           className={`text-[14px] ${
                             capacityKg === cap.value
-                              ? 'font-bold text-[#FF5722]'
+                              ? 'font-bold text-brand-strong'
                               : 'font-medium text-foreground'
                           }`}
                         >
@@ -1585,10 +1582,10 @@ function VerifiedRtoPill({ text }: { text: string }) {
   return (
     <AppView
       row
-      className="items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5"
+      className="items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-3.5 py-2.5"
     >
-      <Icon name="checkmark.seal.fill" size={17} color="#059669" />
-      <AppText className="flex-1 text-[12px] font-semibold leading-[17px] text-emerald-700 dark:text-emerald-400">
+      <Icon name="checkmark.seal.fill" size={17} tone="success" />
+      <AppText className="flex-1 text-[12px] font-semibold leading-[17px] text-success">
         {text}
       </AppText>
     </AppView>
@@ -1610,10 +1607,10 @@ function FormSection({
   children: React.ReactNode;
 }) {
   return (
-    <AppView className="gap-4 rounded-[24px] border border-border/80 bg-card p-4 shadow-sm">
+    <AppView className="gap-4 rounded-[24px] border border-divider bg-surface p-4 shadow-card-subtle">
       <AppView row className="items-start gap-3">
-        <AppView className="size-7 items-center justify-center rounded-full bg-foreground">
-          <AppText className="text-[13px] font-extrabold text-background">{step}</AppText>
+        <AppView className="size-7 items-center justify-center rounded-full bg-brand">
+          <AppText className="text-[13px] font-extrabold text-brand-foreground">{step}</AppText>
         </AppView>
         <AppView className="flex-1 pt-0.5">
           <AppText
@@ -1655,7 +1652,7 @@ function OwnerOption({
       accessibilityState={{ checked: selected }}
       className={cn(
         'flex-row items-center gap-3 rounded-2xl border p-3.5',
-        selected ? 'border-brand bg-brand/5' : 'border-border bg-surface',
+        selected ? 'border-brand bg-brand-soft' : 'border-divider bg-surface',
       )}
     >
       <AppView
@@ -1668,14 +1665,7 @@ function OwnerOption({
         <AppText className="text-[15px] font-bold text-foreground">{title}</AppText>
         <AppText className="text-[12px] text-muted">{detail}</AppText>
       </AppView>
-      <AppView
-        className={cn(
-          'size-5 items-center justify-center rounded-full border-2',
-          selected ? 'border-brand' : 'border-border-strong',
-        )}
-      >
-        {selected ? <AppView className="size-2.5 rounded-full bg-brand" /> : null}
-      </AppView>
+      <RadioIndicator selected={selected} />
     </AppPressable>
   );
 }

@@ -38,6 +38,12 @@ export interface RateCardNightWindow {
   percent: number;
 }
 
+export interface RateCardCommissionBase {
+  included: string[];
+  excluded: string[];
+  neverDriver: string[];
+}
+
 export interface RateCardDetailItem extends RateCardVehicleRate {
   distanceSlabs: RateCardDistanceSlab[];
   extraStopFee: number | null;
@@ -46,12 +52,28 @@ export interface RateCardDetailItem extends RateCardVehicleRate {
   priorityPercent: number | null;
   cancellationCompPerKm: number | null;
   commissionFreeComponents: string[];
+  commissionBase: RateCardCommissionBase | null;
   cardVersion: number | null;
   effectiveFrom: string | null;
 }
 
+export type TripOutcomeCancelledBy = 'DRIVER' | 'CUSTOMER' | 'ADMIN' | 'SYSTEM';
+
+export interface TripOutcomeDetail extends TripOutcome {
+  orderId: string | null;
+  cancelledBy: TripOutcomeCancelledBy | null;
+  distanceKm: number | null;
+  netAmount: number | null;
+}
+
 export interface DriverRateCard extends RateCard {
   rates: RateCardDetailItem[];
+}
+
+function toOptionalNumber(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
 }
 
 /**
@@ -143,6 +165,7 @@ export const earningsApi = {
       totalEarnings,
       tripEarnings,
       incentives,
+      referralEarnings,
       cashCollected: Math.max(0, Number(summary.cash_collected) || 0),
       paidToFleet: Math.max(0, Number(summary.paid_to_fleet ?? 0) || 0),
       priorityEarnings:
@@ -176,31 +199,45 @@ export const earningsApi = {
             percent: Number(item.night.percent) || 0,
           }
         : null;
-      const priorityPercent = item.priority_percent != null ? Number(item.priority_percent) : null;
+      const priorityPercent = toOptionalNumber(item.priority_percent);
+      const commissionBase: RateCardCommissionBase | null = item.commission_base
+        ? {
+            included: Array.isArray(item.commission_base.included)
+              ? item.commission_base.included.map(String)
+              : [],
+            excluded: Array.isArray(item.commission_base.excluded)
+              ? item.commission_base.excluded.map(String)
+              : [],
+            neverDriver: Array.isArray(item.commission_base.never_driver)
+              ? item.commission_base.never_driver.map(String)
+              : [],
+          }
+        : null;
       return {
         vehicleTypeCode: String(item.vehicle_type_code ?? ''),
         vehicleTypeName: String(item.vehicle_type ?? item.vehicle_type_code ?? ''),
         baseFare: Number(item.base_fare ?? 0) || 0,
         baseDistanceKm: Number(item.km_included_in_base ?? 0) || 0,
         perKmRate: distanceSlabs[0]?.perKm ?? 0,
+        perMinuteRate: toOptionalNumber(item.per_minute),
         minimumFare: Number(item.minimum_fare ?? 0) || 0,
         freeWaitingMinutes: Number(item.waiting?.free_minutes ?? 0) || 0,
         waitingRatePerMinute: Number(item.waiting?.per_minute ?? 0) || 0,
-        commissionPercent: item.commission_percent != null ? Number(item.commission_percent) : null,
+        commissionPercent: toOptionalNumber(item.commission_percent),
         nightMultiplier: night ? night.percent : null,
         priorityFee: priorityPercent,
+        gstPercent: toOptionalNumber(item.gst_percent),
+        handlingFee: toOptionalNumber(item.handling_fee),
         distanceSlabs,
-        extraStopFee: item.extra_stop_fee != null ? Number(item.extra_stop_fee) : null,
+        extraStopFee: toOptionalNumber(item.extra_stop_fee),
         night,
         priorityPercent,
-        cancellationCompPerKm:
-          item.cancellation?.driver_compensation_per_km != null
-            ? Number(item.cancellation.driver_compensation_per_km)
-            : null,
+        cancellationCompPerKm: toOptionalNumber(item.cancellation?.driver_compensation_per_km),
         commissionFreeComponents: Array.isArray(item.commission_free_components)
           ? item.commission_free_components.map(String)
           : [],
-        cardVersion: item.card_version != null ? Number(item.card_version) : null,
+        commissionBase,
+        cardVersion: toOptionalNumber(item.card_version),
         effectiveFrom: item.effective_from ? String(item.effective_from) : null,
       };
     });
@@ -239,15 +276,15 @@ export const earningsApi = {
   getOrderWallet: async (orderId: string, signal?: AbortSignal): Promise<OrderWallet> => {
     const res = await request<any>({ url: `/wallet/orders/${orderId}`, signal });
     return {
-      ownerType: res.wallet_owner_type,
-      netAmount: Number(res.net_amount),
+      ownerType: res.wallet_owner_type === 'FLEET' ? 'FLEET' : 'DRIVER',
+      netAmount: Number(res.net_amount) || 0,
       // False while the order's ledger entries are still being written.
       complete: Boolean(res.complete),
-      entries: (res.entries as any[]).map((entry, index) => ({
+      entries: ((res.entries ?? []) as any[]).map((entry, index) => ({
         id: `${entry.kind}-${index}`,
-        kind: entry.kind as string,
-        amount: Number(entry.amount),
-        createdAt: entry.created_at as string,
+        kind: String(entry.kind),
+        amount: Number(entry.amount) || 0,
+        createdAt: String(entry.created_at),
       })),
     };
   },
@@ -357,7 +394,7 @@ export const earningsApi = {
     from: string,
     to: string,
     signal?: AbortSignal,
-  ): Promise<TripOutcome[]> => {
+  ): Promise<TripOutcomeDetail[]> => {
     const items: any[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < MAX_OUTCOME_PAGES; page++) {
@@ -372,13 +409,17 @@ export const earningsApi = {
     }
     return items.map((item) => ({
       id: String(item.trip_id ?? item.offer_id ?? `${item.order_id}-${item.ended_at}`),
+      orderId: item.order_id ? String(item.order_id) : null,
       orderNumber: String(item.order_number),
       kind,
       result: item.result ?? null,
+      cancelledBy: (item.cancelled_by ?? null) as TripOutcomeCancelledBy | null,
       reason: item.cancel_reason ?? null,
       endedAt: item.ended_at,
       pickupLabel: item.pickup_label,
       dropLabel: item.drop_label,
+      distanceKm: toOptionalNumber(item.distance_km),
+      netAmount: toOptionalNumber(item.net_amount),
     }));
   },
 };

@@ -11,8 +11,11 @@ import {
   AppText,
   AppView,
   Button,
+  EmptyState,
   Icon,
   OtpInput,
+  SectionLabel,
+  StatusTag,
   TextField,
   type IconName,
 } from '@/components/ui';
@@ -361,16 +364,16 @@ export function DeleteAccountScreen() {
         contentContainerClassName="gap-5 px-5 pt-5"
       >
         {/* Warning header banner */}
-        <AppView className="rounded-3xl border border-danger/25 bg-danger/5 p-4">
+        <AppView className="rounded-3xl border border-danger-border bg-danger-soft p-4">
           <AppView row className="items-start gap-3">
             <AppView className="mt-0.5 size-10 items-center justify-center rounded-2xl bg-danger/15">
               <Icon name="exclamationmark.triangle.fill" size={20} tone="danger" />
             </AppView>
             <AppView className="flex-1 gap-1">
-              <AppText className="text-[15px] font-bold text-foreground">
+              <AppText className="text-label-md font-bold text-foreground">
                 Before you close your account
               </AppText>
-              <AppText className="text-[13px] leading-5 text-muted">{t('delete.subtitle')}</AppText>
+              <AppText className="text-paragraph-sm text-muted">{t('delete.subtitle')}</AppText>
             </AppView>
           </AppView>
         </AppView>
@@ -378,29 +381,24 @@ export function DeleteAccountScreen() {
         {statusQuery.isLoading ? (
           <AppView className="items-center justify-center gap-3 py-12">
             <AppSpinner size="large" />
-            <AppText className="text-[13px] text-muted">{t('common.loading')}</AppText>
+            <AppText className="text-paragraph-sm text-muted">{t('common.loading')}</AppText>
           </AppView>
         ) : statusQuery.isError ? (
-          <AppView className="items-center gap-3 rounded-3xl border border-border bg-card p-6">
-            <Icon name="wifi.slash" size={28} tone="muted" />
-            <AppText className="text-center text-[14px] text-muted">
-              {getErrorMessage(statusQuery.error)}
-            </AppText>
-            <Button
-              label={t('common.retry')}
-              variant="outline"
-              size="md"
-              onPress={() => void statusQuery.refetch()}
-            />
-          </AppView>
+          <EmptyState
+            icon="wifi.slash"
+            title="Could not check eligibility"
+            description={getErrorMessage(statusQuery.error)}
+            actionLabel={t('common.retry')}
+            onAction={() => void statusQuery.refetch()}
+          />
         ) : status && !status.canDelete ? (
           /* Blocked state — actionable cards for every partner/fleet blocker */
           <AppView className="gap-3.5">
             <AppView className="px-1">
-              <AppText className="text-[16px] font-extrabold text-foreground">
+              <SectionLabel className="mb-1 text-label-md text-foreground">
                 {t('delete.cannotDeleteTitle')}
-              </AppText>
-              <AppText className="mt-0.5 text-[13px] text-muted">
+              </SectionLabel>
+              <AppText className="text-paragraph-sm text-muted">
                 Resolve each item below, then pull down or tap Re-check eligibility.
               </AppText>
             </AppView>
@@ -410,25 +408,19 @@ export function DeleteAccountScreen() {
               return (
                 <AppView
                   key={`${blocker.code}-${index}`}
-                  className="gap-3 rounded-3xl border border-border bg-card p-4 shadow-sm"
+                  className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle"
                 >
                   <AppView row className="items-start gap-3">
-                    <AppView className="size-10 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15">
-                      <Icon name={item.icon} size={18} color="#d97706" />
+                    <AppView className="size-10 shrink-0 items-center justify-center rounded-2xl bg-warning-soft">
+                      <Icon name={item.icon} size={18} tone="warning" />
                     </AppView>
                     <AppView className="min-w-0 flex-1 gap-1">
-                      <AppText className="text-[15px] font-bold text-foreground">
+                      <AppText className="text-label-md font-bold text-foreground">
                         {item.title}
                       </AppText>
-                      <AppText className="text-[13px] leading-5 text-muted">
-                        {item.description}
-                      </AppText>
+                      <AppText className="text-paragraph-sm text-muted">{item.description}</AppText>
                       {item.detailBadge ? (
-                        <AppView className="mt-1 self-start rounded-full bg-surface-muted px-2.5 py-1">
-                          <AppText className="text-[12px] font-semibold text-foreground-secondary">
-                            {item.detailBadge}
-                          </AppText>
-                        </AppView>
+                        <StatusTag label={item.detailBadge} tone="neutral" className="mt-1" />
                       ) : null}
                     </AppView>
                   </AppView>
@@ -459,20 +451,20 @@ export function DeleteAccountScreen() {
         ) : status && status.canDelete ? (
           /* Eligible state */
           <AppView className="gap-5">
-            <AppView className="rounded-3xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+            <AppView className="rounded-3xl border border-success/25 bg-success-soft p-4">
               <AppView row className="items-start gap-3">
-                <AppView className="mt-0.5 size-9 items-center justify-center rounded-xl bg-emerald-500/20">
-                  <Icon name="checkmark.circle.fill" size={18} color="#059669" />
+                <AppView className="mt-0.5 size-9 items-center justify-center rounded-xl bg-success/15">
+                  <Icon name="checkmark.circle.fill" size={18} tone="success" />
                 </AppView>
                 <AppView className="flex-1 gap-1">
-                  <AppText className="text-[15px] font-bold text-foreground">
+                  <AppText className="text-label-md font-bold text-foreground">
                     {t('delete.readyTitle')}
                   </AppText>
-                  <AppText className="text-[13px] leading-5 text-foreground-secondary">
+                  <AppText className="text-paragraph-sm text-foreground-secondary">
                     {t('delete.readyBody')}
                   </AppText>
                   {status.gracePeriodDays && status.gracePeriodDays > 0 ? (
-                    <AppText className="mt-1 text-[12px] leading-4 text-muted">
+                    <AppText className="mt-1 text-paragraph-xs text-muted">
                       {`Grace period: ${status.gracePeriodDays} days. You will be signed out of all devices immediately, and signing back in within ${status.gracePeriodDays} days cancels deletion.`}
                     </AppText>
                   ) : null}
@@ -482,10 +474,10 @@ export function DeleteAccountScreen() {
 
             {/* Small wallet balance notice */}
             {status.walletBalance != null && status.walletBalance > 0 ? (
-              <AppView className="gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <AppView className="gap-3 rounded-2xl border border-warning/30 bg-warning-soft p-4">
                 <AppView row className="items-start gap-2.5">
-                  <Icon name="info.circle" size={18} color="#b45309" />
-                  <AppText className="flex-1 text-[13px] leading-5 text-foreground">
+                  <Icon name="info.circle" size={18} tone="warning" />
+                  <AppText className="flex-1 text-paragraph-sm text-foreground">
                     {t('delete.pendingSettlementNote', {
                       amount: formatRupees(status.walletBalance),
                     })}
@@ -510,7 +502,7 @@ export function DeleteAccountScreen() {
                         <Icon name="checkmark" size={12} tone="brand-foreground" />
                       ) : null}
                     </AppView>
-                    <AppText className="flex-1 text-[13px] font-medium text-foreground">
+                    <AppText className="flex-1 text-paragraph-sm font-medium text-foreground">
                       {`I understand my remaining ${formatRupees(status.walletBalance)} balance will be forfeited on closure.`}
                     </AppText>
                   </AppPressable>
@@ -530,7 +522,7 @@ export function DeleteAccountScreen() {
               textAlignVertical="top"
               maxLength={500}
               editable={!confirmDeletion.isPending}
-              inputClassName="min-h-[84px] text-[14px]"
+              inputClassName="min-h-[84px] text-paragraph-sm"
             />
 
             {!otpChallenge ? (
@@ -544,12 +536,12 @@ export function DeleteAccountScreen() {
               />
             ) : (
               /* Step 2: OTP verification + destructive final confirmation */
-              <AppView className="gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm">
+              <AppView className="gap-4 rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
                 <AppView className="gap-1">
-                  <AppText className="text-[16px] font-bold text-foreground">
+                  <AppText className="text-label-md font-bold text-foreground">
                     Enter verification code
                   </AppText>
-                  <AppText className="text-[13px] leading-5 text-muted">
+                  <AppText className="text-paragraph-sm text-muted">
                     {otpChallenge.phoneMasked
                       ? t('auth.otpSubtitle', {
                           length: otpLength,
@@ -569,21 +561,21 @@ export function DeleteAccountScreen() {
                 />
 
                 {otpError ? (
-                  <AppText className="text-center text-[13px] font-medium text-danger">
+                  <AppText className="text-center text-label-sm font-medium text-danger">
                     {otpError}
                   </AppText>
                 ) : null}
 
                 <AppView row className="items-center justify-center gap-1.5">
                   {resendSeconds > 0 ? (
-                    <AppText className="text-[12px] font-semibold text-muted">
+                    <AppText className="text-label-xs font-semibold text-muted">
                       {t('auth.resendIn', {
                         seconds: String(resendSeconds).padStart(2, '0'),
                       })}
                     </AppText>
                   ) : (
                     <AppPressable onPress={handleSendOtp} disabled={requestOtp.isPending}>
-                      <AppText className="text-[13px] font-bold text-brand underline">
+                      <AppText className="text-label-sm font-bold text-brand underline">
                         {t('auth.resendNow')}
                       </AppText>
                     </AppPressable>

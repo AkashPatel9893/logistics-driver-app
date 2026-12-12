@@ -7,7 +7,12 @@ import { onboardingApi } from '@/lib/api/onboarding';
 import { goBack } from '@/lib/go-back';
 import { queryKeys } from '@/lib/queries/keys';
 
-import { buildRegistrationSteps, isStepDone, snapshotFromStatus } from './registration-steps';
+import {
+  buildRegistrationSteps,
+  isStepBlocking,
+  isStepDone,
+  snapshotFromStatus,
+} from './registration-steps';
 import { fetchDriverDocuments, fetchFleetAssignedVehicle } from './use-registration';
 import { useRegistrationStore } from './use-registration-store';
 
@@ -95,7 +100,8 @@ export async function goToNextStep(
     );
     const steps = isOwner ? allSteps.filter((s) => FLEET_STEP_IDS.includes(s.id)) : allSteps;
     const index = steps.findIndex((s) => s.id === currentStepId);
-    const pending = (s: (typeof steps)[number]) => s.id !== currentStepId && !isStepDone(s.state);
+    const pending = (s: (typeof steps)[number]) =>
+      s.id !== currentStepId && isStepBlocking(s) && !isStepDone(s.state);
     const next =
       steps.slice(index + 1).find(pending) ?? steps.slice(0, Math.max(index, 0)).find(pending);
     if (next) {

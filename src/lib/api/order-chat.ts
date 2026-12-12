@@ -145,16 +145,35 @@ export function mergeOrderMessages(
   });
 }
 
+export interface FetchOrderMessagesOptions {
+  before?: string | null;
+  after?: string | null;
+  limit?: number;
+  signal?: AbortSignal;
+}
+
 /** Fetches a page of order chat messages (`GET /orders/{orderId}/chat/messages`). */
 export async function fetchOrderMessages(
   orderId: string,
-  before?: string | null,
-  signal?: AbortSignal,
+  options?: string | FetchOrderMessagesOptions | null,
+  signalArg?: AbortSignal,
 ): Promise<OrderChatPage> {
+  const normalized: FetchOrderMessagesOptions =
+    typeof options === 'string' ? { before: options } : (options ?? {});
+  const params: Record<string, string | number> = {};
+  if (normalized.before) params.before = normalized.before;
+  if (normalized.after) params.after = normalized.after;
+  if (
+    typeof normalized.limit === 'number' &&
+    Number.isFinite(normalized.limit) &&
+    normalized.limit >= 1
+  ) {
+    params.limit = Math.min(100, Math.round(normalized.limit));
+  }
   const res = await request<RawOrderChatHistory>({
     url: `/orders/${orderId}/chat/messages`,
-    params: before ? { before } : undefined,
-    signal,
+    params: Object.keys(params).length > 0 ? params : undefined,
+    signal: signalArg ?? normalized.signal,
   });
   return mapOrderChatPage(orderId, res);
 }

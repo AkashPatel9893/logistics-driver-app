@@ -24,7 +24,7 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
           KeyboardController.dismiss();
           setOpen((prev) => !prev);
         }}
-        className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800"
+        className="flex-row items-center justify-between rounded-2xl border border-divider bg-surface px-4 py-3.5 shadow-card-subtle active:bg-surface-muted"
       >
         <AppView row className="items-center gap-3">
           <Icon name="briefcase" size={20} tone="icon-subtle" />
@@ -36,7 +36,7 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
       </AppPressable>
 
       {open ? (
-        <AppView className="mt-2 rounded-2xl border border-border bg-card p-2 shadow-md">
+        <AppView className="mt-2 rounded-2xl border border-divider bg-surface p-2 shadow-card-elevated">
           {COMPANY_TYPES.map((type) => (
             <AppPressable
               key={type}
@@ -45,14 +45,12 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
                 setOpen(false);
               }}
               className={`flex-row items-center justify-between rounded-xl px-3 py-2.5 ${
-                value === type
-                  ? 'bg-[#FF5722]/10'
-                  : 'active:bg-neutral-100 dark:active:bg-neutral-800'
+                value === type ? 'bg-brand-soft' : 'active:bg-surface-muted'
               }`}
             >
               <AppText
                 className={`text-[14px] ${
-                  value === type ? 'font-bold text-[#FF5722]' : 'font-medium text-foreground'
+                  value === type ? 'font-bold text-brand-strong' : 'font-medium text-foreground'
                 }`}
               >
                 {type}

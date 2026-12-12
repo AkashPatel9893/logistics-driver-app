@@ -28,14 +28,12 @@ export function RoleSwitcher({
         accessibilityState={{ selected: isDriver, disabled: locked }}
         accessibilityLabel="Driver mode"
         className={`flex-1 items-center justify-center rounded-full py-2.5 transition-colors ${
-          isDriver
-            ? 'bg-[#FF5722] shadow-sm'
-            : 'border border-border/80 bg-[#F3ECE6] dark:bg-neutral-800'
+          isDriver ? 'bg-brand shadow-card-subtle' : 'border border-divider bg-surface-muted'
         }`}
       >
         <AppText
           className={`text-[14px] font-bold ${
-            isDriver ? 'text-white' : 'text-foreground-secondary dark:text-neutral-300'
+            isDriver ? 'text-brand-foreground' : 'text-foreground-secondary'
           }`}
         >
           Driver
@@ -50,14 +48,12 @@ export function RoleSwitcher({
         accessibilityState={{ selected: !isDriver, disabled: locked }}
         accessibilityLabel="Fleet Owner mode"
         className={`flex-1 items-center justify-center rounded-full py-2.5 transition-colors ${
-          !isDriver
-            ? 'bg-[#FF5722] shadow-sm'
-            : 'border border-border/80 bg-[#F3ECE6] dark:bg-neutral-800'
+          !isDriver ? 'bg-brand shadow-card-subtle' : 'border border-divider bg-surface-muted'
         }`}
       >
         <AppText
           className={`text-[14px] font-bold ${
-            !isDriver ? 'text-white' : 'text-foreground-secondary dark:text-neutral-300'
+            !isDriver ? 'text-brand-foreground' : 'text-foreground-secondary'
           }`}
         >
           Fleet Owner

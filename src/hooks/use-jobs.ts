@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { clearJobCache, jobsApi } from '@/lib/api/jobs';
-import type { ChatMessage, DriverJob, JobOffer, VerifyStopInput } from '@/lib/api/models';
+import type { DriverJob, JobOffer, VerifyStopInput } from '@/lib/api/models';
 import { queryKeys } from '@/lib/queries/keys';
 import {
   isOfferStreamLive,
@@ -206,36 +206,5 @@ export function usePaymentQr(jobId: string | undefined) {
     enabled: Boolean(jobId),
     staleTime: Infinity,
     gcTime: 0,
-  });
-}
-
-export function useMessages(jobId: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.messages(jobId ?? ''),
-    queryFn: ({ signal }) => jobsApi.getMessages(jobId!, signal),
-    enabled: Boolean(jobId),
-  });
-}
-
-export function useSendMessage(jobId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (text: string) => jobsApi.sendMessage(jobId, text),
-    onSuccess: (message) =>
-      queryClient.setQueryData<ChatMessage[]>(queryKeys.messages(jobId), (list) =>
-        list ? [...list, message] : [message],
-      ),
-  });
-}
-
-export function useMarkMessagesRead(jobId: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (messageId: string) => jobsApi.markMessagesRead(jobId!, messageId),
-    onSuccess: (unread) => {
-      queryClient.setQueryData<DriverJob | null>(queryKeys.activeJob, (job) =>
-        job ? { ...job, unreadMessages: unread } : job,
-      );
-    },
   });
 }

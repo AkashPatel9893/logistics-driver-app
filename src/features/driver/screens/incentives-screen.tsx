@@ -3,17 +3,26 @@ import { useState } from 'react';
 import {
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
   AppText,
   AppView,
-  Button,
+  EmptyState,
   Icon,
+  SectionLabel,
   SegmentedControl,
+  SkeletonCardList,
+  StatusTag,
+  type StatusTagTone,
 } from '@/components/ui';
 import { useEarnings } from '@/hooks/use-earnings';
 import { useIncentives } from '@/hooks/use-incentives';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import type { Incentive, IncentiveType } from '@/lib/api/incentives';
+import type {
+  Incentive,
+  IncentiveClaim,
+  IncentiveTier,
+  IncentiveType,
+  IncentiveUnit,
+} from '@/lib/api/incentives';
 import { formatRupees, formatShortDate } from '@/lib/format';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
@@ -24,19 +33,24 @@ const TABS = [
   { value: 'BONUS', label: 'Bonus' },
 ] as const satisfies readonly { value: IncentiveType; label: string }[];
 
-const STATUS_LABEL: Record<Incentive['status'], string> = {
-  ACTIVE: 'In progress',
-  ACHIEVED: 'Achieved',
-  EXPIRED: 'Ended',
-  UPCOMING: 'Starts soon',
+const STATUS_BADGE: Record<Incentive['status'], { label: string; tone: StatusTagTone }> = {
+  ACTIVE: { label: 'In progress', tone: 'brand' },
+  ACHIEVED: { label: 'Achieved', tone: 'success' },
+  EXPIRED: { label: 'Ended', tone: 'neutral' },
+  UPCOMING: { label: 'Starts soon', tone: 'warning' },
 };
 
-const CLAIM_LABEL: Record<string, string> = {
-  PENDING: 'Under review',
-  APPROVED: 'Approved',
-  REJECTED: 'Not paid',
-  CAPPED: 'Partially paid',
-  CREDITED: 'Paid to wallet',
+const CLAIM_BADGE: Record<string, { label: string; tone: StatusTagTone }> = {
+  PENDING: { label: 'Under review', tone: 'warning' },
+  APPROVED: { label: 'Approved', tone: 'success' },
+  REJECTED: { label: 'Not paid', tone: 'danger' },
+  CAPPED: { label: 'Partially paid', tone: 'brand' },
+  CREDITED: { label: 'Paid to wallet', tone: 'success' },
+};
+
+const CLAIM_NOTE_COPY: Record<string, string> = {
+  STACKING: 'A higher overlapping incentive programme already paid out for this period.',
+  CAP_REACHED: 'Daily or weekly incentive payout cap was reached for this period.',
 };
 
 function formatProgress({ current, target, unit }: Incentive['progress']): string {
@@ -44,56 +58,132 @@ function formatProgress({ current, target, unit }: Incentive['progress']): strin
   return `${current} of ${target} ${target === 1 ? 'trip' : 'trips'}`;
 }
 
-function IncentiveCard({ incentive }: { incentive: Incentive }) {
-  const { current, target } = incentive.progress;
-  const ratio = target > 0 ? Math.min(current / target, 1) : 0;
-  const achieved = incentive.status === 'ACHIEVED';
+function formatTierTarget(target: number, unit: IncentiveUnit): string {
+  if (unit === 'EARNINGS') return formatRupees(target);
+  return `${target} ${target === 1 ? 'trip' : 'trips'}`;
+}
+
+function formatClaimNote(note: string): string {
+  return CLAIM_NOTE_COPY[note] ?? note;
+}
+
+function TierChip({
+  tier,
+  unit,
+  isNext,
+}: {
+  tier: IncentiveTier;
+  unit: IncentiveUnit;
+  isNext: boolean;
+}) {
+  const containerClass = tier.reached
+    ? 'border-success/30 bg-success-soft'
+    : isNext
+      ? 'border-brand bg-brand-soft'
+      : 'border-divider bg-surface-muted';
+  const textClass = tier.reached ? 'text-success' : isNext ? 'text-brand-strong' : 'text-muted';
+
   return (
-    <AppView className="gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
+    <AppView
+      row
+      className={`items-center gap-1.5 rounded-full border px-3 py-1.5 ${containerClass}`}
+    >
+      {tier.reached ? <Icon name="checkmark.circle.fill" size={14} tone="success" /> : null}
+      <AppText className={`text-label-xs font-bold tabular-nums ${textClass}`}>
+        {formatTierTarget(tier.target, unit)} · {formatRupees(tier.rewardAmount)}
+      </AppText>
+    </AppView>
+  );
+}
+
+function IncentiveCard({ incentive }: { incentive: Incentive }) {
+  const { current, target, unit } = incentive.progress;
+  const tiers = incentive.tiers;
+  const hasMultipleTiers = tiers.length > 1;
+  const maxTarget = hasMultipleTiers ? tiers[tiers.length - 1].target : target;
+  const ratio = maxTarget > 0 ? Math.min(current / maxTarget, 1) : 0;
+  const achieved = incentive.status === 'ACHIEVED';
+  const badge = STATUS_BADGE[incentive.status];
+  const nextTierIdx = tiers.findIndex((tier) => !tier.reached);
+
+  const periodRange = `${formatShortDate(incentive.startsAt)} – ${formatShortDate(incentive.endsAt)}`;
+  const programRange =
+    incentive.programStartsAt && incentive.programEndsAt
+      ? `${formatShortDate(incentive.programStartsAt)} – ${formatShortDate(incentive.programEndsAt)}`
+      : null;
+  const showProgramSchedule = Boolean(programRange && programRange !== periodRange);
+
+  return (
+    <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
       <AppView row className="items-start justify-between gap-3">
-        <AppView className="flex-1">
-          <AppText className="text-[15px] font-extrabold text-foreground">
+        <AppView className="min-w-0 flex-1">
+          <AppText className="text-label-md font-extrabold text-foreground">
             {incentive.title}
           </AppText>
-          <AppText className="mt-0.5 text-[12px] text-muted">
-            {formatShortDate(incentive.startsAt)} – {formatShortDate(incentive.endsAt)}
-          </AppText>
-        </AppView>
-        <AppView className="items-end">
-          <AppText className="text-[18px] font-black text-brand">
-            {formatRupees(incentive.rewardAmount)}
-          </AppText>
-          <AppView
-            className={`rounded-full px-2 py-0.5 ${achieved ? 'bg-emerald-500/15' : 'bg-surface-muted'}`}
-          >
-            <AppText
-              className={`text-[10px] font-bold ${achieved ? 'text-emerald-700' : 'text-muted'}`}
-            >
-              {STATUS_LABEL[incentive.status]}
+          <AppText className="mt-0.5 text-label-xs text-muted">{periodRange}</AppText>
+          {showProgramSchedule && programRange ? (
+            <AppText className="mt-0.5 text-label-xs text-subtle">
+              Programme runs {programRange}
             </AppText>
-          </AppView>
+          ) : null}
+        </AppView>
+        <AppView className="items-end gap-1.5">
+          <AppText className="text-heading-xs font-black tabular-nums text-brand">
+            {hasMultipleTiers
+              ? `Up to ${formatRupees(incentive.rewardAmount)}`
+              : formatRupees(incentive.rewardAmount)}
+          </AppText>
+          <StatusTag label={badge.label} tone={badge.tone} />
         </AppView>
       </AppView>
+
       {incentive.description ? (
-        <AppText className="text-[13px] leading-5 text-muted">{incentive.description}</AppText>
+        <AppText className="text-paragraph-sm text-muted">{incentive.description}</AppText>
       ) : null}
-      {target > 0 ? (
-        <AppView className="gap-1.5">
-          <AppView className="h-2 overflow-hidden rounded-full bg-surface-muted">
+
+      {maxTarget > 0 ? (
+        <AppView className="gap-2">
+          <AppView className="h-2.5 overflow-hidden rounded-full bg-surface-muted">
             <AppView
-              className={`h-2 rounded-full ${achieved ? 'bg-emerald-500' : 'bg-brand'}`}
+              className={`h-2.5 rounded-full ${achieved ? 'bg-success' : 'bg-brand'}`}
               style={{ width: `${Math.round(ratio * 100)}%` }}
             />
           </AppView>
-          <AppText className="text-[12px] font-semibold text-foreground-secondary">
-            {formatProgress(incentive.progress)}
-          </AppText>
+          <AppView row className="items-center justify-between gap-2">
+            <AppText className="text-label-xs font-semibold tabular-nums text-foreground-secondary">
+              {hasMultipleTiers && !achieved
+                ? `Next milestone: ${formatProgress(incentive.progress)}`
+                : formatProgress(incentive.progress)}
+            </AppText>
+            <AppText className="text-label-xs font-bold tabular-nums text-muted">
+              {Math.round(ratio * 100)}%
+            </AppText>
+          </AppView>
         </AppView>
       ) : null}
+
+      {tiers.length > 0 ? (
+        <AppView className="gap-2 border-t border-divider pt-3">
+          <AppText className="text-label-xs font-semibold text-muted">
+            {hasMultipleTiers ? 'Milestone tiers' : 'Target milestone'}
+          </AppText>
+          <AppView row className="flex-wrap gap-2">
+            {tiers.map((tier, index) => (
+              <TierChip
+                key={`${tier.target}-${tier.rewardAmount}-${index}`}
+                tier={tier}
+                unit={unit}
+                isNext={index === nextTierIdx}
+              />
+            ))}
+          </AppView>
+        </AppView>
+      ) : null}
+
       {incentive.conditions.length > 0 ? (
-        <AppView className="gap-1 border-t border-border/60 pt-3">
+        <AppView className="gap-1 border-t border-divider pt-3">
           {incentive.conditions.map((condition) => (
-            <AppText key={condition} className="text-[12px] text-muted">
+            <AppText key={condition} className="text-label-xs text-muted">
               • {condition}
             </AppText>
           ))}
@@ -103,16 +193,44 @@ function IncentiveCard({ incentive }: { incentive: Incentive }) {
   );
 }
 
-function EmptyState({ title, body }: { title: string; body: string }) {
+function ClaimCard({ claim }: { claim: IncentiveClaim }) {
+  const badge = CLAIM_BADGE[claim.status] ?? {
+    label: claim.status.replace(/_/g, ' '),
+    tone: 'neutral' as StatusTagTone,
+  };
+  const isCapOrWarning = claim.status === 'CAPPED' || claim.note === 'CAP_REACHED';
+
   return (
-    <AppView className="items-center rounded-3xl border border-dashed border-border bg-card p-8">
-      <AppView className="h-16 w-16 items-center justify-center rounded-2xl bg-brand/10">
-        <Icon name="gift.fill" size={30} tone="brand" />
+    <AppView className="gap-2.5 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
+      <AppView row className="items-start justify-between gap-3">
+        <AppView className="min-w-0 flex-1">
+          <AppText className="text-label-sm font-bold text-foreground">{claim.title}</AppText>
+          <AppText className="mt-0.5 text-label-xs text-muted">
+            {formatShortDate(claim.createdAt)}
+            {claim.tierTarget != null ? ` · Tier target ${claim.tierTarget}` : ''}
+          </AppText>
+        </AppView>
+        <AppView className="items-end gap-1.5">
+          <AppText className="text-label-md font-black tabular-nums text-foreground">
+            {formatRupees(claim.amount)}
+          </AppText>
+          <StatusTag label={badge.label} tone={badge.tone} />
+        </AppView>
       </AppView>
-      <AppText className="mt-4 text-center text-[16px] font-extrabold text-foreground">
-        {title}
-      </AppText>
-      <AppText className="mt-1 text-center text-[13px] leading-5 text-muted">{body}</AppText>
+
+      {claim.note ? (
+        <AppView
+          row
+          className={`items-start gap-2 rounded-xl px-3 py-2 ${isCapOrWarning ? 'bg-warning-soft' : 'bg-surface-muted'}`}
+        >
+          <Icon name="info.circle" size={14} tone={isCapOrWarning ? 'warning' : 'icon'} />
+          <AppText
+            className={`flex-1 text-label-xs ${isCapOrWarning ? 'font-medium text-warning' : 'text-muted'}`}
+          >
+            {formatClaimNote(claim.note)}
+          </AppText>
+        </AppView>
+      ) : null}
     </AppView>
   );
 }
@@ -139,39 +257,39 @@ export function IncentivesScreen() {
         contentContainerClassName="gap-4 px-5 pb-16 pt-4"
         showsVerticalScrollIndicator={false}
       >
-        <AppView className="rounded-3xl bg-neutral-950 p-5">
-          <AppText className="text-[13px] font-semibold text-neutral-400">
+        <AppView className="rounded-3xl bg-promo p-5 shadow-hero-card">
+          <AppText className="text-label-sm font-semibold text-brand-foreground/70">
             Incentives earned this month
           </AppText>
-          <AppText className="mt-1 text-[30px] font-black text-white">
+          <AppText className="mt-1 text-heading-lg font-black tabular-nums text-brand-foreground">
             {earnings.data ? formatRupees(earnings.data.incentives) : '—'}
           </AppText>
         </AppView>
 
         <SegmentedControl options={TABS} value={type} onChange={setType} />
 
-        {query.isLoading ? <AppSpinner /> : null}
+        {query.isLoading ? <SkeletonCardList count={2} withBody /> : null}
         {query.isError ? (
-          <AppView className="items-center gap-3">
-            <AppText className="text-center text-muted">Could not load incentives.</AppText>
-            <Button
-              label="Try again"
-              variant="outline"
-              size="sm"
-              onPress={() => void query.refetch()}
-            />
-          </AppView>
+          <EmptyState
+            icon="exclamationmark.circle.fill"
+            title="Could not load incentives"
+            description="Check your connection and try again."
+            actionLabel="Try again"
+            onAction={() => void query.refetch()}
+          />
         ) : null}
         {data && !data.available ? (
           <EmptyState
+            icon="gift.fill"
             title="Incentives are not available for now"
-            body="Check again after some time. New offers will show up here."
+            description="Check again after some time. New offers will show up here."
           />
         ) : null}
         {data?.available && data.programmes.length === 0 ? (
           <EmptyState
+            icon="gift.fill"
             title={`No ${type.toLowerCase()} incentives right now`}
-            body="When an offer is running for your city and vehicle, you will see your progress here."
+            description="When an offer is running for your city and vehicle, you will see your progress here."
           />
         ) : null}
         {data?.programmes.map((incentive) => (
@@ -179,27 +297,13 @@ export function IncentivesScreen() {
         ))}
 
         {data?.available && data.claims.length > 0 ? (
-          <AppView className="gap-2.5">
-            <AppText className="px-1 text-[15px] font-extrabold text-foreground">
-              Incentive payouts
-            </AppText>
-            {data.claims.map((claim) => (
-              <AppView
-                key={claim.id}
-                row
-                className="items-center justify-between rounded-2xl border border-border bg-card p-4"
-              >
-                <AppView className="flex-1">
-                  <AppText className="text-[14px] font-bold text-foreground">{claim.title}</AppText>
-                  <AppText className="text-[12px] text-muted">
-                    {formatShortDate(claim.createdAt)} · {CLAIM_LABEL[claim.status] ?? claim.status}
-                  </AppText>
-                </AppView>
-                <AppText className="text-[15px] font-black text-foreground">
-                  {formatRupees(claim.amount)}
-                </AppText>
-              </AppView>
-            ))}
+          <AppView className="mt-1">
+            <SectionLabel>Incentive payouts</SectionLabel>
+            <AppView className="gap-2.5">
+              {data.claims.map((claim) => (
+                <ClaimCard key={claim.id} claim={claim} />
+              ))}
+            </AppView>
           </AppView>
         ) : null}
       </AppScrollView>

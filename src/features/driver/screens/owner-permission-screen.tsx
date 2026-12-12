@@ -25,7 +25,7 @@ import { SetupScreenLayout } from '../components/setup-screen-layout';
 function DoneRow({ text }: { text: string }) {
   return (
     <AppView row className="items-center gap-2">
-      <Icon name="checkmark.circle.fill" size={18} color="#10b981" />
+      <Icon name="checkmark.circle.fill" size={18} tone="success" />
       <AppText className="text-[14px] font-semibold text-foreground">{text}</AppText>
     </AppView>
   );
@@ -138,7 +138,7 @@ export function OwnerPermissionScreen() {
           review your application.
         </AppText>
 
-        <AppView className="gap-3 rounded-2xl border border-border bg-card p-4">
+        <AppView className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
           <AppText className="text-[15px] font-bold text-foreground">
             1. Owner&apos;s letter (NOC)
           </AppText>
@@ -157,7 +157,7 @@ export function OwnerPermissionScreen() {
           )}
         </AppView>
 
-        <AppView className="gap-3 rounded-2xl border border-border bg-card p-4">
+        <AppView className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
           <AppText className="text-[15px] font-bold text-foreground">
             2. Code from the owner
           </AppText>
@@ -208,10 +208,10 @@ export function OwnerPermissionScreen() {
           {otpMessage ? (
             <AppView
               row
-              className="items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3"
+              className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
             >
-              <Icon name="exclamationmark.circle.fill" size={16} color="#dc2626" />
-              <AppText className="flex-1 text-[13px] font-medium text-error">{otpMessage}</AppText>
+              <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
+              <AppText className="flex-1 text-[13px] font-medium text-danger">{otpMessage}</AppText>
             </AppView>
           ) : null}
         </AppView>

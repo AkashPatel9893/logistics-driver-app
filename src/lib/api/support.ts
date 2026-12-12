@@ -13,6 +13,8 @@ export type TicketCategory =
   | 'EARNINGS'
   | 'OTHER';
 
+export type TicketPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+
 export type SupportSenderType = 'DRIVER' | 'CUSTOMER' | 'AGENT' | 'BOT' | 'SYSTEM' | string;
 
 export interface SupportTicket {
@@ -289,6 +291,7 @@ export const supportApi = {
     subject: string;
     description: string;
     orderId?: string | null;
+    priority?: TicketPriority;
   }): Promise<SupportTicket> =>
     mapTicket(
       await request<any>({
@@ -299,6 +302,7 @@ export const supportApi = {
           subject: input.subject.trim(),
           description: input.description.trim(),
           ...(input.orderId ? { order_id: input.orderId } : {}),
+          ...(input.priority ? { priority: input.priority } : {}),
         },
       }),
     ),

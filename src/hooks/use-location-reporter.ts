@@ -195,7 +195,7 @@ export function useLocationReporter(isOnline: boolean) {
 
       await startBackgroundLocation().catch((error: unknown) => {
         // e.g. Android refuses to start a foreground service from the background.
-        console.warn('[location] background updates not started', error);
+        if (__DEV__) console.warn('[location] background updates not started', error);
       });
     })();
 

@@ -1,18 +1,20 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Modal } from 'react-native';
+import { Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AppKeyboardAvoidingView,
+  ActionPill,
   AppPressable,
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
+  AppSheetModal,
   AppText,
   AppView,
   Button,
   Icon,
+  SectionLabel,
+  StatusTag,
   TextField,
 } from '@/components/ui';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
@@ -27,7 +29,10 @@ import {
   type Incident,
 } from '@/lib/api/safety';
 import { Alert } from '@/lib/app-alert';
+import { cn } from '@/lib/cn';
 import { formatDayTime } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
+import { BRAND_COLORS } from '@/theme/colors';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
@@ -60,37 +65,37 @@ function ActiveSosCard({
   const done = isIncidentTerminal(incident.status);
   return (
     <AppView
-      className={`rounded-3xl border p-4 ${
-        done ? 'border-border bg-surface' : 'border-danger-border bg-danger-soft'
-      }`}
+      className={cn(
+        'rounded-3xl border p-4 shadow-card-subtle',
+        done ? 'border-divider bg-surface' : 'border-danger-border bg-danger-soft',
+      )}
     >
       <AppView row className="items-center justify-between gap-2">
-        <AppView row className="items-center gap-2">
+        <AppView row className="min-w-0 flex-1 items-center gap-2">
           <Icon
             name={done ? 'checkmark.shield.fill' : 'exclamationmark.shield.fill'}
             size={18}
             tone={done ? 'success' : 'danger'}
           />
           <AppText
-            className={`text-[14px] font-extrabold ${done ? 'text-foreground' : 'text-danger'}`}
+            className={cn('text-label-sm font-extrabold', done ? 'text-foreground' : 'text-danger')}
           >
             {done ? 'SOS incident resolved' : 'Active SOS alert'}
           </AppText>
         </AppView>
 
-        <AppView className={`rounded-full px-2.5 py-1 ${done ? 'bg-success/15' : 'bg-danger/15'}`}>
-          <AppText className={`text-[11px] font-bold ${done ? 'text-success' : 'text-danger'}`}>
-            {incidentStatusLabel(incident.status)}
-          </AppText>
-        </AppView>
+        <StatusTag
+          label={incidentStatusLabel(incident.status)}
+          tone={done ? 'success' : 'danger'}
+        />
       </AppView>
 
-      <AppText className="mt-1.5 text-[12px] font-semibold text-foreground">
+      <AppText className="mt-1.5 text-label-xs font-semibold text-foreground">
         Reference {incident.number}
         {incident.createdAt ? ` · ${formatDayTime(incident.createdAt)}` : ''}
       </AppText>
 
-      <AppText className="mt-1 text-[12px] text-muted">
+      <AppText className="mt-1 text-paragraph-xs text-muted">
         {done
           ? incident.outcome
             ? `Outcome: ${incident.outcome}`
@@ -98,42 +103,35 @@ function ActiveSosCard({
           : 'Our safety team has been alerted and can track your trip location.'}
       </AppText>
 
-      <AppView row className="mt-3 gap-2.5">
+      <AppView row className="mt-3 gap-2">
         {!done ? (
-          <AppPressable
+          <ActionPill
+            label={`Call ${EMERGENCY_NUMBER}`}
+            icon="phone.fill"
+            variant="danger"
+            size="sm"
             onPress={onCallEmergency}
-            pressScale={0.96}
-            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-danger py-2.5"
-          >
-            <Icon name="phone.fill" size={14} tone="brand-foreground" />
-            <AppText className="text-[12px] font-bold text-brand-foreground">
-              Call {EMERGENCY_NUMBER}
-            </AppText>
-          </AppPressable>
+            className="flex-1"
+          />
         ) : null}
 
-        <AppPressable
+        <ActionPill
+          label="Status"
+          icon="arrow.clockwise"
+          variant="surface"
+          size="sm"
+          loading={refreshing}
           onPress={onRefresh}
-          disabled={refreshing}
-          pressScale={0.96}
-          className="flex-row items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2.5"
-        >
-          {refreshing ? (
-            <AppSpinner size="small" />
-          ) : (
-            <Icon name="arrow.clockwise" size={14} tone="foreground" />
-          )}
-          <AppText className="text-[12px] font-bold text-foreground">Status</AppText>
-        </AppPressable>
+        />
 
         {done ? (
-          <AppPressable
+          <ActionPill
+            label="Dismiss"
+            variant="muted"
+            size="sm"
             onPress={onDismiss}
-            pressScale={0.96}
-            className="flex-1 items-center justify-center rounded-xl border border-border bg-surface-muted py-2.5"
-          >
-            <AppText className="text-[12px] font-bold text-foreground">Dismiss</AppText>
-          </AppPressable>
+            className="flex-1"
+          />
         ) : null}
       </AppView>
     </AppView>
@@ -143,6 +141,7 @@ function ActiveSosCard({
 export function DriverSupportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { data: support, refetch } = useSupportInfo();
   const sos = useSos();
   // SOS is about a trip: riders always see it, a fleet owner only while driving one.
@@ -237,40 +236,39 @@ export function DriverSupportScreen() {
   };
 
   return (
-    <SetupScreenLayout title="Help & support" subtitle="Partner care and common questions">
+    <SetupScreenLayout title={t('support.title')} subtitle="Partner care and common questions">
       <AppScrollView
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerClassName="gap-4 px-5 pb-16 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 28 }}
+        contentContainerClassName="gap-4 px-5 pt-4"
         showsVerticalScrollIndicator={false}
       >
         {/* Prominent 24×7 Support Assistant Live Chat hero card */}
         <AppPressable
           onPress={openLiveChat}
           pressScale={0.98}
-          className="rounded-3xl border border-brand-border bg-brand-soft p-5 shadow-sm"
+          className="rounded-3xl border border-brand-border bg-brand-soft p-5 shadow-card-subtle"
         >
           <AppView row className="items-center gap-3.5">
-            <AppView className="h-12 w-12 items-center justify-center rounded-2xl bg-brand">
+            <AppView className="size-12 items-center justify-center rounded-2xl bg-brand">
               <Icon name="sparkles" size={22} tone="brand-foreground" />
             </AppView>
-            <AppView className="flex-1">
-              <AppView row className="items-center gap-2">
-                <AppText className="text-[16px] font-black text-foreground">
-                  24×7 Support Assistant
-                </AppText>
-              </AppView>
-              <AppText className="mt-0.5 text-[12px] text-muted">
-                Instant help for trips, earnings & KYC, or connect directly to our support team
+            <AppView className="min-w-0 flex-1">
+              <AppText className="text-label-md font-extrabold text-foreground">
+                {t('support.liveChatTitle')}
+              </AppText>
+              <AppText className="mt-0.5 text-paragraph-xs text-muted">
+                {t('support.liveChatSubtitle')}
               </AppText>
             </AppView>
           </AppView>
           <AppView
             row
-            className="mt-4 items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-sm"
+            className="mt-4 items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-card-subtle"
           >
             <Icon name="message.fill" size={16} tone="brand-foreground" />
-            <AppText className="text-[14px] font-extrabold text-brand-foreground">
-              Start live chat
+            <AppText className="text-label-sm font-bold text-brand-foreground">
+              {t('support.startLiveChat')}
             </AppText>
             <Icon name="arrow.right" size={15} tone="brand-foreground" />
           </AppView>
@@ -290,164 +288,182 @@ export function DriverSupportScreen() {
         <AppPressable
           onPress={() => router.push('/support-tickets')}
           pressScale={0.98}
-          className="flex-row items-center gap-3 rounded-2xl border border-border bg-surface p-4"
+          className="flex-row items-center gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
         >
-          <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-brand-soft">
+          <AppView className="size-10 items-center justify-center rounded-xl bg-brand-soft">
             <Icon name="doc.text.fill" size={18} tone="brand" />
           </AppView>
-          <AppView className="flex-1">
-            <AppText className="text-[14px] font-bold text-foreground">My tickets</AppText>
-            <AppText className="text-[12px] text-muted">
+          <AppView className="min-w-0 flex-1">
+            <AppText className="text-label-sm font-bold text-foreground">
+              {t('support.myTickets')}
+            </AppText>
+            <AppText className="mt-0.5 text-label-xs text-muted">
               Track open requests, reply live, or raise a new ticket
             </AppText>
           </AppView>
           <Icon name="chevron.right" size={16} tone="icon-subtle" />
         </AppPressable>
 
-        <AppView className="rounded-3xl border border-border bg-surface p-5 shadow-xs">
-          <AppText className="text-[16px] font-extrabold text-foreground">Partner care</AppText>
-          <AppText className="mt-0.5 text-[12px] text-muted">
-            {support ? `${support.phone} · ${support.email}` : 'Loading contact details…'}
-          </AppText>
-          <AppView row className="mt-4 gap-3">
-            <AppPressable
-              onPress={() => support && Linking.openURL(`tel:${support.phone}`)}
-              disabled={!support}
-              pressScale={0.96}
-              className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-sm"
-            >
-              <Icon name="phone.fill" size={16} tone="brand-foreground" />
-              <AppText className="text-[14px] font-bold text-brand-foreground">Call</AppText>
-            </AppPressable>
-            <AppPressable
-              onPress={() => support && Linking.openURL(`mailto:${support.email}`)}
-              disabled={!support}
-              pressScale={0.96}
-              className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-surface-muted py-3"
-            >
-              <Icon name="envelope.fill" size={16} tone="brand" />
-              <AppText className="text-[14px] font-bold text-foreground">Email</AppText>
-            </AppPressable>
-            {whatsappDigits ? (
+        {/* Contact channels */}
+        <AppView>
+          <SectionLabel className="mb-2 px-1">Partner care</SectionLabel>
+          <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
+            <AppText className="text-label-md font-extrabold text-foreground">
+              Direct contact
+            </AppText>
+            <AppText className="mt-0.5 text-label-xs text-muted">
+              {support ? `${support.phone} · ${support.email}` : 'Loading contact details…'}
+            </AppText>
+            <AppView row className="mt-4 gap-2.5">
               <AppPressable
-                onPress={() => openUrl(`https://wa.me/${whatsappDigits}`)}
+                onPress={() => support && Linking.openURL(`tel:${support.phone}`)}
+                disabled={!support}
                 pressScale={0.96}
-                className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-border bg-surface-muted py-3"
+                className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-card-subtle"
               >
-                <Icon name="whatsapp" size={16} color="#25D366" />
-                <AppText className="text-[14px] font-bold text-foreground">WhatsApp</AppText>
+                <Icon name="phone.fill" size={16} tone="brand-foreground" />
+                <AppText className="text-label-sm font-bold text-brand-foreground">Call</AppText>
               </AppPressable>
-            ) : null}
+              <AppPressable
+                onPress={() => support && Linking.openURL(`mailto:${support.email}`)}
+                disabled={!support}
+                pressScale={0.96}
+                className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
+              >
+                <Icon name="envelope.fill" size={16} tone="brand" />
+                <AppText className="text-label-sm font-bold text-foreground">Email</AppText>
+              </AppPressable>
+              {whatsappDigits ? (
+                <AppPressable
+                  onPress={() => openUrl(`https://wa.me/${whatsappDigits}`)}
+                  pressScale={0.96}
+                  className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
+                >
+                  <Icon name="whatsapp" size={16} color={BRAND_COLORS.whatsappGreen} />
+                  <AppText className="text-label-sm font-bold text-foreground">WhatsApp</AppText>
+                </AppPressable>
+              ) : null}
+            </AppView>
           </AppView>
         </AppView>
 
-        {support?.faqUrl ? (
-          <AppPressable
-            onPress={() => openUrl(support.faqUrl)}
-            pressScale={0.98}
-            className="flex-row items-center gap-3 rounded-2xl border border-border bg-surface p-4"
-          >
-            <Icon name="questionmark.circle" size={18} tone="brand" />
-            <AppView className="flex-1">
-              <AppText className="text-[14px] font-bold text-foreground">Help articles</AppText>
-              <AppText className="text-[12px] text-muted">Answers to common questions</AppText>
-            </AppView>
-            <Icon name="chevron.right" size={16} tone="icon-subtle" />
-          </AppPressable>
-        ) : null}
+        {/* Learning & Resources */}
+        <AppView className="gap-3">
+          <SectionLabel className="mb-0 px-1">Guides & safety</SectionLabel>
 
-        {showSos ? (
-          <AppPressable
-            onPress={() => setSosModalVisible(true)}
-            disabled={sos.isPending}
-            pressScale={0.98}
-            className="flex-row items-center gap-3 rounded-2xl border border-danger-border bg-danger-soft p-4"
+          {support?.faqUrl ? (
+            <AppPressable
+              onPress={() => openUrl(support.faqUrl)}
+              pressScale={0.98}
+              className="flex-row items-center gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
+            >
+              <AppView className="size-10 items-center justify-center rounded-xl bg-brand-soft">
+                <Icon name="questionmark.circle" size={18} tone="brand" />
+              </AppView>
+              <AppView className="min-w-0 flex-1">
+                <AppText className="text-label-sm font-bold text-foreground">Help articles</AppText>
+                <AppText className="mt-0.5 text-label-xs text-muted">
+                  Answers to common questions
+                </AppText>
+              </AppView>
+              <Icon name="chevron.right" size={16} tone="icon-subtle" />
+            </AppPressable>
+          ) : null}
+
+          {/* Training & safety videos — Coming soon (non-interactive until hosted on backend) */}
+          <AppView
+            row
+            accessible
+            accessibilityLabel={`Training and safety videos, ${t('common.comingSoon')}`}
+            className="items-center gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle"
           >
-            <AppView className="h-10 w-10 items-center justify-center rounded-full bg-danger/15">
-              <Icon name="exclamationmark.triangle.fill" size={20} tone="danger" />
+            <AppView className="size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
+              <Icon name="play.circle.fill" size={20} tone="brand" />
             </AppView>
-            <AppView className="flex-1">
-              <AppText className="text-[14px] font-bold text-danger">Emergency SOS</AppText>
-              <AppText className="text-[12px] text-danger/80">
-                {sos.isPending
-                  ? 'Alerting the safety team…'
-                  : `Accident or safety issue — alerts our team or calls ${EMERGENCY_NUMBER}`}
+            <AppView className="min-w-0 flex-1">
+              <AppText className="text-label-sm font-bold text-foreground">
+                Training & safety videos
+              </AppText>
+              <AppText className="mt-0.5 text-label-xs text-muted">
+                Short guides for pickups, safety & payouts
               </AppText>
             </AppView>
-            <Icon name="chevron.right" size={16} tone="danger" />
-          </AppPressable>
-        ) : null}
-      </AppScrollView>
+            <StatusTag label={t('common.soon')} tone="brand" />
+          </AppView>
 
-      <Modal
-        visible={sosModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          if (!sos.isPending) setSosModalVisible(false);
-        }}
-      >
-        <AppKeyboardAvoidingView className="justify-end bg-black/50">
-          <AppView
-            style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
-            className="rounded-t-3xl bg-background px-5 pt-5"
-          >
-            <AppView row className="items-center gap-3">
-              <AppView className="h-10 w-10 items-center justify-center rounded-full bg-danger-soft">
+          {showSos ? (
+            <AppPressable
+              onPress={() => setSosModalVisible(true)}
+              disabled={sos.isPending}
+              pressScale={0.98}
+              className="flex-row items-center gap-3 rounded-2xl border border-danger-border bg-danger-soft p-4"
+            >
+              <AppView className="size-10 items-center justify-center rounded-full bg-danger/15">
                 <Icon name="exclamationmark.triangle.fill" size={20} tone="danger" />
               </AppView>
-              <AppView className="flex-1">
-                <AppText className="text-[18px] font-extrabold text-foreground">
-                  Emergency SOS
-                </AppText>
-                <AppText className="text-[12px] text-muted">
-                  Alerts the RYNO safety team with your live trip location
+              <AppView className="min-w-0 flex-1">
+                <AppText className="text-label-sm font-bold text-danger">Emergency SOS</AppText>
+                <AppText className="mt-0.5 text-label-xs text-danger/80">
+                  {sos.isPending
+                    ? 'Alerting the safety team…'
+                    : `Accident or safety issue — alerts our team or calls ${EMERGENCY_NUMBER}`}
                 </AppText>
               </AppView>
-            </AppView>
+              <Icon name="chevron.right" size={16} tone="danger" />
+            </AppPressable>
+          ) : null}
+        </AppView>
+      </AppScrollView>
 
-            <TextField
-              variant="outlined"
-              className="mt-4"
-              label="Optional note"
-              placeholder="Briefly describe what happened (optional)"
-              value={sosNote}
-              onChangeText={setSosNote}
-              multiline
-              maxLength={1000}
-              inputClassName="min-h-20 text-top"
-            />
+      <AppSheetModal
+        visible={sosModalVisible}
+        onClose={() => {
+          if (!sos.isPending) setSosModalVisible(false);
+        }}
+        title="Emergency SOS"
+        subtitle="Alerts the RYNO safety team with your live trip location"
+        keyboardAware
+      >
+        <TextField
+          variant="outlined"
+          label="Optional note"
+          placeholder="Briefly describe what happened (optional)"
+          value={sosNote}
+          onChangeText={setSosNote}
+          multiline
+          maxLength={1000}
+          textAlignVertical="top"
+          inputClassName="min-h-20 text-paragraph-sm"
+        />
 
-            <Button
-              label={sos.isPending ? 'Alerting safety team…' : 'Alert safety team now'}
-              variant="destructive"
-              size="lg"
-              className="mt-4"
-              loading={sos.isPending}
-              disabled={sos.isPending}
-              onPress={sendSos}
-            />
-            <AppView row className="mt-2.5 gap-2.5">
-              <Button
-                label={`Call ${EMERGENCY_NUMBER}`}
-                variant="secondary"
-                size="md"
-                className="flex-1"
-                disabled={sos.isPending}
-                onPress={callEmergency}
-              />
-              <Button
-                label="Cancel"
-                variant="outline"
-                size="md"
-                className="flex-1"
-                disabled={sos.isPending}
-                onPress={() => setSosModalVisible(false)}
-              />
-            </AppView>
-          </AppView>
-        </AppKeyboardAvoidingView>
-      </Modal>
+        <Button
+          label={sos.isPending ? 'Alerting safety team…' : 'Alert safety team now'}
+          variant="destructive"
+          size="lg"
+          className="mt-4"
+          loading={sos.isPending}
+          disabled={sos.isPending}
+          onPress={sendSos}
+        />
+        <AppView row className="mt-2.5 gap-2.5">
+          <Button
+            label={`Call ${EMERGENCY_NUMBER}`}
+            variant="secondary"
+            size="md"
+            className="flex-1"
+            disabled={sos.isPending}
+            onPress={callEmergency}
+          />
+          <Button
+            label={t('common.cancel')}
+            variant="outline"
+            size="md"
+            className="flex-1"
+            disabled={sos.isPending}
+            onPress={() => setSosModalVisible(false)}
+          />
+        </AppView>
+      </AppSheetModal>
     </SetupScreenLayout>
   );
 }

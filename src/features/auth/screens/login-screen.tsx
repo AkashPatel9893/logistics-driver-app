@@ -8,6 +8,7 @@ import {
   AppPressable,
   AppText,
   AppView,
+  Button,
   FocusAwareStatusBar,
   LanguagePill,
   LanguageSheet,
@@ -31,7 +32,7 @@ export function LoginScreen() {
   };
 
   return (
-    <AppView className="flex-1 bg-canvas">
+    <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
       <AppKeyboardAwareScrollView
         // Keeps Continue (below the phone field) above the keyboard too.
@@ -45,7 +46,7 @@ export function LoginScreen() {
         <AppView row className="items-center justify-between px-5 pb-2">
           <AppView row className="items-center gap-2">
             <AppView className="size-2.5 rounded-full bg-brand" />
-            <AppText className="text-[15px] font-black tracking-tight text-foreground">
+            <AppText className="text-label-md font-extrabold tracking-tight text-foreground">
               RYNO Partner
             </AppText>
           </AppView>
@@ -55,8 +56,10 @@ export function LoginScreen() {
         <HeroBanner />
 
         <AppView className="px-6 pb-4 pt-20">
-          <AppText className="text-2xl font-bold text-foreground">{t('auth.welcomeTitle')}</AppText>
-          <AppText className="mt-1 text-sm font-normal text-muted">
+          <AppText className="text-heading-sm font-bold text-foreground">
+            {t('auth.welcomeTitle')}
+          </AppText>
+          <AppText className="mt-1 text-paragraph-sm text-muted">
             {t('auth.welcomeSubtitle')}
           </AppText>
 
@@ -71,10 +74,10 @@ export function LoginScreen() {
             textContentType="telephoneNumber"
             leading={
               <AppView row className="mr-2 items-center gap-1.5">
-                <AppText allowFontScaling={false} className="text-[18px]">
+                <AppText allowFontScaling={false} className="text-label-lg">
                   🇮🇳
                 </AppText>
-                <AppText className="text-[15px] font-bold text-foreground">+91</AppText>
+                <AppText className="text-label-md font-bold text-foreground">+91</AppText>
               </AppView>
             }
             returnKeyType="done"
@@ -82,29 +85,24 @@ export function LoginScreen() {
             error={form.validationError ?? undefined}
             hint={form.phoneHint ?? undefined}
             className="mt-4"
-            inputClassName="text-[16px]"
+            inputClassName="text-paragraph-md"
           />
 
           <AppView className="mt-4">
-            <AppPressable
+            <Button
+              variant="primary"
+              shape="rounded"
+              size="lg"
+              label={form.isLoading ? t('auth.sendingOtp') : t('auth.sendOtp')}
               onPress={handleSubmit}
-              disabled={!form.isPhoneValid || form.isLoading}
-              pressScale={0.97}
-              className={`w-full items-center justify-center rounded-2xl py-4 ${
-                !form.isPhoneValid || form.isLoading
-                  ? 'bg-neutral-300 opacity-60 dark:bg-neutral-700'
-                  : 'bg-[#1A1A1A] shadow-sm active:bg-neutral-800 dark:bg-white'
-              }`}
-            >
-              <AppText className="text-[16px] font-bold text-white dark:text-[#1A1A1A]">
-                {form.isLoading ? t('auth.sendingOtp') : t('auth.sendOtp')}
-              </AppText>
-            </AppPressable>
+              disabled={!form.isPhoneValid}
+              loading={form.isLoading}
+            />
           </AppView>
 
           {/* Clickable Partner Agreement link */}
           <AppView row className="mt-5 flex-wrap items-center justify-center gap-x-1">
-            <AppText className="text-center text-[12px] text-muted">
+            <AppText className="text-center text-paragraph-xs text-muted">
               {t('auth.termsPrefix')}
             </AppText>
             <AppPressable
@@ -115,7 +113,7 @@ export function LoginScreen() {
               hitSlop={6}
               accessibilityRole="link"
             >
-              <AppText className="text-[12px] font-bold text-brand underline">
+              <AppText className="text-label-xs font-bold text-brand underline">
                 {t('auth.partnerAgreement')}
               </AppText>
             </AppPressable>

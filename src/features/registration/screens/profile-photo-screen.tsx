@@ -9,6 +9,7 @@ import {
   AppText,
   AppView,
   Icon,
+  RadioIndicator,
   TextField,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/use-auth-store';
@@ -171,8 +172,8 @@ export function ProfilePhotoScreen() {
             disabled={saving}
             className="flex-row items-center gap-1.5"
           >
-            <Icon name="camera" size={15} color="#2563eb" />
-            <AppText className="text-[14px] font-bold text-[#2563eb]">
+            <Icon name="camera" size={15} tone="brand" />
+            <AppText className="text-[14px] font-bold text-brand">
               {displayPhoto ? 'Edit profile photo' : 'Take profile photo'}
             </AppText>
           </AppPressable>
@@ -185,7 +186,7 @@ export function ProfilePhotoScreen() {
             </AppText>
             {nameDraft === null && !nameLocked ? (
               <AppPressable onPress={() => setNameDraft(name)} hitSlop={8}>
-                <AppText className="text-[13px] font-bold text-[#2563eb]">Edit</AppText>
+                <AppText className="text-[13px] font-bold text-brand">Edit</AppText>
               </AppPressable>
             ) : null}
           </AppView>
@@ -240,9 +241,7 @@ export function ProfilePhotoScreen() {
                     selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface'
                   }`}
                 >
-                  <AppView
-                    className={`h-4 w-4 rounded-full ${selected ? 'border-[5px] border-brand' : 'border-2 border-border'}`}
-                  />
+                  <RadioIndicator selected={selected} className="size-5" />
                   <AppText className="text-[14px] font-semibold text-foreground">{g.label}</AppText>
                 </AppPressable>
               );

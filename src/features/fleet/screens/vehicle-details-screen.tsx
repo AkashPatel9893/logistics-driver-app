@@ -1,8 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { formatPhone } from '@/lib/format';
 import { useState } from 'react';
-
-import { Alert } from '@/lib/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -15,11 +13,17 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
-  LiquidGlassBackButton,
+  ScreenHeader,
+  SectionLabel,
+  StatusTag,
+  type StatusTagTone,
 } from '@/components/ui';
-import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { OtherVehiclePapers } from '@/features/driver/components/other-vehicle-papers';
 import { VehicleImage } from '@/features/driver/components/vehicle-image';
 import { VehicleDocumentSheet, type VehicleDocumentType } from '@/features/fleet/components';
+import type { VehicleDocumentSubmission } from '@/features/fleet/components/vehicle-document-sheet';
+import { SubmittedPhotos } from '@/features/registration/components';
+import { useVehicleTypes } from '@/hooks/use-driver';
 import {
   useAssignFleetDriver,
   useFleetCompany,
@@ -27,16 +31,19 @@ import {
   useFleetVehicles,
   useRemoveFleetDriver,
   useRemoveFleetVehicle,
-  useFleetVehicleDocuments,
   useSubmitFleetVehicleDocument,
   useUnassignFleetDriver,
 } from '@/hooks/use-fleet';
-import { useVehicleTypes } from '@/hooks/use-driver';
-import { OtherVehiclePapers } from '@/features/driver/components/other-vehicle-papers';
-import type { VehicleDocumentSubmission } from '@/features/fleet/components/vehicle-document-sheet';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { getErrorMessage } from '@/lib/api/api-error';
+import { fleetApi, type FleetVehicleDocumentResponse } from '@/lib/api/fleet';
 import { documentSentMessage } from '@/lib/api/onboarding';
+import { rejectionMessage } from '@/lib/api/rejection-reason';
+import { Alert } from '@/lib/app-alert';
+import { formatPhone } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
+import { useTranslation } from '@/lib/i18n';
+import { queryKeys } from '@/lib/queries/keys';
 
 import { FLEET_VEHICLE_DOCUMENTS_ENABLED } from '../config';
 import { joinedDrivers } from '../fleet-members';
@@ -51,9 +58,50 @@ const DOCUMENT_ROWS = [
   { type: 'PUC', key: 'pollution', label: 'Pollution certificate', icon: 'leaf.fill' },
 ] as const;
 
+function formatIsoDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parts = iso.split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
+}
+
+function sourceBadgeLabel(source: string | null | undefined): string | null {
+  switch (source?.toUpperCase()) {
+    case 'PROVIDER':
+      return 'RTO Verified';
+    case 'DIGILOCKER':
+      return 'DigiLocker';
+    case 'MANUAL_ADMIN':
+      return 'Reviewed by RYNO';
+    default:
+      return null;
+  }
+}
+
+function rowStatusTone(
+  verified: boolean,
+  label: string | undefined,
+  doc: FleetVehicleDocumentResponse | undefined,
+): StatusTagTone {
+  if (verified) return 'success';
+  const status = doc?.verification_status;
+  if (
+    status === 'REJECTED' ||
+    status === 'FAILED' ||
+    status === 'RESUBMISSION_REQUIRED' ||
+    status === 'EXPIRED' ||
+    label === 'Rejected' ||
+    label === 'Expired'
+  ) {
+    return 'danger';
+  }
+  if (!doc || label === 'Not uploaded' || label === '—') return 'neutral';
+  return 'warning';
+}
+
 export function VehicleDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ vehicleId?: string }>();
 
   const { data: vehicles, isLoading, refetch: refetchVehicles } = useFleetVehicles();
@@ -69,7 +117,23 @@ export function VehicleDetailsScreen() {
   const vehicleId = params.vehicleId || vehicles?.[0]?.id;
   // A named vehicle is never swapped for another one: "Vehicle not found" is honest, a wrong one is not.
   const vehicle = params.vehicleId ? vehicles?.find((v) => v.id === vehicleId) : vehicles?.[0];
-  const { data: papers = [], refetch: refetchPapers } = useFleetVehicleDocuments(vehicle?.id);
+  // Fetch full VehicleDocumentResponse records (signed URLs, verification_source, rejection_reason, identifier_masked).
+  const { data: docRecords = [], refetch: refetchPapers } = useQuery({
+    queryKey: [...queryKeys.fleet.vehicles, vehicle?.id ?? '', 'document-records'],
+    enabled: Boolean(vehicle?.id),
+    queryFn: ({ signal }) => fleetApi.listVehicleDocuments(vehicle!.id, signal),
+  });
+  const docByType = new Map(docRecords.map((doc) => [doc.document_type, doc]));
+  const papers = docRecords.map((doc) => ({
+    type: doc.document_type,
+    status: doc.verification_status,
+    expiryDate: doc.expiry_date,
+    identifierMasked: doc.identifier_masked,
+    frontUrl: doc.front_url,
+    backUrl: doc.back_url,
+    verificationSource: doc.verification_source,
+    rejectionReason: doc.rejection_reason,
+  }));
   const { data: vehicleTypes = [], refetch: refetchVehicleTypes } = useVehicleTypes();
   const vehicleType = vehicleTypes.find((t) => t.code === vehicle?.vehicleTypeCode);
 
@@ -108,17 +172,14 @@ export function VehicleDetailsScreen() {
   const documentsReady = vehicleDocumentsReady(vehicle);
   const verifyFirst = verifyFirstMessage(vehicle);
 
-  const handleSubmitDocument = async (submission: {
-    type: VehicleDocumentType;
-    photoUri: string;
-    expiryDate?: string;
-  }) => {
+  const handleSubmitDocument = async (submission: VehicleDocumentSubmission) => {
     try {
       const status = await submitDocument.mutateAsync({
         vehicleId: vehicle.id,
         input: {
           type: submission.type,
           fileUri: submission.photoUri,
+          backFileUri: submission.backPhotoUri,
           expiryDate: submission.expiryDate,
           ...(submission.type === 'RC' ? { identifier: vehicle.plateNumber } : {}),
         },
@@ -139,6 +200,7 @@ export function VehicleDetailsScreen() {
         input: {
           type: submission.type,
           fileUri: submission.photoUri,
+          backFileUri: submission.backPhotoUri,
           expiryDate: submission.expiryDate,
         },
       });
@@ -359,26 +421,25 @@ export function VehicleDetailsScreen() {
     );
   }
 
+  const activeUploadDoc = documentToUpload ? docByType.get(documentToUpload) : null;
+  const visibleDocRows = DOCUMENT_ROWS.filter(
+    (row) => !(row.type === 'PUC' && vehicle.fuelType === 'ELECTRIC'),
+  );
+
   return (
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
+      <ScreenHeader title="Vehicle Details" variant="surface" onBack={() => goBack(router)} />
       <AppScrollView
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        contentContainerClassName="px-5 pb-20 gap-5"
+        contentContainerClassName="gap-5 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 28 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Header */}
-        <AppView row className="items-center justify-between min-h-[44px]">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-          <AppText className="text-[20px] font-black text-foreground">Vehicle Details</AppText>
-          <AppView className="w-10" />
-        </AppView>
-
         {/* Vehicle Card */}
-        <AppView className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+        <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
           <AppView row className="items-center gap-4">
-            <AppView className="h-20 w-24 items-center justify-center rounded-2xl bg-surface-muted overflow-hidden border border-border/40">
+            <AppView className="h-20 w-24 items-center justify-center overflow-hidden rounded-2xl border border-divider bg-surface-muted">
               <VehicleImage
                 imageUrl={null}
                 type={vehicle.vehicleTypeCode}
@@ -410,59 +471,94 @@ export function VehicleDetailsScreen() {
 
         {/* Documents Section */}
         <AppView className="gap-2.5">
-          <AppText className="px-1 text-[18px] font-extrabold text-foreground">Documents</AppText>
+          <SectionLabel className="mb-0 px-1">Documents</SectionLabel>
 
-          <AppView className="rounded-3xl border border-border bg-card overflow-hidden shadow-sm">
-            {DOCUMENT_ROWS.map((row, index) => {
+          <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
+            {visibleDocRows.map((row, index) => {
               const state = vehicle.documents?.[row.key];
+              const docRecord = docByType.get(row.type);
               const verified = state?.verified === true;
-              const hidden = row.type === 'PUC' && vehicle.fuelType === 'ELECTRIC';
-              if (hidden) return null;
+              const statusTone = rowStatusTone(verified, state?.label, docRecord);
+              const sourceLabel = sourceBadgeLabel(docRecord?.verification_source);
+              const rejectionText = rejectionMessage(docRecord?.rejection_reason);
+              const details = [
+                docRecord?.identifier_masked,
+                docRecord?.expiry_date
+                  ? `Valid till ${formatIsoDate(docRecord.expiry_date)}`
+                  : null,
+              ].filter(Boolean);
+              const thumbs = [docRecord?.front_url, docRecord?.back_url];
+
               return (
                 <AppView
                   key={row.type}
-                  row
-                  className={`items-center justify-between p-4 ${
-                    index < DOCUMENT_ROWS.length - 1 ? 'border-b border-border/60' : ''
+                  className={`gap-3 p-4 ${
+                    index < visibleDocRows.length - 1 ? 'border-b border-divider' : ''
                   }`}
                 >
-                  <AppView row className="flex-1 items-center gap-3">
-                    <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-surface-muted">
-                      <Icon name={row.icon} size={18} tone="foreground" />
+                  <AppView row className="items-start justify-between gap-3">
+                    <AppView row className="flex-1 items-start gap-3">
+                      <AppView className="h-10 w-10 items-center justify-center rounded-xl bg-surface-muted">
+                        <Icon name={row.icon} size={18} tone="foreground" />
+                      </AppView>
+                      <AppView className="flex-1">
+                        <AppText className="text-[15px] font-bold text-foreground">
+                          {row.label}
+                        </AppText>
+                        {details.length > 0 ? (
+                          <AppText className="mt-0.5 text-[12px] text-muted">
+                            {details.join(' · ')}
+                          </AppText>
+                        ) : null}
+                        {sourceLabel ? (
+                          <AppView className="mt-1.5">
+                            <StatusTag
+                              label={sourceLabel}
+                              tone="brand"
+                              icon="checkmark.seal.fill"
+                            />
+                          </AppView>
+                        ) : null}
+                      </AppView>
                     </AppView>
-                    <AppText className="flex-1 text-[15px] font-bold text-foreground">
-                      {row.label}
-                    </AppText>
+                    <AppView className="items-end gap-1.5">
+                      <StatusTag label={state?.label || '—'} tone={statusTone} />
+                      {FLEET_VEHICLE_DOCUMENTS_ENABLED && !verified ? (
+                        <AppPressable
+                          onPress={() => setDocumentToUpload(row.type)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <AppText className="text-[13px] font-bold text-brand">
+                            {state?.label && state.label !== 'Not uploaded'
+                              ? 'Upload again'
+                              : 'Upload'}
+                          </AppText>
+                        </AppPressable>
+                      ) : null}
+                    </AppView>
                   </AppView>
-                  <AppView className="items-end gap-1.5">
+
+                  {rejectionText && statusTone === 'danger' ? (
                     <AppView
-                      className={`rounded-full px-3 py-1 ${
-                        verified ? 'bg-emerald-500/15' : 'bg-amber-500/15'
-                      }`}
+                      row
+                      className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
                     >
-                      <AppText
-                        className={`text-[12px] font-bold ${
-                          verified
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-700 dark:text-amber-400'
-                        }`}
-                      >
-                        {state?.label || '—'}
+                      <Icon name="exclamationmark.circle.fill" size={15} tone="danger" />
+                      <AppText className="flex-1 text-[12px] font-medium leading-4 text-danger">
+                        {rejectionText}
                       </AppText>
                     </AppView>
-                    {FLEET_VEHICLE_DOCUMENTS_ENABLED && !verified ? (
-                      <AppPressable
-                        onPress={() => setDocumentToUpload(row.type)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <AppText className="text-[13px] font-bold text-[#FF5722]">
-                          {state?.label && state.label !== 'Not uploaded'
-                            ? 'Upload again'
-                            : 'Upload'}
-                        </AppText>
-                      </AppPressable>
-                    ) : null}
-                  </AppView>
+                  ) : null}
+
+                  {thumbs.some(Boolean) ? (
+                    <SubmittedPhotos
+                      uris={thumbs}
+                      labels={
+                        docRecord?.back_url ? [t('ocr.frontSide'), t('ocr.backSide')] : undefined
+                      }
+                      heading="Uploaded copy"
+                    />
+                  ) : null}
                 </AppView>
               );
             })}
@@ -473,6 +569,7 @@ export function VehicleDetailsScreen() {
           needFitness={vehicleType?.requiresFitness === true}
           needPermit={vehicleType?.requiresPermit === true}
           papers={papers}
+          expectedPlate={vehicle.plateNumber}
           submitting={submitDocument.isPending}
           note="An admin checks it, usually within a day. Your driver can go online once every paper is verified."
           onSubmit={handleSubmitOtherPaper}
@@ -481,22 +578,22 @@ export function VehicleDetailsScreen() {
         {/* Driver Section */}
         <AppView className="gap-2.5">
           <AppView row className="items-center justify-between px-1">
-            <AppText className="text-[18px] font-extrabold text-foreground">Driver</AppText>
+            <SectionLabel className="mb-0">Driver</SectionLabel>
             {driver ? (
               <AppPressable
                 onPress={() => setShowDriverSheet(true)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <AppText className="text-[13px] font-bold text-[#FF5722]">Change</AppText>
+                <AppText className="text-[13px] font-bold text-brand">Change</AppText>
               </AppPressable>
             ) : null}
           </AppView>
 
           {!driver && !documentsReady ? (
-            <AppView className="rounded-3xl border border-dashed border-border bg-card p-5 shadow-sm">
+            <AppView className="rounded-3xl border border-dashed border-border-strong bg-surface p-5 shadow-card-subtle">
               <AppView row className="items-center gap-4">
-                <AppView className="h-14 w-14 items-center justify-center rounded-full bg-amber-500/15">
-                  <Icon name="lock.fill" size={22} tone="icon-subtle" />
+                <AppView className="h-14 w-14 items-center justify-center rounded-full bg-warning-soft">
+                  <Icon name="lock.fill" size={22} tone="warning" />
                 </AppView>
                 <AppView className="flex-1">
                   <AppText className="text-[17px] font-black text-foreground">
@@ -509,9 +606,9 @@ export function VehicleDetailsScreen() {
           ) : null}
 
           {!driver && documentsReady ? (
-            <AppView className="rounded-3xl border border-dashed border-[#FF5722]/50 bg-card p-5 shadow-sm">
+            <AppView className="rounded-3xl border border-dashed border-brand-border bg-surface p-5 shadow-card-subtle">
               <AppView row className="items-center gap-4">
-                <AppView className="h-14 w-14 items-center justify-center rounded-full bg-[#FF5722]/10">
+                <AppView className="h-14 w-14 items-center justify-center rounded-full bg-brand-soft">
                   <Icon name="person.badge.plus" size={24} tone="brand" />
                 </AppView>
                 <AppView className="flex-1">
@@ -531,10 +628,10 @@ export function VehicleDetailsScreen() {
               />
             </AppView>
           ) : driver ? (
-            <AppView className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
               <AppView row className="items-center gap-4">
-                <AppView className="h-14 w-14 items-center justify-center rounded-full bg-[#FF5722]/10 border-2 border-[#FF5722]/30">
-                  <AppText className="text-[20px] font-black text-[#FF5722]">
+                <AppView className="h-14 w-14 items-center justify-center rounded-full border-2 border-brand-border bg-brand-soft">
+                  <AppText className="text-[20px] font-black text-brand">
                     {driver?.name ? driver.name.slice(0, 1).toUpperCase() : 'D'}
                   </AppText>
                 </AppView>
@@ -545,32 +642,18 @@ export function VehicleDetailsScreen() {
                       {driver?.name}
                     </AppText>
                     {driver?.isInvited ? (
-                      <AppView className="rounded-full bg-amber-500/15 px-2 py-0.5">
-                        <AppText className="text-[10px] font-extrabold text-amber-700 dark:text-amber-400">
-                          INVITED · NOT JOINED
-                        </AppText>
-                      </AppView>
+                      <StatusTag label="Invited · Not joined" tone="warning" />
                     ) : null}
-                    {driver?.isOwnerSelf ? (
-                      <AppView className="rounded-full bg-[#FF5722]/15 px-2 py-0.5">
-                        <AppText className="text-[10px] font-extrabold text-[#FF5722]">
-                          OWNER (YOU)
-                        </AppText>
-                      </AppView>
-                    ) : null}
+                    {driver?.isOwnerSelf ? <StatusTag label="Owner (You)" tone="brand" /> : null}
                   </AppView>
 
                   <AppView row className="mt-1 items-center gap-2">
                     {driver?.rating != null ? (
-                      <AppView
-                        row
-                        className="items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5"
-                      >
-                        <Icon name="star.fill" size={11} color="#f59e0b" />
-                        <AppText className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
-                          {Number(driver.rating).toFixed(1)}
-                        </AppText>
-                      </AppView>
+                      <StatusTag
+                        label={Number(driver.rating).toFixed(1)}
+                        tone="warning"
+                        icon="star.fill"
+                      />
                     ) : null}
 
                     {driver?.phone ? (
@@ -598,6 +681,20 @@ export function VehicleDetailsScreen() {
             visible
             type={documentToUpload}
             title={DOCUMENT_ROWS.find((row) => row.type === documentToUpload)?.label ?? 'Document'}
+            expectedPlate={vehicle.plateNumber}
+            existingDocument={
+              activeUploadDoc
+                ? {
+                    status: activeUploadDoc.verification_status,
+                    rejectionReason: activeUploadDoc.rejection_reason,
+                    verificationSource: activeUploadDoc.verification_source,
+                    identifierMasked: activeUploadDoc.identifier_masked,
+                    expiryDate: activeUploadDoc.expiry_date,
+                    frontUrl: activeUploadDoc.front_url,
+                    backUrl: activeUploadDoc.back_url,
+                  }
+                : null
+            }
             submitting={submitDocument.isPending}
             onSubmit={handleSubmitDocument}
             onClose={() => setDocumentToUpload(null)}
@@ -613,17 +710,14 @@ export function VehicleDetailsScreen() {
         />
 
         {/* Remove vehicle button */}
-        <AppView className="mt-4 pt-4 border-t border-border/60">
-          <AppPressable
+        <AppView className="mt-4 border-t border-divider pt-4">
+          <Button
+            variant="destructive-soft"
+            size="md"
+            label="Remove Vehicle from Fleet"
+            leftIcon={<Icon name="trash.fill" size={16} tone="danger" />}
             onPress={handleDeleteVehicle}
-            pressScale={0.98}
-            className="flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 py-3.5 active:bg-red-500/20"
-          >
-            <Icon name="trash.fill" size={16} tone="error" />
-            <AppText className="text-[14px] font-bold text-red-600 dark:text-red-400">
-              Remove Vehicle from Fleet
-            </AppText>
-          </AppPressable>
+          />
         </AppView>
       </AppScrollView>
     </AppView>

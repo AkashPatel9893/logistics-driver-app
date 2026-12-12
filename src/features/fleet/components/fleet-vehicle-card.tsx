@@ -18,11 +18,11 @@ export function FleetVehicleCard({ vehicle, onPress, className = '' }: FleetVehi
     <AppPressable
       onPress={onPress}
       pressScale={0.98}
-      className={`rounded-[24px] border border-border/80 bg-card p-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800 ${className}`}
+      className={`rounded-[24px] border border-divider bg-surface p-3.5 shadow-card-subtle active:bg-surface-muted ${className}`}
     >
       <AppView row className="items-center gap-3">
         {/* Vehicle Thumbnail */}
-        <AppView className="h-20 w-24 items-center justify-center overflow-hidden rounded-2xl border border-border/40 bg-surface-muted">
+        <AppView className="h-20 w-24 items-center justify-center overflow-hidden rounded-2xl border border-divider bg-surface-muted">
           <VehicleImage
             imageUrl={vehicle.imageUrl}
             type={vehicle.vehicleTypeCode || vehicle.vehicleTypeName}

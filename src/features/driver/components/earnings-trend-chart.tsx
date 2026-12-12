@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { AppPressable, AppText, AppView } from '@/components/ui';
+import { AppPressable, AppText, AppView, StatusTag } from '@/components/ui';
 import { formatRupees } from '@/lib/format';
 
 export interface EarningsTrendChartProps {
@@ -43,17 +43,17 @@ export function EarningsTrendChart({ title, buckets, className = '' }: EarningsT
   const tickIndices = axisTickIndices(buckets.length);
 
   return (
-    <AppView className={`rounded-3xl border border-border bg-card p-4 shadow-sm ${className}`}>
-      <AppView row className="items-center justify-between pb-4">
-        <AppView>
-          <AppText className="text-[13px] font-semibold text-muted">{title}</AppText>
-          <AppText className="mt-0.5 text-[20px] font-extrabold tabular-nums text-foreground">
+    <AppView
+      className={`rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle ${className}`}
+    >
+      <AppView row className="items-center justify-between gap-3 pb-4">
+        <AppView className="min-w-0 flex-1">
+          <AppText className="text-label-sm font-semibold text-muted">{title}</AppText>
+          <AppText className="mt-0.5 text-heading-sm font-extrabold tabular-nums text-foreground">
             {formatRupees(selected.amount)}
           </AppText>
         </AppView>
-        <AppView className="rounded-full bg-brand/10 px-3 py-1">
-          <AppText className="text-[12px] font-bold text-brand">{selected.label}</AppText>
-        </AppView>
+        <StatusTag label={selected.label} tone="brand" />
       </AppView>
 
       {/* Dedicated plot area so 100% height bars never push x-axis labels out of bounds. */}
@@ -66,6 +66,8 @@ export function EarningsTrendChart({ title, buckets, className = '' }: EarningsT
               key={`${bucket.label}-${idx}`}
               onPress={() => setSelectedIdx(idx)}
               hitSlop={isDense ? { left: 3, right: 3, top: 8, bottom: 8 } : undefined}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${bucket.label}: ${formatRupees(bucket.amount)}`}
               className="h-full flex-1 items-center justify-end px-[1px]"
             >
@@ -86,7 +88,7 @@ export function EarningsTrendChart({ title, buckets, className = '' }: EarningsT
 
       {/* X-axis labels: every bucket for <=7 days; evenly spaced date ticks for 8–31 days. */}
       {isDense ? (
-        <AppView row className="mt-2 items-center justify-between px-0.5">
+        <AppView row className="mt-2.5 items-center justify-between px-0.5">
           {tickIndices.map((idx) => {
             const bucket = buckets[idx];
             if (!bucket) return null;
@@ -95,8 +97,8 @@ export function EarningsTrendChart({ title, buckets, className = '' }: EarningsT
               <AppText
                 key={`${bucket.label}-${idx}`}
                 numberOfLines={1}
-                className={`text-[11px] tabular-nums ${
-                  isSelected ? 'font-black text-brand' : 'font-semibold text-muted'
+                className={`text-label-xs tabular-nums ${
+                  isSelected ? 'font-bold text-brand-strong' : 'font-medium text-muted'
                 }`}
               >
                 {compactTickLabel(bucket.label)}
@@ -105,15 +107,15 @@ export function EarningsTrendChart({ title, buckets, className = '' }: EarningsT
           })}
         </AppView>
       ) : (
-        <AppView row className="mt-2 items-center justify-between">
+        <AppView row className="mt-2.5 items-center justify-between">
           {buckets.map((bucket, idx) => {
             const isSelected = idx === activeIdx;
             return (
               <AppView key={`${bucket.label}-${idx}`} className="flex-1 items-center">
                 <AppText
                   numberOfLines={1}
-                  className={`text-[11px] ${
-                    isSelected ? 'font-black text-brand' : 'font-semibold text-muted'
+                  className={`text-label-xs ${
+                    isSelected ? 'font-bold text-brand-strong' : 'font-medium text-muted'
                   }`}
                 >
                   {bucket.label}

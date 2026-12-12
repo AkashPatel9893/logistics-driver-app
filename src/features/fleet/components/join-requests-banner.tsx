@@ -15,7 +15,7 @@ export function JoinRequestsBanner() {
       onPress={() => router.push('/fleet-drivers')}
       pressScale={0.98}
       accessibilityRole="button"
-      className="flex-row items-center gap-3 rounded-2xl border border-brand/40 bg-brand/10 p-4"
+      className="flex-row items-center gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4 shadow-card-subtle"
     >
       <Icon name="person.badge.plus" size={22} tone="brand" />
       <AppView className="flex-1">

@@ -21,7 +21,7 @@ export function FleetDriverPicker({ drivers, disabled, onPick }: FleetDriverPick
           disabled={disabled}
           pressScale={0.98}
           accessibilityRole="button"
-          className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-4"
+          className="flex-row items-center justify-between rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
         >
           <AppView className="flex-1">
             <AppText className="text-[14px] font-bold text-foreground">{driver.name}</AppText>

@@ -5,7 +5,6 @@ import { useLocationStore } from '@/stores/location-store';
 import { ApiError, toApiError } from './api-error';
 import { request } from './client';
 import type {
-  ChatMessage,
   ChosenPaymentMethod,
   CollectionBreakdown,
   DriverJob,
@@ -499,6 +498,13 @@ function mapDriverJob(raw: any): DriverJob {
       qrExpiresAt: raw.payment.qr_expires_at
         ? toDeviceTime(raw.payment.qr_expires_at)
         : (raw.payment.qrExpiresAt ?? null),
+      // Backend sets `order.final_amount` (which already includes `tip_total`) once the drop code
+      // is verified (`awaiting_payment`) or completed (`delivered`), or when `final_amount` is sent.
+      hasFinalAmount:
+        raw.final_amount != null ||
+        raw.payment.has_final_amount === true ||
+        raw.status === 'awaiting_payment' ||
+        raw.status === 'delivered',
     },
     pickupPhotoUrl: raw.pickup_photo_url ?? raw.pickupPhotoUrl ?? null,
     dropPhotoUrl: raw.drop_photo_url ?? raw.dropPhotoUrl ?? null,
@@ -537,7 +543,7 @@ function withPersistedJobState(job: DriverJob): DriverJob {
     payment: {
       ...job.payment,
       ...(amount === undefined ? {} : { amount }),
-      ...(breakdown ? { breakdown } : {}),
+      ...(breakdown ? { breakdown, hasFinalAmount: true } : {}),
     },
   };
 }
@@ -858,9 +864,14 @@ export const jobsApi = {
     const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     const isWaypoint = trip.currentDrop?.stopType === 'WAYPOINT';
+    const activeStop = before?.stops?.find(
+      (s) => s.stopId === (trip.currentDrop?.stopId ?? before.currentStopId),
+    );
+    const recipientName =
+      activeStop?.contact?.name?.trim() || before?.drop?.contact?.name?.trim() || 'Receiver';
     const body = {
       ...(input.otp ? { otp: input.otp } : {}),
-      recipient_name: 'Receiver',
+      recipient_name: recipientName,
       ...devicePosition(),
     };
 
@@ -991,47 +1002,5 @@ export const jobsApi = {
         collectedAt: new Date().toISOString(),
       },
     };
-  },
-
-  getMessages: async (id: string, signal?: AbortSignal): Promise<ChatMessage[]> => {
-    const res = await request<any>({ url: `/orders/${id}/chat/messages`, signal });
-    const items: any[] = res?.items ?? [];
-    return items.map((m) => ({
-      id: m.id,
-      orderId: id,
-      // `is_mine` is from the viewer's side; this is the driver app.
-      sender: m.is_mine === true ? 'driver' : 'customer',
-      text: m.body ?? '',
-      createdAt: m.created_at ?? null,
-    }));
-  },
-
-  sendMessage: async (id: string, text: string): Promise<ChatMessage> => {
-    const res = await request<any>({
-      method: 'POST',
-      url: `/orders/${id}/chat/messages`,
-      // The backend de-duplicates retries by this id, so a double tap never sends two messages.
-      data: {
-        body: text,
-        client_message_id: `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-      },
-    });
-    return {
-      id: res.id,
-      orderId: id,
-      sender: 'driver',
-      text: res.body ?? text,
-      createdAt: res.created_at ?? null,
-    };
-  },
-
-  /** Marks everything up to `messageId` as read; resolves with what is still unread. */
-  markMessagesRead: async (id: string, messageId: string): Promise<number> => {
-    const res = await request<{ unread_count: number }>({
-      method: 'POST',
-      url: `/orders/${id}/chat/read`,
-      data: { message_id: messageId },
-    });
-    return toNumber(res?.unread_count, 0);
   },
 };

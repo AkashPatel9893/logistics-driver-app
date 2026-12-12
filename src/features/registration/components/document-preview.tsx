@@ -2,8 +2,6 @@ import { AppImage, AppText, AppView, Icon } from '@/components/ui';
 
 export type PreviewKind = 'dl' | 'pan' | 'aadhaar';
 
-const BLUE = '#2563eb';
-
 /** A sample licence (placeholder values), shown as an image of a real-looking card. */
 function DrivingLicenceCard() {
   return (
@@ -57,15 +55,15 @@ export interface DocumentPreviewProps {
 export function DocumentPreview({ kind, caption }: DocumentPreviewProps) {
   const Card = CARDS[kind];
   return (
-    <AppView className="gap-3 rounded-2xl bg-[#E8F1FD] p-4 dark:bg-[#132339]">
-      <AppText className="text-[11px] font-bold uppercase tracking-wider text-[#2563eb]">
+    <AppView className="gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4">
+      <AppText className="text-[11px] font-bold uppercase tracking-wider text-brand-strong">
         Sample · where to find it
       </AppText>
       <AppView className="px-2">
         <Card />
       </AppView>
       <AppView row className="items-start gap-2">
-        <Icon name="info.circle" size={16} color={BLUE} />
+        <Icon name="info.circle" size={16} tone="brand" />
         <AppText className="flex-1 text-[12px] leading-4 text-foreground-secondary">
           {caption}
         </AppText>

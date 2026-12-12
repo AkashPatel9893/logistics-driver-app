@@ -145,4 +145,5 @@ export const STORAGE_KEYS = {
   TOKEN: 'auth_token',
   USER: 'auth_user',
   DASHBOARD_ROLE: 'dashboard_role',
+  OFFER_SOUND_ENABLED: 'offer_sound_enabled',
 } as const;

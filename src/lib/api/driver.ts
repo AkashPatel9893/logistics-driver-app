@@ -12,6 +12,7 @@ import type {
   BankInput,
   DailyCheckResult,
   DocumentAlert,
+  DriverPerformance,
   DriverProfile,
   FleetMembership,
   FuelType,
@@ -26,6 +27,11 @@ import type {
   VerificationStatus,
 } from './models';
 
+export interface DailyCheckSubmissionResult extends DailyCheckResult {
+  /** Bonus credited for the daily check, or null when no reward applies. */
+  rewardCredited: number | null;
+}
+
 export interface SubmitDailyCheckInput {
   vehicleId: string;
   odometerKm: number;
@@ -37,10 +43,22 @@ export interface SubmitDailyCheckInput {
 }
 
 export interface LocationUpdate extends GeoPoint {
-  heading: number | null;
-  speedKmph: number | null;
-  recordedAt: string;
+  heading?: number | null;
+  speedKmph?: number | null;
+  speedKph?: number | null;
+  accuracyMeters?: number | null;
+  tripId?: string | null;
+  recordedAt?: string;
 }
+
+const VALID_FUEL_TYPES: readonly FuelType[] = [
+  'PETROL',
+  'DIESEL',
+  'CNG',
+  'ELECTRIC',
+  'LPG',
+  'HYBRID',
+];
 
 /**
  * The vehicle in use, or null when the driver has none. `activeId` is the profile's active vehicle;
@@ -67,7 +85,7 @@ async function activeVehicle(
       [v.make, v.model].filter(Boolean).join(' ') || (type?.display_name ?? v.vehicle_type_code),
     makeName: v.make ?? '',
     modelName: v.model ?? '',
-    fuelType: ['PETROL', 'DIESEL', 'CNG', 'ELECTRIC'].includes(fuel) ? (fuel as FuelType) : null,
+    fuelType: VALID_FUEL_TYPES.includes(fuel as FuelType) ? (fuel as FuelType) : null,
     missingDetails: Array.isArray(v.missing_details) ? v.missing_details : [],
     plateNumber: v.registration_number,
     isFleet: v.relationship_type === 'FLEET_DRIVER',
@@ -211,6 +229,34 @@ function toFleetMembership(rawProfile: any, rawOnboardingStatus: any): FleetMemb
   return null;
 }
 
+/** `performance` telemetry block from GET /partner/profile. */
+function toPerformance(raw: unknown): DriverPerformance | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const windowVal = Number(r.window);
+  if (!Number.isFinite(windowVal)) return null;
+  const toNullableNumber = (value: unknown): number | null => {
+    if (value == null) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const completedCount = Number(r.completed_count);
+  const cancelledCount = Number(r.cancelled_count);
+  const missedOfferCount = Number(r.missed_offer_count);
+  return {
+    window: windowVal,
+    recentResults: Array.isArray(r.recent_results)
+      ? r.recent_results.map((item) => String(item))
+      : [],
+    completedCount: Number.isFinite(completedCount) ? completedCount : 0,
+    cancelledCount: Number.isFinite(cancelledCount) ? cancelledCount : 0,
+    missedOfferCount: Number.isFinite(missedOfferCount) ? missedOfferCount : 0,
+    acceptanceRate: toNullableNumber(r.acceptance_rate),
+    cancellationRate: toNullableNumber(r.cancellation_rate),
+    offerWindowDays: toNullableNumber(r.offer_window_days),
+  };
+}
+
 /** `document_alerts` from GET /partner/profile; unknown entries are skipped. */
 function toDocumentAlerts(raw: unknown): DocumentAlert[] {
   if (!Array.isArray(raw)) return [];
@@ -269,9 +315,22 @@ export const driverApi = {
             : null);
         return {
           id: p.id,
+          driverNumber:
+            typeof p.driver_number === 'string' && p.driver_number ? p.driver_number : null,
           name: fullName,
           phone: me?.phone ?? null,
-          email: me?.email ?? '',
+          email: typeof me?.email === 'string' ? me.email : '',
+          emailVerified: Boolean(me?.email_verified),
+          accountStatus:
+            (typeof p.account_status === 'string' && p.account_status ? p.account_status : null) ??
+            (typeof me?.driver_account_status === 'string' && me.driver_account_status
+              ? me.driver_account_status
+              : null),
+          complianceStatus:
+            typeof p.compliance_status === 'string' && p.compliance_status
+              ? p.compliance_status
+              : null,
+          performance: toPerformance(p.performance),
           city: p.city ?? null,
           dob: p.date_of_birth ? String(p.date_of_birth) : null,
           gender: ['MALE', 'FEMALE', 'OTHER'].includes(p.gender) ? p.gender : null,
@@ -388,14 +447,39 @@ export const driverApi = {
   },
 
   reportLocation: async (update: LocationUpdate): Promise<{ receivedAt: string }> => {
+    const rawHeading = update.heading;
+    const heading =
+      rawHeading != null && Number.isFinite(rawHeading) && rawHeading >= 0
+        ? rawHeading >= 360
+          ? rawHeading % 360
+          : rawHeading
+        : undefined;
+    const rawSpeed = update.speedKph ?? update.speedKmph;
+    const speedKph =
+      rawSpeed != null && Number.isFinite(rawSpeed) && rawSpeed >= 0
+        ? Math.min(250, rawSpeed)
+        : undefined;
+    const rawAccuracy = update.accuracyMeters;
+    const accuracyMeters =
+      rawAccuracy != null && Number.isFinite(rawAccuracy) && rawAccuracy >= 0
+        ? rawAccuracy
+        : undefined;
+    const recordedAt =
+      typeof update.recordedAt === 'string' && update.recordedAt.trim()
+        ? update.recordedAt
+        : new Date().toISOString();
+
     await request<any>({
       method: 'POST',
       url: '/tracking/location',
       data: {
         latitude: update.latitude,
         longitude: update.longitude,
-        speed_kph: update.speedKmph ?? 0,
-        recorded_at: new Date().toISOString(),
+        ...(update.tripId ? { trip_id: update.tripId } : {}),
+        ...(heading !== undefined ? { heading } : {}),
+        ...(speedKph !== undefined ? { speed_kph: speedKph } : {}),
+        ...(accuracyMeters !== undefined ? { accuracy_meters: accuracyMeters } : {}),
+        recorded_at: recordedAt,
       },
     });
     return { receivedAt: new Date().toISOString() };
@@ -495,7 +579,7 @@ export const driverApi = {
   },
 
   /** POST /partner/daily-check — records today's vehicle safety inspection. */
-  submitDailyCheck: async (input: SubmitDailyCheckInput): Promise<DailyCheckResult> => {
+  submitDailyCheck: async (input: SubmitDailyCheckInput): Promise<DailyCheckSubmissionResult> => {
     const res = await request<any>({
       method: 'POST',
       url: '/partner/daily-check',
@@ -511,11 +595,15 @@ export const driverApi = {
         },
       },
     });
+    const rewardRaw = res?.reward_credited;
+    const rewardCredited =
+      rewardRaw != null && Number.isFinite(Number(rewardRaw)) ? Number(rewardRaw) : null;
     return {
       id: String(res.id),
       passed: Boolean(res.passed),
       checkedAt: String(res.checked_at ?? new Date().toISOString()),
-      validUntil: typeof res.valid_until === 'string' ? res.valid_until : null,
+      validUntil: null,
+      rewardCredited,
     };
   },
 
