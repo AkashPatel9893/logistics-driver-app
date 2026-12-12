@@ -470,7 +470,7 @@
 
 ---
 
-## CP-20261212-017 — Text Size Fixes Confirmed On Device
+## CP-20261212-020 — Text Size Fixes Confirmed On Device
 
 - **Timestamp:** 2026-12-12 20:15 IST
 - **Agent / API / Author:** Claude Code (Opus 5.5)
@@ -535,7 +535,7 @@
 - **Agent / API / Author:** Claude Code (Opus 5.5)
 - **Branch:** `refactor_codebase`
 - **Status:** `DONE`
-- **Follows up on:** `CP-20261212-016` (note: two entries above are both numbered CP-20261212-017; mine is "Text Size Fixes Confirmed On Device")
+- **Follows up on:** `CP-20261212-016` and `CP-20261212-020` ("Text Size Fixes Confirmed On Device", renumbered from a duplicate 017)
 - **Work Summary:** `stripTypeSizeClasses` is now exported from `app-text.tsx` and also used by `AppTextInput` when the size is capped. The size-class pattern is written as `leading[-]`, so the type-scale rule needs no exemption; the `app-text.tsx` exemption in `check-architecture.mjs` was removed. Same change made in the customer app (its CP-20261212-011).
 - **Files Touched / Created:** `src/components/ui/app-text.tsx`, `src/components/ui/app-text-input.tsx`, `scripts/check-architecture.mjs`, `checkpoint.md`.
 - **API / Schema / Contract Impact:** None.
