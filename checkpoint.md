@@ -555,3 +555,17 @@
 - **API / Schema / Contract Impact:** None.
 - **Verification Run:** typecheck, lint:strict, arch:check PASS; `format:check` fails only on `checkpoint.md` `***` separators from another agent's entries.
 - **Open Blockers / Handoff Notes:** Driver push setup waits on a backend FCM sender.
+
+---
+
+## CP-20261212-021 — New-Number Onboarding Run + Honest Selfie Check Text
+
+- **Timestamp:** 2026-12-12 19:35 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `PARTIAL`
+- **Work Summary:** Rebuilt and reinstalled the debug app (prebuild + `assembleDebug`, arm64) after the package upgrades; it starts fine. On a fresh account (user signed in), took onboarding as far as possible with test data: selfie (emulator camera) + gender submitted (Profile photo now "In review"); vehicle form filled (2 Wheeler, test plate, Honda Activa, Petrol, owner) and RC front photo taken — the OCR gate correctly refused it ("Document number not clearly visible") and kept Save disabled. Stopped there: DL, RC, PAN, Aadhaar and bank need real ID numbers or document photos. Fixed misleading selfie text: the check only looks at file size/resolution/format (`lib/selfie-quality.ts`), but said "Selfie quality verified · Face clearly framed" even for a photo with no face. Now "Photo is clear enough · Photo size and resolution are fine · A RYNO reviewer checks that it shows your face".
+- **Files Touched / Created:** `src/features/registration/screens/selfie-screen.tsx`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None. Test account on the live server now has a selfie (emulator test scene, not a face) waiting in CMS review — reject it there.
+- **Verification Run:** typecheck PASS; eslint + prettier on the changed file PASS; new text checked on device.
+- **Open Blockers / Handoff Notes:** Not committed. Remaining onboarding steps need real documents.

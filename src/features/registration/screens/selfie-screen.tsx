@@ -259,13 +259,14 @@ export function SelfieScreen() {
                 ) : qualityPassed ? (
                   <>
                     <StatusTag
-                      label="Selfie quality verified"
+                      label="Photo is clear enough"
                       tone="success"
                       icon="checkmark.seal.fill"
                       className="self-center"
                     />
                     <AppText className="text-center text-paragraph-xs text-muted">
-                      Face clearly framed · Ready to submit for KYC verification
+                      Photo size and resolution are fine · A RYNO reviewer checks that it shows your
+                      face
                     </AppText>
                   </>
                 ) : qualityFailed ? (
