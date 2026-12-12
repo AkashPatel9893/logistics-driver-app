@@ -47,7 +47,7 @@ function OtpCell({ char, isActive, isCursorVisible }: OtpCellProps) {
       )}
     >
       {char ? (
-        <AppText maxFontSizeMultiplier={1.1} className="text-[28px] font-bold">
+        <AppText maxFontSizeMultiplier={1.1} className="text-heading-md font-bold">
           {char}
         </AppText>
       ) : isActive ? (

@@ -196,7 +196,7 @@ export function AddDriverScreen() {
             placeholder="Enter driver's full name"
             autoCapitalize="words"
             leading={<Icon name="person" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
           {/* Phone number */}
@@ -209,12 +209,12 @@ export function AddDriverScreen() {
             placeholder="Enter 10-digit mobile number"
             keyboardType="phone-pad"
             leading={
-              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+              <AppText className="text-label-md font-bold text-foreground-secondary">+91</AppText>
             }
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
-          <AppText className="text-[13px] leading-5 text-muted">
+          <AppText className="text-paragraph-sm text-muted">
             The driver signs in to the Ryno Partner app with this number and adds their own licence,
             date of birth and Aadhaar. They can start once the Ryno team approves them.
           </AppText>
@@ -235,7 +235,7 @@ export function AddDriverScreen() {
             disabled={!isValid || assignDriverMutation.isPending}
             loading={assignDriverMutation.isPending}
             size="lg"
-            textClassName="font-extrabold text-base"
+            textClassName="font-extrabold text-label-md"
           />
         </AppView>
       </AppKeyboardAwareScrollView>

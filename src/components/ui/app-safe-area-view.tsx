@@ -1,14 +1,21 @@
 import type { ComponentPropsWithRef } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { withUniwind } from 'uniwind';
 
 import { cn } from '@/lib/cn';
 
-export interface AppSafeAreaViewProps extends ComponentPropsWithRef<typeof SafeAreaView> {
+const StyledSafeAreaView = withUniwind(SafeAreaView);
+
+export interface AppSafeAreaViewProps extends ComponentPropsWithRef<typeof StyledSafeAreaView> {
   className?: string;
 }
 
 export function AppSafeAreaView({ className, edges = [], ...props }: AppSafeAreaViewProps) {
   return (
-    <SafeAreaView edges={edges} className={cn('flex-1 bg-surface-muted', className)} {...props} />
+    <StyledSafeAreaView
+      edges={edges}
+      className={cn('flex-1 bg-surface-muted', className)}
+      {...props}
+    />
   );
 }

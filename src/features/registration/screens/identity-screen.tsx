@@ -365,13 +365,13 @@ export function IdentityScreen() {
         <AppView className="flex-1">
           <AppText
             className={cn(
-              'text-[15px] font-extrabold',
+              'text-label-md font-extrabold',
               selected ? 'text-foreground' : 'text-foreground-secondary',
             )}
           >
             {label}
           </AppText>
-          <AppText className="text-[11px] font-medium text-muted">{sub}</AppText>
+          <AppText className="text-label-xs font-medium text-muted">{sub}</AppText>
         </AppView>
         {state === 'todo' ? null : <StepStatusIcon state={state} />}
       </AppPressable>
@@ -387,7 +387,7 @@ export function IdentityScreen() {
         className="flex-row items-center gap-2 self-start py-1"
       >
         <Icon name="questionmark.circle" size={16} tone="brand" />
-        <AppText className="text-[13px] font-semibold text-brand">Where do I find it?</AppText>
+        <AppText className="text-label-sm font-semibold text-brand">Where do I find it?</AppText>
         <Icon name={showSample ? 'chevron.up' : 'chevron.down'} size={14} tone="brand" />
       </AppPressable>
       {showSample ? <DocumentPreview kind={kind} caption={caption} /> : null}
@@ -439,10 +439,10 @@ export function IdentityScreen() {
             >
               <Icon name="checkmark.seal.fill" size={22} tone="success" />
               <AppView className="flex-1">
-                <AppText className="text-[14px] font-extrabold text-success">
+                <AppText className="text-label-sm font-extrabold text-success">
                   Verified via DigiLocker
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] text-foreground-secondary">
+                <AppText className="mt-0.5 text-label-xs text-foreground-secondary">
                   Your Aadhaar details are verified directly from DigiLocker.
                 </AppText>
               </AppView>
@@ -457,10 +457,10 @@ export function IdentityScreen() {
                   <Icon name="checkmark.shield.fill" size={22} tone="brand" />
                 </AppView>
                 <AppView className="flex-1">
-                  <AppText className="text-[16px] font-extrabold text-foreground">
+                  <AppText className="text-label-md font-extrabold text-foreground">
                     {t('kyc.digilockerTitle')}
                   </AppText>
-                  <AppText className="mt-0.5 text-[12px] leading-[18px] text-muted">
+                  <AppText className="mt-0.5 text-paragraph-xs text-muted">
                     {t('kyc.digilockerSubtitle')}
                   </AppText>
                 </AppView>
@@ -486,7 +486,7 @@ export function IdentityScreen() {
                     />
                     <AppText
                       className={cn(
-                        'flex-1 text-[13px] font-semibold leading-[18px]',
+                        'flex-1 text-paragraph-sm font-semibold',
                         digilockerSession?.status === 'VERIFIED' ? 'text-success' : 'text-warning',
                       )}
                     >
@@ -523,7 +523,7 @@ export function IdentityScreen() {
                         <Icon name="checkmark" size={13} tone="brand-foreground" />
                       ) : null}
                     </AppView>
-                    <AppText className="flex-1 text-[12px] leading-[18px] text-foreground-secondary">
+                    <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">
                       {t('kyc.consentLabel')}
                     </AppText>
                   </AppPressable>
@@ -534,7 +534,7 @@ export function IdentityScreen() {
                       className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
                     >
                       <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
-                      <AppText className="flex-1 text-[12px] leading-[17px] text-danger">
+                      <AppText className="flex-1 text-paragraph-xs text-danger">
                         {digilockerError}
                       </AppText>
                     </AppView>
@@ -577,7 +577,7 @@ export function IdentityScreen() {
               accessibilityState={{ expanded: showManualAadhaar }}
               className="flex-row items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3"
             >
-              <AppText className="text-[13px] font-bold text-foreground">
+              <AppText className="text-label-sm font-bold text-foreground">
                 {t('kyc.manualUploadFallback')}
               </AppText>
               <Icon
@@ -615,7 +615,7 @@ export function IdentityScreen() {
                 <AppView className="mt-1 gap-4">
                   <AppText
                     accessibilityRole="header"
-                    className="text-[17px] font-extrabold text-foreground"
+                    className="text-label-lg font-extrabold text-foreground"
                   >
                     Aadhaar details
                   </AppText>
@@ -663,7 +663,7 @@ export function IdentityScreen() {
             <AppView className="mt-2 gap-4">
               <AppText
                 accessibilityRole="header"
-                className="text-[17px] font-extrabold text-foreground"
+                className="text-label-lg font-extrabold text-foreground"
               >
                 PAN details
               </AppText>
@@ -708,7 +708,7 @@ export function IdentityScreen() {
           loading={submit.isPending}
         >
           {error ? (
-            <AppText className="text-center text-[13px] font-medium text-error">{error}</AppText>
+            <AppText className="text-center text-label-sm font-medium text-error">{error}</AppText>
           ) : null}
         </StickyFooter>
       ) : null}

@@ -470,10 +470,10 @@ function SetupVehicleForm({
 
   const linkRequestCard = linkRequest ? (
     <AppView className="gap-1 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
-      <AppText className="text-[14px] font-bold text-foreground">
+      <AppText className="text-label-sm font-bold text-foreground">
         Join request sent to {linkRequest.to}
       </AppText>
-      <AppText className="text-[13px] leading-5 text-muted">
+      <AppText className="text-paragraph-sm text-muted">
         {`Sent ${formatSentDate(linkRequest.sentAt)}. The fleet owner approves it in their Ryno app, then assigns you a vehicle. If nothing happens, call them.`}
       </AppText>
       <AppPressable
@@ -482,7 +482,7 @@ function SetupVehicleForm({
         hitSlop={8}
         className="mt-1 self-start"
       >
-        <AppText className="text-[13px] font-bold text-muted underline">Hide</AppText>
+        <AppText className="text-label-sm font-bold text-muted underline">Hide</AppText>
       </AppPressable>
     </AppView>
   ) : null;
@@ -757,7 +757,7 @@ function SetupVehicleForm({
       <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-16 pt-3">
         {saved ? (
           <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
-            <AppText className="text-[15px] font-extrabold text-foreground">
+            <AppText className="text-label-md font-extrabold text-foreground">
               {saved.isFleet ? (saved.fleetName ?? 'Fleet vehicle') : 'Saved vehicle'}
             </AppText>
             <AppView row className="items-center gap-3">
@@ -770,10 +770,10 @@ function SetupVehicleForm({
                 className="h-12 w-16"
               />
               <AppView className="flex-1">
-                <AppText className="text-[15px] font-bold text-foreground">
+                <AppText className="text-label-md font-bold text-foreground">
                   {saved.plateNumber}
                 </AppText>
-                <AppText className="text-[12px] text-muted">
+                <AppText className="text-label-xs text-muted">
                   {[
                     saved.vehicleTypeName,
                     saved.model !== saved.vehicleTypeName ? saved.model : null,
@@ -793,7 +793,7 @@ function SetupVehicleForm({
                 return (
                   <AppView key={d.type} className="gap-2 border-t border-divider pt-2.5">
                     <AppView row className="items-center justify-between gap-2">
-                      <AppText className="flex-1 text-[13px] text-foreground">
+                      <AppText className="flex-1 text-label-sm text-foreground">
                         {DOC_LABEL[d.type] ?? d.type}
                         {d.expiryDate ? ` · valid till ${toFormDate(d.expiryDate)}` : ''}
                       </AppText>
@@ -805,9 +805,7 @@ function SetupVehicleForm({
                         className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
                       >
                         <Icon name="exclamationmark.circle.fill" size={14} tone="danger" />
-                        <AppText className="flex-1 text-[12px] leading-4 text-danger">
-                          {reason}
-                        </AppText>
+                        <AppText className="flex-1 text-paragraph-xs text-danger">{reason}</AppText>
                       </AppView>
                     ) : null}
                     {thumbs.length > 0 ? (
@@ -821,13 +819,13 @@ function SetupVehicleForm({
                 );
               })}
             {saved.missingDetails.length > 0 ? (
-              <AppText className="text-[12px] leading-5 text-muted">
+              <AppText className="text-paragraph-xs text-muted">
                 Ryno is filling in the vehicle details from your RC. The vehicle is approved once
                 that is done.
               </AppText>
             ) : null}
             {isFleetVehicle ? (
-              <AppText className="text-[12px] leading-5 text-muted">
+              <AppText className="text-paragraph-xs text-muted">
                 Your fleet owner looks after this vehicle and its papers.
               </AppText>
             ) : null}
@@ -872,10 +870,10 @@ function SetupVehicleForm({
                 <Icon name="building.2" size={24} tone="brand" />
               </AppView>
               <AppView className="flex-1">
-                <AppText className="text-[16px] font-extrabold text-foreground">
+                <AppText className="text-label-md font-extrabold text-foreground">
                   Connect with Fleet Owner
                 </AppText>
-                <AppText className="text-[12px] text-muted">
+                <AppText className="text-label-xs text-muted">
                   Your owner will assign you a vehicle
                 </AppText>
               </AppView>
@@ -883,7 +881,7 @@ function SetupVehicleForm({
 
             {linkRequestCard}
 
-            <AppText className="text-[13px] leading-5 text-muted">
+            <AppText className="text-paragraph-sm text-muted">
               If you are driving for a fleet operator or transport business, enter their registered
               mobile number. Once they approve, their vehicle will be linked to your account.
             </AppText>
@@ -897,7 +895,7 @@ function SetupVehicleForm({
             />
 
             {error ? (
-              <AppText className="text-[13px] font-medium text-error">{error}</AppText>
+              <AppText className="text-label-sm font-medium text-error">{error}</AppText>
             ) : null}
 
             <Button
@@ -906,7 +904,7 @@ function SetupVehicleForm({
               disabled={isLinking}
               onPress={handleLinkOwner}
               size="lg"
-              textClassName="font-extrabold text-base"
+              textClassName="font-extrabold text-label-md"
             />
           </AppView>
         ) : (
@@ -924,21 +922,21 @@ function SetupVehicleForm({
                       className="h-10 w-14"
                     />
                     <AppView>
-                      <AppText className="text-[12px] text-muted">Vehicle type</AppText>
-                      <AppText className="text-[15px] font-bold text-foreground">
+                      <AppText className="text-label-xs text-muted">Vehicle type</AppText>
+                      <AppText className="text-label-md font-bold text-foreground">
                         {selectedType.name}
                       </AppText>
                     </AppView>
                   </AppView>
                   {current ? null : (
                     <AppPressable onPress={() => router.push('/register-vehicle-type')} hitSlop={8}>
-                      <AppText className="text-[13px] font-bold text-brand">Change</AppText>
+                      <AppText className="text-label-sm font-bold text-brand">Change</AppText>
                     </AppPressable>
                   )}
                 </AppView>
               ) : (
                 <AppView>
-                  <AppText className="mb-2 text-[13px] font-semibold text-foreground-secondary">
+                  <AppText className="mb-2 text-label-sm font-semibold text-foreground-secondary">
                     Vehicle type
                   </AppText>
                   <AppPressable
@@ -958,7 +956,7 @@ function SetupVehicleForm({
                       ) : (
                         <Icon name="box.truck" size={20} tone="brand" />
                       )}
-                      <AppText className="text-[15px] font-semibold text-foreground">
+                      <AppText className="text-label-md font-semibold text-foreground">
                         {selectedType?.name || 'Select vehicle type'}
                       </AppText>
                     </AppView>
@@ -990,7 +988,7 @@ function SetupVehicleForm({
                               className="h-9 w-12"
                             />
                             <AppText
-                              className={`text-[14px] ${
+                              className={`text-label-sm ${
                                 typeId === type.id
                                   ? 'font-bold text-brand-strong'
                                   : 'font-medium text-foreground'
@@ -999,7 +997,7 @@ function SetupVehicleForm({
                               {type.name}
                             </AppText>
                           </AppView>
-                          <AppText className="text-[12px] text-muted">
+                          <AppText className="text-label-xs text-muted">
                             {type.capacityKg == null ? '—' : `${type.capacityKg} kg`}
                           </AppText>
                         </AppPressable>
@@ -1036,7 +1034,7 @@ function SetupVehicleForm({
                       : undefined
                   }
                   leading={<Icon name="tag.fill" size={18} tone="icon-subtle" />}
-                  inputClassName="text-[15px]"
+                  inputClassName="text-label-md"
                 />
 
                 {plateLocked ? null : (
@@ -1044,11 +1042,11 @@ function SetupVehicleForm({
                     <AppView className="gap-2.5 rounded-2xl border border-brand-border bg-brand-soft/60 p-3.5">
                       <AppView row className="items-center gap-2">
                         <Icon name="checkmark.shield.fill" size={18} tone="brand" />
-                        <AppText className="flex-1 text-[13px] font-extrabold text-foreground">
+                        <AppText className="flex-1 text-label-sm font-extrabold text-foreground">
                           Instant RC verification (recommended)
                         </AppText>
                       </AppView>
-                      <AppText className="text-[12px] leading-[17px] text-muted">
+                      <AppText className="text-paragraph-xs text-muted">
                         Auto-fills make, model, fuel type (including Electric), insurance & PUC
                         directly from RTO records.
                       </AppText>
@@ -1072,7 +1070,7 @@ function SetupVehicleForm({
                             <Icon name="checkmark" size={13} tone="brand-foreground" />
                           ) : null}
                         </AppView>
-                        <AppText className="flex-1 text-[12px] leading-[17px] text-foreground-secondary">
+                        <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">
                           {t('kyc.consentLabel')}
                         </AppText>
                       </AppPressable>
@@ -1087,7 +1085,7 @@ function SetupVehicleForm({
                       />
 
                       {rcLookupError ? (
-                        <AppText className="text-[12px] font-medium text-danger">
+                        <AppText className="text-label-xs font-medium text-danger">
                           {rcLookupError}
                         </AppText>
                       ) : null}
@@ -1123,7 +1121,7 @@ function SetupVehicleForm({
                             />
                             <AppText
                               className={cn(
-                                'flex-1 text-[13px] font-extrabold',
+                                'flex-1 text-label-sm font-extrabold',
                                 activeRcLookup.decision === 'OK'
                                   ? 'text-success'
                                   : activeRcLookup.decision === 'MANUAL_REVIEW'
@@ -1139,7 +1137,7 @@ function SetupVehicleForm({
                             </AppText>
                           </AppView>
                           {activeRcLookup.make || activeRcLookup.model ? (
-                            <AppText className="text-[12px] font-semibold text-foreground">
+                            <AppText className="text-label-xs font-semibold text-foreground">
                               Vehicle:{' '}
                               {[activeRcLookup.make, activeRcLookup.model]
                                 .filter(Boolean)
@@ -1147,33 +1145,30 @@ function SetupVehicleForm({
                             </AppText>
                           ) : null}
                           {activeRcLookup.fuel_type || activeRcLookup.fuel_raw ? (
-                            <AppText className="text-[12px] text-foreground-secondary">
+                            <AppText className="text-label-xs text-foreground-secondary">
                               Fuel: {activeRcLookup.fuel_type ?? activeRcLookup.fuel_raw}
                               {activeRcLookup.fuel_type === 'ELECTRIC' ? ' (no PUC required)' : ''}
                             </AppText>
                           ) : null}
                           {activeRcLookup.owner_name ? (
-                            <AppText className="text-[12px] text-foreground-secondary">
+                            <AppText className="text-label-xs text-foreground-secondary">
                               RC Owner: {activeRcLookup.owner_name}
                             </AppText>
                           ) : null}
                           {activeRcLookup.insurance.valid_till ? (
-                            <AppText className="text-[12px] text-foreground-secondary">
+                            <AppText className="text-label-xs text-foreground-secondary">
                               Insurance valid till:{' '}
                               {toFormDate(activeRcLookup.insurance.valid_till)}
                             </AppText>
                           ) : null}
                           {activeRcLookup.fuel_type !== 'ELECTRIC' &&
                           activeRcLookup.puc.valid_till ? (
-                            <AppText className="text-[12px] text-foreground-secondary">
+                            <AppText className="text-label-xs text-foreground-secondary">
                               PUC valid till: {toFormDate(activeRcLookup.puc.valid_till)}
                             </AppText>
                           ) : null}
                           {activeRcLookup.problems.map((prob) => (
-                            <AppText
-                              key={prob.code}
-                              className="text-[12px] leading-[17px] text-danger"
-                            >
+                            <AppText key={prob.code} className="text-paragraph-xs text-danger">
                               • {prob.message}
                             </AppText>
                           ))}
@@ -1189,7 +1184,7 @@ function SetupVehicleForm({
                         accessibilityLabel="Sample number plate reading MH 01 XX 1234"
                         style={{ width: 104, aspectRatio: 2 }}
                       />
-                      <AppText className="flex-1 text-[12px] leading-4 text-muted">
+                      <AppText className="flex-1 text-paragraph-xs text-muted">
                         Type it as it is on your plate or RC. Spaces are fine.
                       </AppText>
                     </AppView>
@@ -1236,7 +1231,7 @@ function SetupVehicleForm({
 
               {asksFuel ? (
                 <AppView className="gap-2">
-                  <AppText className="text-[14px] font-semibold text-foreground">
+                  <AppText className="text-label-sm font-semibold text-foreground">
                     Fuel type{' '}
                     {!rcLookupAccepted ? <AppText className="text-brand">*</AppText> : null}
                   </AppText>
@@ -1256,7 +1251,7 @@ function SetupVehicleForm({
                   </AppView>
                   <AppText
                     className={cn(
-                      'text-[12px]',
+                      'text-label-xs',
                       missing.includes('fuel') && !fuelType ? 'text-error' : 'text-muted',
                     )}
                   >
@@ -1290,7 +1285,7 @@ function SetupVehicleForm({
                 </AppView>
                 {ownedByOther ? (
                   <>
-                    <AppText className="text-[12px] text-muted">
+                    <AppText className="text-label-xs text-muted">
                       After saving, you will need a signed letter (NOC) from the owner and a code
                       sent to their phone.
                     </AppText>
@@ -1333,7 +1328,7 @@ function SetupVehicleForm({
 
             {isFleetOwner ? (
               <AppView>
-                <AppText className="mb-2 text-[13px] font-semibold text-foreground-secondary">
+                <AppText className="mb-2 text-label-sm font-semibold text-foreground-secondary">
                   Vehicle capacity
                 </AppText>
                 <AppPressable
@@ -1345,7 +1340,7 @@ function SetupVehicleForm({
                 >
                   <AppView row className="items-center gap-3">
                     <Icon name="scalemass" size={20} tone="icon-subtle" />
-                    <AppText className="text-[15px] font-semibold text-foreground">
+                    <AppText className="text-label-md font-semibold text-foreground">
                       {capacityKg ? `${capacityKg} kg` : 'Select capacity'}
                     </AppText>
                   </AppView>
@@ -1370,7 +1365,7 @@ function SetupVehicleForm({
                         }`}
                       >
                         <AppText
-                          className={`text-[14px] ${
+                          className={`text-label-sm ${
                             capacityKg === cap.value
                               ? 'font-bold text-brand-strong'
                               : 'font-medium text-foreground'
@@ -1379,7 +1374,7 @@ function SetupVehicleForm({
                           {cap.label}
                         </AppText>
                         {capacityKg === cap.value ? (
-                          <Icon name="check" size={16} tone="brand" />
+                          <Icon name="checkmark" size={16} tone="brand" />
                         ) : null}
                       </AppPressable>
                     ))}
@@ -1398,14 +1393,14 @@ function SetupVehicleForm({
               }
               right={
                 isFleetOwner ? null : (
-                  <AppText className="text-[12px] font-bold text-muted">
+                  <AppText className="text-label-xs font-bold text-muted">
                     {docsAdded} of {requiredDocs.length} ready
                   </AppText>
                 )
               }
             >
               {isFleetOwner ? (
-                <AppText className="text-[13px] text-muted">
+                <AppText className="text-label-sm text-muted">
                   {rcLookupAccepted
                     ? 'RC details will be attached automatically on save. Any missing or expired papers can be uploaded next.'
                     : FLEET_VEHICLE_DOCUMENTS_ENABLED
@@ -1531,7 +1526,7 @@ function SetupVehicleForm({
                     <VerifiedRtoPill text="Electric vehicle — no pollution certificate (PUC) required." />
                   )}
 
-                  <AppText className="text-[12px] leading-4 text-muted">
+                  <AppText className="text-paragraph-xs text-muted">
                     Some vehicle types also need a fitness certificate or permit before approval.
                   </AppText>
                 </AppView>
@@ -1549,13 +1544,13 @@ function SetupVehicleForm({
           loading={saving}
         >
           {error ? (
-            <AppText className="text-center text-[13px] font-medium text-error">{error}</AppText>
+            <AppText className="text-center text-label-sm font-medium text-error">{error}</AppText>
           ) : anyOcrBlocked ? (
-            <AppText className="text-center text-[12px] font-semibold text-error">
+            <AppText className="text-center text-label-xs font-semibold text-error">
               Retake or replace unreadable / mismatched document photos to continue.
             </AppText>
           ) : (
-            <AppText className="text-center text-[12px] text-muted">
+            <AppText className="text-center text-label-xs text-muted">
               {isFleetOwner
                 ? FLEET_VEHICLE_DOCUMENTS_ENABLED
                   ? 'You can manage documents and assign a driver on the next screen.'
@@ -1585,9 +1580,7 @@ function VerifiedRtoPill({ text }: { text: string }) {
       className="items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-3.5 py-2.5"
     >
       <Icon name="checkmark.seal.fill" size={17} tone="success" />
-      <AppText className="flex-1 text-[12px] font-semibold leading-[17px] text-success">
-        {text}
-      </AppText>
+      <AppText className="flex-1 text-paragraph-xs font-semibold text-success">{text}</AppText>
     </AppView>
   );
 }
@@ -1610,17 +1603,17 @@ function FormSection({
     <AppView className="gap-4 rounded-[24px] border border-divider bg-surface p-4 shadow-card-subtle">
       <AppView row className="items-start gap-3">
         <AppView className="size-7 items-center justify-center rounded-full bg-brand">
-          <AppText className="text-[13px] font-extrabold text-brand-foreground">{step}</AppText>
+          <AppText className="text-label-sm font-extrabold text-brand-foreground">{step}</AppText>
         </AppView>
         <AppView className="flex-1 pt-0.5">
           <AppText
             accessibilityRole="header"
-            className="text-[16px] font-extrabold text-foreground"
+            className="text-label-md font-extrabold text-foreground"
           >
             {title}
           </AppText>
           {subtitle ? (
-            <AppText className="mt-0.5 text-[12px] leading-4 text-muted">{subtitle}</AppText>
+            <AppText className="mt-0.5 text-paragraph-xs text-muted">{subtitle}</AppText>
           ) : null}
         </AppView>
         {right ? <AppView className="pt-1">{right}</AppView> : null}
@@ -1662,8 +1655,8 @@ function OwnerOption({
         <Icon name={icon} size={18} tone={selected ? 'brand-foreground' : 'icon-subtle'} />
       </AppView>
       <AppView className="flex-1">
-        <AppText className="text-[15px] font-bold text-foreground">{title}</AppText>
-        <AppText className="text-[12px] text-muted">{detail}</AppText>
+        <AppText className="text-label-md font-bold text-foreground">{title}</AppText>
+        <AppText className="text-label-xs text-muted">{detail}</AppText>
       </AppView>
       <RadioIndicator selected={selected} />
     </AppPressable>
@@ -1684,11 +1677,11 @@ function DocCard({
     <AppView className="gap-3">
       <AppView row className="items-center gap-2">
         <Icon
-          name={done ? 'checkmark.circle.fill' : 'document'}
+          name={done ? 'checkmark.circle.fill' : 'doc.text'}
           size={17}
           tone={done ? 'success' : 'icon-subtle'}
         />
-        <AppText className="flex-1 text-[14px] font-bold text-foreground">{title}</AppText>
+        <AppText className="flex-1 text-label-sm font-bold text-foreground">{title}</AppText>
       </AppView>
       {children}
     </AppView>

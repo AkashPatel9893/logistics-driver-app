@@ -18,6 +18,8 @@
       --color-brand-tint: rgba(255, 243, 230, 0.55);
       --color-brand-border: #fdba74;
       --color-accent: #f97316;
+      /* The driver's own position on maps (the usual blue dot). */
+      --color-location: #0ea5e9;
       --color-brand-strong: #ea580c;
 
       /* Surfaces — Kraft Sand canvas with crisp white elevated cards */
@@ -83,6 +85,8 @@
       --color-brand-tint: rgba(67, 20, 7, 0.2);
       --color-brand-border: #7c2d12;
       --color-accent: #f97316;
+      /* The driver's own position on maps (the usual blue dot). */
+      --color-location: #0ea5e9;
       --color-brand-strong: #fb923c;
 
       /* Surfaces */
@@ -143,7 +147,7 @@
 }
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans';
 
   /*
    * Uber Base-inspired type scale matching the Customer App.

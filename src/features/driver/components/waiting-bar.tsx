@@ -147,25 +147,26 @@ export function WaitingBar({
   };
 
   const barStyle = useAnimatedStyle(() => {
-    const w = trackWidth.value;
+    const w = trackWidth.get();
     if (w <= 0) {
       return { opacity: 0, transform: [{ translateX: 0 }] };
     }
+    const ratio = remaining.get();
     return {
-      opacity: remaining.value > 0.001 ? 1 : 0,
-      transform: [{ translateX: -(1 - remaining.value) * w }],
+      opacity: ratio > 0.001 ? 1 : 0,
+      transform: [{ translateX: -(1 - ratio) * w }],
     };
   });
 
   const shimmerStyle = useAnimatedStyle(() => {
-    const w = trackWidth.value;
+    const w = trackWidth.get();
     return {
-      transform: [{ translateX: shimmer.value * w }],
+      transform: [{ translateX: shimmer.get() * w }],
     };
   });
 
   const dotStyle = useAnimatedStyle(() => ({
-    opacity: dotOpacity.value,
+    opacity: dotOpacity.get(),
   }));
 
   const freeLabel =
@@ -189,23 +190,21 @@ export function WaitingBar({
       : `Shared pool: ${freeWaitingMinutesUsed} of ${freeWaitingMinutesTotal} min used at earlier stops`
     : null;
 
-  const dotColorClass = overtime ? 'bg-red-500' : lowTime ? 'bg-amber-500' : 'bg-brand';
-  const barColorClass = lowTime ? 'bg-amber-500' : 'bg-brand';
-  const timerColorClass = overtime
-    ? 'text-red-600 dark:text-red-400'
-    : lowTime
-      ? 'text-amber-600 dark:text-amber-400'
-      : 'text-foreground';
+  const dotColorClass = overtime ? 'bg-danger' : lowTime ? 'bg-warning' : 'bg-brand';
+  const barColorClass = lowTime ? 'bg-warning' : 'bg-brand';
+  const timerColorClass = overtime ? 'text-danger' : lowTime ? 'text-warning' : 'text-foreground';
 
   return (
-    <AppView className={`rounded-2xl px-4 py-3 ${overtime ? 'bg-red-500/10' : 'bg-surface-muted'}`}>
+    <AppView
+      className={`rounded-2xl px-4 py-3 ${overtime ? 'bg-danger-soft' : 'bg-surface-muted'}`}
+    >
       <AppView row className="items-center justify-between gap-3">
         <AppView row className="flex-1 items-center gap-2">
           <AnimatedView style={dotStyle} className={`size-2 rounded-full ${dotColorClass}`} />
           <AppText
             numberOfLines={1}
-            className={`text-[13px] font-semibold ${
-              overtime ? 'text-red-600 dark:text-red-400' : 'text-foreground-secondary'
+            className={`text-label-sm font-semibold ${
+              overtime ? 'text-danger' : 'text-foreground-secondary'
             }`}
           >
             {overtime ? paidLabel : freeLabel}
@@ -214,7 +213,7 @@ export function WaitingBar({
 
         <AppText
           style={{ fontVariant: ['tabular-nums'] }}
-          className={`text-[15px] font-black ${timerColorClass}`}
+          className={`text-label-md font-black ${timerColorClass}`}
         >
           {overtime ? mmss(overtimeSeconds) : mmss(freeLeftSeconds)}
         </AppText>
@@ -241,8 +240,8 @@ export function WaitingBar({
 
       {ratePerMinute != null && ratePerMinute > 0 ? (
         <AppText
-          className={`${overtime ? 'mt-1.5' : 'mt-2'} text-[11px] font-medium ${
-            overtime ? 'text-red-600/80 dark:text-red-400/80' : 'text-muted'
+          className={`${overtime ? 'mt-1.5' : 'mt-2'} text-label-xs font-medium ${
+            overtime ? 'text-danger' : 'text-muted'
           }`}
         >
           {overtime
@@ -252,7 +251,7 @@ export function WaitingBar({
       ) : null}
 
       {poolNote ? (
-        <AppText className="mt-1 text-[11px] font-medium text-muted">{poolNote}</AppText>
+        <AppText className="mt-1 text-label-xs font-medium text-muted">{poolNote}</AppText>
       ) : null}
     </AppView>
   );

@@ -83,7 +83,13 @@ export function AppSheetModal({
     >
       <AppView className="flex-1 justify-end bg-black/45">
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        {keyboardAware ? <AppKeyboardAvoidingView>{sheetBody}</AppKeyboardAvoidingView> : sheetBody}
+        {keyboardAware ? (
+          <AppKeyboardAvoidingView className="justify-end" pointerEvents="box-none">
+            {sheetBody}
+          </AppKeyboardAvoidingView>
+        ) : (
+          sheetBody
+        )}
       </AppView>
     </Modal>
   );

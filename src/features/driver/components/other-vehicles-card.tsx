@@ -39,7 +39,7 @@ export function OtherVehiclesCard({ vehicles }: OtherVehiclesCardProps) {
 
   return (
     <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
-      <AppText className="text-[15px] font-extrabold text-foreground">Other vehicles</AppText>
+      <AppText className="text-label-md font-extrabold text-foreground">Other vehicles</AppText>
       {vehicles.map((vehicle) => {
         const firstRejected = vehicle.rejected_documents?.[0];
         const rejectedNote = firstRejected
@@ -51,10 +51,10 @@ export function OtherVehiclesCard({ vehicles }: OtherVehiclesCardProps) {
           <AppView key={vehicle.id} className="gap-2 border-t border-divider pt-3">
             <AppView row className="items-center justify-between gap-3">
               <AppView className="flex-1">
-                <AppText className="text-[15px] font-bold text-foreground">
+                <AppText className="text-label-md font-bold text-foreground">
                   {vehicle.registration_number}
                 </AppText>
-                <AppText className="text-[12px] text-muted">{ownerLabel(vehicle)}</AppText>
+                <AppText className="text-label-xs text-muted">{ownerLabel(vehicle)}</AppText>
               </AppView>
               {vehicle.assignment_status === 'ACTIVE' ? (
                 <AppPressable
@@ -63,7 +63,7 @@ export function OtherVehiclesCard({ vehicles }: OtherVehiclesCardProps) {
                   hitSlop={10}
                   accessibilityRole="button"
                 >
-                  <AppText className="text-[13px] font-bold text-brand">
+                  <AppText className="text-label-sm font-bold text-brand">
                     {switchVehicle.isPending ? 'Switching...' : 'Use this vehicle'}
                   </AppText>
                 </AppPressable>
@@ -75,7 +75,7 @@ export function OtherVehiclesCard({ vehicles }: OtherVehiclesCardProps) {
               )}
             </AppView>
             {rejectedNote ? (
-              <AppText className="text-[12px] font-medium text-danger">{rejectedNote}</AppText>
+              <AppText className="text-label-xs font-medium text-danger">{rejectedNote}</AppText>
             ) : null}
           </AppView>
         );

@@ -1,4 +1,4 @@
-import { File } from 'expo-file-system';
+import { File, FileMode } from 'expo-file-system';
 
 import { MAX_UPLOAD_BYTES, sniffMimeFromHeader } from './api/file-part';
 
@@ -277,7 +277,7 @@ export async function validateSelfiePhoto(input: SelfieCaptureInput): Promise<Se
         : Math.min(sizeBytes ?? HEADER_SCAN_BYTES, HEADER_SCAN_BYTES);
 
     if (bytesToRead > 0) {
-      const handle = file.open();
+      const handle = file.open(FileMode.ReadOnly);
       try {
         const header = await handle.readBytes(bytesToRead);
         const sniffed = sniffMimeFromHeader(header);

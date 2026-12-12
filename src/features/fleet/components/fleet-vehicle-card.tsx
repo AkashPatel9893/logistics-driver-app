@@ -32,24 +32,26 @@ export function FleetVehicleCard({ vehicle, onPress, className = '' }: FleetVehi
 
         {/* Vehicle Info */}
         <AppView className="flex-1 justify-center">
-          <AppText className="text-[12px] font-semibold text-muted">
+          <AppText className="text-label-xs font-semibold text-muted">
             {vehicle.vehicleTypeName || 'Mini truck'}
           </AppText>
 
-          <AppText className="text-[16px] font-black text-foreground">
+          <AppText className="text-label-md font-black text-foreground">
             {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
           </AppText>
 
-          <AppText className="mt-0.5 text-[13px] font-bold text-foreground-secondary">
+          <AppText className="mt-0.5 text-label-sm font-bold text-foreground-secondary">
             Driver: {driverName}
             {vehicle.driver?.isOwnerSelf ? ' (You)' : ''}
           </AppText>
 
           <AppView row className="mt-1 items-center gap-2">
-            <AppText className="text-[12px] font-medium text-muted">{vehicle.plateNumber}</AppText>
-            <AppText className="text-[12px] text-muted">•</AppText>
+            <AppText className="text-label-xs font-medium text-muted">
+              {vehicle.plateNumber}
+            </AppText>
+            <AppText className="text-label-xs text-muted">•</AppText>
             <AppView className="rounded-md bg-surface-muted px-2 py-0.5">
-              <AppText className="text-[11px] font-bold text-foreground">
+              <AppText className="text-label-xs font-bold text-foreground">
                 {vehicle.capacityKg} kg
               </AppText>
             </AppView>

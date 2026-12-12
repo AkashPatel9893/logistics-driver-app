@@ -423,3 +423,135 @@
 - **API / Schema / Contract Impact:** None.
 - **Verification Run:** `typecheck`, `lint:strict`, `arch:check` (0 FAIL), `format:check` PASS. Reviewed SecureStore token storage (sign-out/sign-in race guarded), MMKV AES-256 migration, fare-breakdown removal (`hasFinalAmount` with cached amount is consistent: cache only written after verify-code), selfie quality gate (480 px / 15 KB / 10 MB limits).
 - **Open Blockers / Handoff Notes:** (1) `lib/storage.ts`: if the SecureStore key cannot be read, storage falls back to memory only. (2) Selfie gate not tried on device (needs an unregistered account). (3) Plugin change needs a native rebuild.
+
+---
+
+## CP-20261212-014 — Ride Request List Redesign + Text Size Merge Fix
+
+- **Timestamp:** 2026-12-12 19:35 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Work Summary:** Incoming request page redesigned as a request list (one or many offers): new `RideOfferCard` (big total fare only, distance-led route with area labels, cash collect line, SVG countdown ring on a round skip/ignore button, large Accept, "Decline with a reason" link). Header sound ON/OFF switch (same stored setting as Account). Removed the old single-offer detail view; page auto-closes when the last offer goes. Found and fixed an app-wide bug: `src/lib/cn.ts` re-exported plain `cn`, which dropped every custom type-scale class when a colour class followed; now uses `createCn` with the type scale (copied from the customer app's `src/utils/cn.ts`).
+- **Files Touched / Created:** `src/features/driver/components/ride-offer-card.tsx` (new), `src/features/driver/screens/incoming-job-screen.tsx`, `src/lib/cn.ts`, `README.md`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None (same accept / reject calls; skip sends reason "Ignored" as before).
+- **Verification Run:** typecheck, lint:strict, arch:check (0 FAIL/WARN), format:check PASS. On emulator-5554: two sample offers placed only in the on-device query cache (nothing sent to the server) showed correctly; Home, Account and My trips checked after the text-size fix. Accept/decline were not tapped (they would call the backend).
+- **Open Blockers / Handoff Notes:** Not tried with a real offer. The text-size fix makes most driver text larger (as designed); other screens (registration, active delivery, wallet) not re-checked visually.
+
+---
+
+## CP-20261212-015 — Design System Alignment With Customer App (Type Scale, Colours, Guard Rules)
+
+- **Timestamp:** 2026-12-12 19:55 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-014`
+- **Work Summary:** Font scaling (85%–120% clamp in `AppText`) and Plus Jakarta Sans weights were already the same as the customer app; they now take effect because `cn` keeps type-scale classes (CP-014). Replaced 328 off-scale text sizes in 52 files (`text-[11–20,28px]`, `text-xs…3xl`) with the nearest type-scale token (label-* for one-line text, paragraph-* where a `leading-*` showed wrapped text, dropping the manual line height). Waiting bar now uses `danger`/`warning` theme colours instead of Tailwind red/amber; map "you are here" dot uses a new `--color-location` token (light + dark). `--font-sans` matches the customer app. `scripts/check-architecture.mjs` gains `offScaleFontSize` (same regex as the customer app) and `rawPaletteColor`, both baseline 0.
+- **Files Touched / Created:** 52 `src/**/*.tsx` (size classes only), `src/global.css`, `src/features/driver/components/{waiting-bar,map-markers}.tsx`, `src/features/driver/screens/incoming-job-screen.tsx`, `scripts/check-architecture.mjs`, `README.md`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck, lint:strict, arch:check (8/8 PASS), format:check PASS. Emulator (folded): Home, side menu, Wallet, My trips, Account look correct. Started the driver Metro on 8082 (`expo start --dev-client`, CI mode) and `adb reverse tcp:8082` because the earlier dev servers had stopped.
+- **Open Blockers / Handoff Notes:** Not checked at min/max system text size (needs an emulator settings change). Registration, active delivery, chat and incentives screens not re-checked visually after the size mapping. Dark overlays/white text on photos (`bg-black/50`, `text-white`) left as is, as in the customer app.
+
+---
+
+## CP-20261212-016 — System Text Size Test (200% / 85%) + Capped-Text Measurement Fix
+
+- **Timestamp:** 2026-12-12 20:10 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `PARTIAL` (logged-in screens not re-verified after the fix)
+- **Follows up on:** `CP-20261212-015`
+- **Work Summary:** With user approval set emulator `font_scale` to 2.0, then 0.85, then restored 1.0. At 200% app text stops at 120% as designed (Home, menu, Wallet OK). Found: (1) wrapped text cut off when capped (Wallet "Withdraw to bank" showed "Withdraw to") — the Text kept its size class (16 pt) while the capped style drew 19.2 pt, so Android measured one size and drew another; `AppText` now drops size/line-height classes when it applies the capped style. (2) "−₹500" split after the minus sign; `formatRupees` and trip-details signed amounts now put a word joiner (U+2060) after the sign. `check-architecture.mjs` exempts `app-text.tsx` from the type-scale rule (it names the classes in its own regex).
+- **Files Touched / Created:** `src/components/ui/app-text.tsx`, `src/lib/format.ts`, `src/features/driver/screens/trip-details-screen.tsx`, `scripts/check-architecture.mjs`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck, lint:strict, arch:check, format:check PASS. Sign-in screen OK at 85% and 200%.
+- **Open Blockers / Handoff Notes:** After reloads with the Argent JS debugger attached, the app hit a start-up red box ("property is not writable" in `setUpDefaultReactNativeEnvironment`) twice; a clean Metro restart fixed it. During those crashes the QA driver session ended (most likely a refresh-token rotation lost mid-crash → 401 → sign-out), so the Wallet fix and the minus-sign fix were NOT re-checked on device; needs a sign-in (OTP) by a person. The customer app's `AppText` has the same "class + capped style" pattern and may cut off wrapped text at large system sizes too; not changed or tested. Driver Metro left running on 8082 (started by this session) with `adb reverse tcp:8082`.
+
+---
+
+## CP-20261212-017 — Text Size Fixes Confirmed On Device
+
+- **Timestamp:** 2026-12-12 20:15 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-016`
+- **Work Summary:** After the user signed the QA driver back in, set emulator `font_scale` 2.0: Wallet "Withdraw to bank" now shows in full, and "−₹500" wraps as one piece. Restored `font_scale` 1.0; Home normal.
+- **Files Touched / Created:** `checkpoint.md` only.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** On-device screenshots at 200% and 100% (emulator-5554).
+- **Open Blockers / Handoff Notes:** The customer app's `AppText` has the same pattern and is untested at large system sizes.
+
+---
+
+## CP-20261212-017 — External Packages Audit, Expo SDK 58 Alignment (20/20 `expo-doctor`) & P0/P2 API Usage Fixes
+
+- **Timestamp:** 2026-12-12 18:55 IST
+- **Agent / API / Author:** Antigravity Coordinator + Parallel External Packages Auditor (`578f8471`) & Engineer (`75b272cb`) (Conversation `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-016`
+- **Work Summary:**
+  - **Expo SDK 58 alignment & dependency hygiene:**
+    - Removed unused native dependencies: `@expo-google-fonts/inter`, `expo-device`, and `react-native-nitro-text-decoder`.
+    - Added `expo-crypto` (`~58.0.9`) for OS-backed CSPRNG (`getRandomValues` / `getRandomBytes`) in MMKV AES-256 key generation (`src/lib/storage.ts`, with safe lazy-require fallback for pre-rebuild binaries).
+    - Aligned all 13 SDK 58 packages (`expo` `~58.1.3`, `@expo/ui` `~58.1.2`, `expo-camera` `~58.0.15`, `expo-file-system` `~58.0.18`, `expo-location` `~58.0.24`, `expo-router` `~58.1.0`, `expo-secure-store` `~58.0.4`, `expo-status-bar` `~58.0.6`, `expo-task-manager` `~58.0.15`, `react-native` `0.88.2`, `react-native-screens` `~4.31.0`, `react-native-keyboard-controller` `1.22.7`, `react-native-svg` `15.16.0`) and safely updated non-Expo patches/minors (`@tanstack/react-query` `5.108.7`, `uniwind` `1.14.1`, `react-native-qrcode-svg` `6.3.59`, `prettier` `3.10.2`, `eslint-config-prettier` `10.2.0`, `lint-staged` `17.7.0`).
+    - Added `minimumReleaseAgeExclude` for official Expo packages in `pnpm-workspace.yaml`.
+  - **P0 API usage fixes:**
+    - `expo-location/next` (`src/lib/background-location.ts`, `src/hooks/use-location-reporter.ts`): replaced `(position as any).accuracy` with `position.horizontalAccuracy` (previously silently dropping `accuracy_meters`) and removed unnecessary `as any` casts on `heading` and `speed`.
+    - `expo-symbols` (`src/components/ui/icon.tsx` + 4 call sites): eliminated `name as any` on `<SymbolView>`, type-checked all iOS 17-compatible SF Symbols against `sf-symbols-typescript`, routed non-SF brand icon `whatsapp` to cross-platform Ionicons `logo-whatsapp`, and replaced invalid/iOS-18-only keys (`check` → `checkmark`, `document` → `doc.text`, removed `crosshair`).
+    - `expo-text-extractor` (`src/lib/ocr.ts`): isolated `import('expo-text-extractor')` failure so missing native modules return `{ supported: false, lines: [] }` instead of hard-blocking KYC uploads as unreadable photos.
+    - `expo-file-system` (`src/lib/api/file-part.ts`, `src/lib/selfie-quality.ts`): passed `FileMode.ReadOnly` to `file.open(FileMode.ReadOnly)` so read-only images open cleanly for MIME sniffing and dimension validation.
+    - `uniwind` (`src/components/ui/app-safe-area-view.tsx`): wrapped `react-native-safe-area-context`'s `SafeAreaView` with `withUniwind(SafeAreaView)`.
+    - `@expo/ui@58.1.2` (`src/components/ui/option-sheet.tsx`): removed premature `if (!isPresented) return null` and redundant outer `<Host>` wrapper so native bottom-sheet dismiss animations complete cleanly.
+    - `react-native-keyboard-controller` (`src/components/ui/app-sheet-modal.tsx`): set `className="justify-end"` and `pointerEvents="box-none"` on `<AppKeyboardAvoidingView>` so keyboard-aware sheets stay bottom-anchored and backdrop taps still dismiss.
+  - **P2 cleanups:**
+    - Migrated `uploadMultipart` in `src/lib/api/client.ts` completely off `expo-file-system/legacy` to `new File(...).upload(..., { uploadType: UploadType.MULTIPART })`.
+    - Cleaned `app.config.ts`: moved deprecated `ios.deploymentTarget` out of `expo-build-properties` to top-level `ios.deploymentTarget: '17.0'`, removed duplicate legacy Google Maps keys, and corrected the `expo-image-picker` comment.
+    - Guarded `ratio` vs `pictureSize` in `selfie-screen.tsx`, updated `SplashScreen.hide()` in `src/lib/splash.ts`, and switched Reanimated `.value` accesses in `waiting-bar.tsx` and `status-bar-scrim.tsx` to `.get()`/`.set()`.
+- **Files Touched / Created:**
+  - `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `app.config.ts`
+  - `src/lib/storage.ts`, `src/lib/background-location.ts`, `src/lib/ocr.ts`, `src/lib/splash.ts`, `src/lib/selfie-quality.ts`, `src/lib/api/client.ts`, `src/lib/api/file-part.ts`
+  - `src/hooks/use-location-reporter.ts`
+  - `src/components/ui/icon.tsx`, `src/components/ui/app-safe-area-view.tsx`, `src/components/ui/option-sheet.tsx`, `src/components/ui/app-sheet-modal.tsx`, `src/components/ui/status-bar-scrim.tsx`
+  - `src/features/driver/components/waiting-bar.tsx`, `src/features/driver/screens/setup-vehicle-screen.tsx`, `src/features/fleet/components/company-type-picker.tsx`, `src/features/auth/components/fleet-signup-form.tsx`, `src/features/fleet/screens/company-details-screen.tsx`, `src/features/registration/screens/selfie-screen.tsx`
+- **API / Schema / Contract Impact:** None (restores `accuracy_meters` population on existing location reports using `position.horizontalAccuracy`).
+- **Verification Run:**
+  - `npx expo-doctor` → **PASS (`20/20 checks passed. No issues detected!`)**
+  - `pnpm run arch:check` → **PASS (`8/8 PASS`, `0/0` across all metrics)**
+  - `pnpm run typecheck` → **PASS (`0` errors)**
+  - `pnpm run lint:strict` → **PASS (`0` errors, `0` warnings)**
+  - `pnpm run format:check` → **PASS**
+  - `npx expo config --json` → **PASS**
+- **Open Blockers / Handoff Notes:**
+  - Local git-ignored `android/` and `ios/` folders still contain pre-upgrade native artifacts (old `Inter_*.ttf` entries and pre-`expo-crypto` pods/Gradle); run `npx expo prebuild --clean` + native rebuild before device/store builds. Existing dev APKs continue working via the lazy `expo-crypto` fallback.
+
+---
+
+## CP-20261212-018 — Text Inputs Get the Capped-Size Fix Too
+
+- **Timestamp:** 2026-12-12 20:25 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-016` (note: two entries above are both numbered CP-20261212-017; mine is "Text Size Fixes Confirmed On Device")
+- **Work Summary:** `stripTypeSizeClasses` is now exported from `app-text.tsx` and also used by `AppTextInput` when the size is capped. The size-class pattern is written as `leading[-]`, so the type-scale rule needs no exemption; the `app-text.tsx` exemption in `check-architecture.mjs` was removed. Same change made in the customer app (its CP-20261212-011).
+- **Files Touched / Created:** `src/components/ui/app-text.tsx`, `src/components/ui/app-text-input.tsx`, `scripts/check-architecture.mjs`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck, lint:strict, arch:check, prettier on `src` + `scripts` PASS.
+- **Open Blockers / Handoff Notes:** `format:check` fails only on the `***` separator in another agent's CP-20261212-017 entry (not edited).
+
+---
+
+## CP-20261212-019 — Push and KYC Audit Notes; README KYC Line Corrected
+
+- **Timestamp:** 2026-12-12 21:10 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Work Summary:** README said PAN goes to a provider and Aadhaar to manual review; it is the other way round. Now: Aadhaar via DigiLocker, DL and RC via Easebuzz lookups are automatic; PAN, selfie and `MANUAL_REVIEW` outcomes are checked in the CMS; bank uses the mock check. The app sends no push token (no push setup); backend has only a dev push sender (BACKEND_TODO.md).
+- **Files Touched / Created:** `README.md`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck, lint:strict, arch:check PASS; `format:check` fails only on `checkpoint.md` `***` separators from another agent's entries.
+- **Open Blockers / Handoff Notes:** Driver push setup waits on a backend FCM sender.

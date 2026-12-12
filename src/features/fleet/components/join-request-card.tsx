@@ -14,20 +14,20 @@ export function JoinRequestCard({ request, busy, onApprove, onDecline }: JoinReq
     <AppView className="gap-3 rounded-3xl border border-brand-border bg-surface p-4 shadow-card-subtle">
       <AppView>
         <AppView row className="items-start justify-between gap-2">
-          <AppText className="flex-1 text-[16px] font-black text-foreground">
+          <AppText className="flex-1 text-label-md font-black text-foreground">
             {request.driver.name}
           </AppText>
           {request.created_at ? (
-            <AppText className="text-[11px] font-medium text-muted">
+            <AppText className="text-label-xs font-medium text-muted">
               {formatDayTime(request.created_at)}
             </AppText>
           ) : null}
         </AppView>
-        <AppText className="mt-0.5 text-[13px] text-muted">
+        <AppText className="mt-0.5 text-label-sm text-muted">
           {formatPhone(request.driver.phone)}
         </AppText>
         {request.note ? (
-          <AppText className="mt-1 text-[13px] text-foreground-secondary">{request.note}</AppText>
+          <AppText className="mt-1 text-label-sm text-foreground-secondary">{request.note}</AppText>
         ) : null}
       </AppView>
       <AppView row className="gap-3">

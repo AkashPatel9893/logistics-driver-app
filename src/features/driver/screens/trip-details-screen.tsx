@@ -24,7 +24,9 @@ import { ReportProblemSheet } from '../components/report-problem-sheet';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
 const signed = (amount: number) =>
-  amount === 0 ? formatRupees(0) : `${amount < 0 ? '−' : '+'}${formatRupees(Math.abs(amount))}`;
+  amount === 0
+    ? formatRupees(0)
+    : `${amount < 0 ? '−' : '+'}\u2060${formatRupees(Math.abs(amount))}`;
 
 function Line({ label, value }: { label: string; value: string }) {
   return (

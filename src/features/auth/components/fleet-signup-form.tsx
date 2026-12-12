@@ -153,7 +153,7 @@ export function FleetSignupForm() {
           hint="Add it if your business is GST registered. 15 characters."
           autoCapitalize="characters"
           autoCorrect={false}
-          leading={<Icon name="document" size={20} tone="icon-subtle" />}
+          leading={<Icon name="doc.text" size={20} tone="icon-subtle" />}
           inputClassName="ml-2 text-paragraph-md"
         />
 

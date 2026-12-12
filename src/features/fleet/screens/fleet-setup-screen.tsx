@@ -133,10 +133,10 @@ export function FleetSetupScreen() {
         {setup.steps.length > 0 ? (
           <>
             <AppView className="gap-2 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
-              <AppText className="text-[16px] font-extrabold text-foreground">
+              <AppText className="text-label-md font-extrabold text-foreground">
                 Complete your registration
               </AppText>
-              <AppText className="text-[13px] leading-5 text-muted">
+              <AppText className="text-paragraph-sm text-muted">
                 {done} of {setup.steps.length} steps done. Photo and ID are checked by the Ryno
                 team.
               </AppText>
@@ -213,7 +213,7 @@ export function FleetSetupScreen() {
             accessibilityRole="button"
             className="mt-2 self-center px-4 py-2"
           >
-            <AppText className="text-[13px] font-semibold text-muted underline">Log out</AppText>
+            <AppText className="text-label-sm font-semibold text-muted underline">Log out</AppText>
           </AppPressable>
         ) : null}
       </AppScrollView>

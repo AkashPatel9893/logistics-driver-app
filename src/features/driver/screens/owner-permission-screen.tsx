@@ -26,7 +26,7 @@ function DoneRow({ text }: { text: string }) {
   return (
     <AppView row className="items-center gap-2">
       <Icon name="checkmark.circle.fill" size={18} tone="success" />
-      <AppText className="text-[14px] font-semibold text-foreground">{text}</AppText>
+      <AppText className="text-label-sm font-semibold text-foreground">{text}</AppText>
     </AppView>
   );
 }
@@ -133,13 +133,13 @@ export function OwnerPermissionScreen() {
         contentContainerClassName="gap-5 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 28 }}
       >
-        <AppText className="text-[13px] text-muted">
+        <AppText className="text-label-sm text-muted">
           The owner must allow you to drive this vehicle. Both steps are needed before Ryno can
           review your application.
         </AppText>
 
         <AppView className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
-          <AppText className="text-[15px] font-bold text-foreground">
+          <AppText className="text-label-md font-bold text-foreground">
             1. Owner&apos;s letter (NOC)
           </AppText>
           {nocDone ? (
@@ -158,14 +158,14 @@ export function OwnerPermissionScreen() {
         </AppView>
 
         <AppView className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
-          <AppText className="text-[15px] font-bold text-foreground">
+          <AppText className="text-label-md font-bold text-foreground">
             2. Code from the owner
           </AppText>
           {otpDone ? (
             <DoneRow text="Owner confirmed" />
           ) : sentTo ? (
             <>
-              <AppText className="text-[13px] text-muted">
+              <AppText className="text-label-sm text-muted">
                 {`We sent a code to the owner's phone ${sentTo}. Ask them for it and enter it here.`}
               </AppText>
               <OtpInput
@@ -193,7 +193,7 @@ export function OwnerPermissionScreen() {
             </>
           ) : (
             <>
-              <AppText className="text-[13px] text-muted">
+              <AppText className="text-label-sm text-muted">
                 {`We will text a code to the owner's phone ${auth.owner_phone_masked}.`}
               </AppText>
               <Button
@@ -211,7 +211,9 @@ export function OwnerPermissionScreen() {
               className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
             >
               <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
-              <AppText className="flex-1 text-[13px] font-medium text-danger">{otpMessage}</AppText>
+              <AppText className="flex-1 text-label-sm font-medium text-danger">
+                {otpMessage}
+              </AppText>
             </AppView>
           ) : null}
         </AppView>

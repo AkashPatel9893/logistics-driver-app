@@ -142,7 +142,7 @@ export function ProfilePhotoScreen() {
       }
     >
       <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-10 pt-6">
-        {error ? <AppText className="text-[13px] font-medium text-error">{error}</AppText> : null}
+        {error ? <AppText className="text-label-sm font-medium text-error">{error}</AppText> : null}
 
         <DocumentStatusNote
           state={documentState(current?.status)}
@@ -173,7 +173,7 @@ export function ProfilePhotoScreen() {
             className="flex-row items-center gap-1.5"
           >
             <Icon name="camera" size={15} tone="brand" />
-            <AppText className="text-[14px] font-bold text-brand">
+            <AppText className="text-label-sm font-bold text-brand">
               {displayPhoto ? 'Edit profile photo' : 'Take profile photo'}
             </AppText>
           </AppPressable>
@@ -181,12 +181,12 @@ export function ProfilePhotoScreen() {
 
         <AppView>
           <AppView row className="mb-1.5 justify-between">
-            <AppText className="text-[13px] font-bold text-foreground-emphasis">
+            <AppText className="text-label-sm font-bold text-foreground-emphasis">
               Full name <AppText className="text-brand">*</AppText>
             </AppText>
             {nameDraft === null && !nameLocked ? (
               <AppPressable onPress={() => setNameDraft(name)} hitSlop={8}>
-                <AppText className="text-[13px] font-bold text-brand">Edit</AppText>
+                <AppText className="text-label-sm font-bold text-brand">Edit</AppText>
               </AppPressable>
             ) : null}
           </AppView>
@@ -225,7 +225,7 @@ export function ProfilePhotoScreen() {
         ) : null}
 
         <AppView className="gap-2">
-          <AppText className="text-[13px] font-bold text-foreground-emphasis">
+          <AppText className="text-label-sm font-bold text-foreground-emphasis">
             Gender {hasSelfie ? null : <AppText className="text-brand">*</AppText>}
           </AppText>
           <AppView row className="gap-3">
@@ -242,7 +242,9 @@ export function ProfilePhotoScreen() {
                   }`}
                 >
                   <RadioIndicator selected={selected} className="size-5" />
-                  <AppText className="text-[14px] font-semibold text-foreground">{g.label}</AppText>
+                  <AppText className="text-label-sm font-semibold text-foreground">
+                    {g.label}
+                  </AppText>
                 </AppPressable>
               );
             })}

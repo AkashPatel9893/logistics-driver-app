@@ -169,19 +169,18 @@ export function useLocationReporter(isOnline: boolean) {
       }).catch(() => null);
 
       if (position && !cancelled) {
-        const rawSpeed = (position as any).speed ?? null;
+        const rawSpeed = position.speed;
         const speedKmph = rawSpeed !== null && rawSpeed >= 0 ? Math.round(rawSpeed * 3.6) : null;
         const accuracyMeters =
-          (position as any).accuracy ?? (position as any).coords?.accuracy ?? null;
+          position.horizontalAccuracy !== null && Number.isFinite(position.horizontalAccuracy)
+            ? position.horizontalAccuracy
+            : null;
         const initialFix: LocationFix = {
           latitude: position.coordinates.latitude,
           longitude: position.coordinates.longitude,
-          heading: (position as any).heading ?? null,
+          heading: position.heading,
           speedKmph,
-          accuracyMeters:
-            accuracyMeters != null && Number.isFinite(Number(accuracyMeters))
-              ? Number(accuracyMeters)
-              : null,
+          accuracyMeters,
           timestamp: position.timestamp ?? Date.now(),
         };
         useLocationStore.getState().setCurrent(initialFix);

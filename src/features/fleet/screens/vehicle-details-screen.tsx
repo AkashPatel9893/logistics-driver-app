@@ -162,7 +162,7 @@ export function VehicleDetailsScreen() {
   if (!vehicle) {
     return (
       <AppView className="flex-1 items-center justify-center bg-background p-6">
-        <AppText className="text-[16px] text-muted">Vehicle not found</AppText>
+        <AppText className="text-label-md text-muted">Vehicle not found</AppText>
         <Button label="Go back" className="mt-4" onPress={() => goBack(router)} />
       </AppView>
     );
@@ -448,20 +448,20 @@ export function VehicleDetailsScreen() {
             </AppView>
 
             <AppView className="flex-1 justify-center">
-              <AppText className="text-[12px] font-semibold text-muted">
+              <AppText className="text-label-xs font-semibold text-muted">
                 {vehicle.vehicleTypeName || 'Mini truck'}
               </AppText>
 
-              <AppText className="text-[18px] font-black text-foreground">
+              <AppText className="text-label-lg font-black text-foreground">
                 {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
               </AppText>
 
-              <AppText className="mt-0.5 text-[14px] font-semibold text-muted">
+              <AppText className="mt-0.5 text-label-sm font-semibold text-muted">
                 {vehicle.plateNumber}
               </AppText>
 
               <AppView className="mt-2 self-start rounded-md bg-surface-muted px-2.5 py-0.5">
-                <AppText className="text-[12px] font-bold text-foreground">
+                <AppText className="text-label-xs font-bold text-foreground">
                   {vehicle.capacityKg} kg
                 </AppText>
               </AppView>
@@ -502,11 +502,11 @@ export function VehicleDetailsScreen() {
                         <Icon name={row.icon} size={18} tone="foreground" />
                       </AppView>
                       <AppView className="flex-1">
-                        <AppText className="text-[15px] font-bold text-foreground">
+                        <AppText className="text-label-md font-bold text-foreground">
                           {row.label}
                         </AppText>
                         {details.length > 0 ? (
-                          <AppText className="mt-0.5 text-[12px] text-muted">
+                          <AppText className="mt-0.5 text-label-xs text-muted">
                             {details.join(' · ')}
                           </AppText>
                         ) : null}
@@ -528,7 +528,7 @@ export function VehicleDetailsScreen() {
                           onPress={() => setDocumentToUpload(row.type)}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
-                          <AppText className="text-[13px] font-bold text-brand">
+                          <AppText className="text-label-sm font-bold text-brand">
                             {state?.label && state.label !== 'Not uploaded'
                               ? 'Upload again'
                               : 'Upload'}
@@ -544,7 +544,7 @@ export function VehicleDetailsScreen() {
                       className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
                     >
                       <Icon name="exclamationmark.circle.fill" size={15} tone="danger" />
-                      <AppText className="flex-1 text-[12px] font-medium leading-4 text-danger">
+                      <AppText className="flex-1 text-paragraph-xs font-medium text-danger">
                         {rejectionText}
                       </AppText>
                     </AppView>
@@ -584,7 +584,7 @@ export function VehicleDetailsScreen() {
                 onPress={() => setShowDriverSheet(true)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <AppText className="text-[13px] font-bold text-brand">Change</AppText>
+                <AppText className="text-label-sm font-bold text-brand">Change</AppText>
               </AppPressable>
             ) : null}
           </AppView>
@@ -596,10 +596,10 @@ export function VehicleDetailsScreen() {
                   <Icon name="lock.fill" size={22} tone="warning" />
                 </AppView>
                 <AppView className="flex-1">
-                  <AppText className="text-[17px] font-black text-foreground">
+                  <AppText className="text-label-lg font-black text-foreground">
                     {verifyFirst.title}
                   </AppText>
-                  <AppText className="mt-0.5 text-[13px] text-muted">{verifyFirst.body}</AppText>
+                  <AppText className="mt-0.5 text-label-sm text-muted">{verifyFirst.body}</AppText>
                 </AppView>
               </AppView>
             </AppView>
@@ -612,10 +612,10 @@ export function VehicleDetailsScreen() {
                   <Icon name="person.badge.plus" size={24} tone="brand" />
                 </AppView>
                 <AppView className="flex-1">
-                  <AppText className="text-[17px] font-black text-foreground">
+                  <AppText className="text-label-lg font-black text-foreground">
                     No driver yet
                   </AppText>
-                  <AppText className="mt-0.5 text-[13px] text-muted">
+                  <AppText className="mt-0.5 text-label-sm text-muted">
                     Add a driver, or drive this vehicle yourself.
                   </AppText>
                 </AppView>
@@ -631,14 +631,14 @@ export function VehicleDetailsScreen() {
             <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
               <AppView row className="items-center gap-4">
                 <AppView className="h-14 w-14 items-center justify-center rounded-full border-2 border-brand-border bg-brand-soft">
-                  <AppText className="text-[20px] font-black text-brand">
+                  <AppText className="text-heading-xs font-black text-brand">
                     {driver?.name ? driver.name.slice(0, 1).toUpperCase() : 'D'}
                   </AppText>
                 </AppView>
 
                 <AppView className="flex-1">
                   <AppView row className="flex-wrap items-center gap-2">
-                    <AppText className="text-[17px] font-black text-foreground">
+                    <AppText className="text-label-lg font-black text-foreground">
                       {driver?.name}
                     </AppText>
                     {driver?.isInvited ? (
@@ -657,7 +657,7 @@ export function VehicleDetailsScreen() {
                     ) : null}
 
                     {driver?.phone ? (
-                      <AppText className="text-[13px] font-medium text-muted">
+                      <AppText className="text-label-sm font-medium text-muted">
                         {formatPhone(driver.phone)}
                       </AppText>
                     ) : null}

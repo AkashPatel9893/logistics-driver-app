@@ -9,10 +9,17 @@ export interface PhotoTextExtraction {
  * from unreadable/blank photos.
  */
 export async function extractPhotoTextDetailed(uri: string): Promise<PhotoTextExtraction> {
+  let extractor: typeof import('expo-text-extractor');
   try {
     // Loaded on use: a build made before this native module was added still opens the screen.
-    const extractor = await import('expo-text-extractor');
-    if (!extractor.isSupported) return { supported: false, lines: [] };
+    extractor = await import('expo-text-extractor');
+  } catch {
+    return { supported: false, lines: [] };
+  }
+
+  if (!extractor.isSupported) return { supported: false, lines: [] };
+
+  try {
     const lines = await extractor.extractTextFromImage(uri);
     return {
       supported: true,

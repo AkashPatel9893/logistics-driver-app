@@ -26,21 +26,46 @@ const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
     : {}),
 };
 
-/** Generates a 32-byte (32 ASCII character) cryptographic key for MMKV AES-256 encryption. */
-export function generateEncryptionKey(): string {
-  const bytes = new Uint8Array(MMKV_AES256_KEY_BYTES);
+/**
+ * Reads `count` cryptographically secure random bytes.
+ * Prefers `expo-crypto` (native OS CSPRNG via `SecRandomCopyBytes` / `SecureRandom`, loaded lazily
+ * so pre-rebuild dev binaries without `ExpoCrypto` linked yet still boot), then Web Crypto, and
+ * finally a mixed PRNG fallback for bare JS runtimes.
+ */
+function readRandomBytes(count: number): Uint8Array {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const expoCrypto = require('expo-crypto') as typeof import('expo-crypto');
+    if (typeof expoCrypto.getRandomValues === 'function') {
+      return expoCrypto.getRandomValues(new Uint8Array(count));
+    }
+    if (typeof expoCrypto.getRandomBytes === 'function') {
+      const random = expoCrypto.getRandomBytes(count);
+      if (random instanceof Uint8Array && random.length === count) return random;
+    }
+  } catch {
+    // Older pre-rebuild binary without ExpoCrypto linked yet, or bare Node test runtime.
+  }
+
   const webCrypto = globalThis.crypto;
   if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
-    webCrypto.getRandomValues(bytes);
-  } else {
-    // Fallback for bare JS engines lacking Web Crypto; never crashes on older Hermes/test runtimes.
-    let seed = (Date.now() ^ Math.floor((globalThis.performance?.now?.() ?? 0) * 1000)) >>> 0;
-    for (let i = 0; i < bytes.length; i += 1) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const mixed = (seed >>> 16) ^ Math.floor(Math.random() * 256);
-      bytes[i] = mixed & 0xff;
-    }
+    return webCrypto.getRandomValues(new Uint8Array(count));
   }
+
+  // Fallback for bare JS engines lacking native & Web Crypto; never crashes on test runtimes.
+  const bytes = new Uint8Array(count);
+  let seed = (Date.now() ^ Math.floor((globalThis.performance?.now?.() ?? 0) * 1000)) >>> 0;
+  for (let i = 0; i < bytes.length; i += 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const mixed = (seed >>> 16) ^ Math.floor(Math.random() * 256);
+    bytes[i] = mixed & 0xff;
+  }
+  return bytes;
+}
+
+/** Generates a 32-byte (32 ASCII character) cryptographic key for MMKV AES-256 encryption. */
+export function generateEncryptionKey(): string {
+  const bytes = readRandomBytes(MMKV_AES256_KEY_BYTES);
 
   let key = '';
   for (let i = 0; i < bytes.length; i += 1) {

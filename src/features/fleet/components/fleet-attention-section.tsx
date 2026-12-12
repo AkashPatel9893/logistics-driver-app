@@ -77,10 +77,10 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
       {showSetupBanner ? (
         <AppView className="gap-2.5 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
           <AppView row className="items-center justify-between">
-            <AppText className="text-[15px] font-extrabold text-foreground">
+            <AppText className="text-label-md font-extrabold text-foreground">
               Fleet readiness
             </AppText>
-            <AppText className="text-[12px] font-bold text-muted">
+            <AppText className="text-label-xs font-bold text-muted">
               {checklist.filter((c) => c.done).length}/{checklist.length} ready
             </AppText>
           </AppView>
@@ -102,7 +102,7 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
                   tone={item.done ? 'success' : 'warning'}
                 />
                 <AppText
-                  className={`text-[12px] font-bold ${item.done ? 'text-success' : 'text-warning'}`}
+                  className={`text-label-xs font-bold ${item.done ? 'text-success' : 'text-warning'}`}
                 >
                   {item.label}
                 </AppText>
@@ -131,13 +131,13 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
                 tone={attention?.tone === 'action' ? 'brand' : 'icon-subtle'}
               />
               <AppView className="flex-1">
-                <AppText className="text-[14px] font-bold text-foreground">
+                <AppText className="text-label-sm font-bold text-foreground">
                   {vehicle.plateNumber}
-                  <AppText className="text-[13px] font-normal text-muted">
+                  <AppText className="text-label-sm font-normal text-muted">
                     {` · ${[vehicle.make, vehicle.model].filter(Boolean).join(' ')}`}
                   </AppText>
                 </AppText>
-                <AppText className="mt-0.5 text-[13px] text-muted">{attention?.text}</AppText>
+                <AppText className="mt-0.5 text-label-sm text-muted">{attention?.text}</AppText>
               </AppView>
               <Icon name="chevron.right" size={16} tone="icon-subtle" />
             </AppPressable>

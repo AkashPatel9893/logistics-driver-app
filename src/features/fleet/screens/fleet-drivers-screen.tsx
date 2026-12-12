@@ -166,7 +166,7 @@ export function FleetDriversScreen() {
 
         {failure ? (
           <AppView className="items-center gap-3 rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
-            <AppText className="text-center text-[13px] text-muted">
+            <AppText className="text-center text-label-sm text-muted">
               {getErrorMessage(failure)}
             </AppText>
             <Button variant="outline" size="sm" label="Try again" onPress={() => void reload()} />

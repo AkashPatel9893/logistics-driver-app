@@ -57,13 +57,13 @@ export function DriverOptionsSheet({
             <Icon name={option.icon} size={20} tone={option.danger ? 'danger' : 'brand'} />
             <AppView className="flex-1">
               <AppText
-                className={`text-[14px] font-bold ${
+                className={`text-label-sm font-bold ${
                   option.danger ? 'text-danger' : 'text-foreground'
                 }`}
               >
                 {option.title}
               </AppText>
-              <AppText className="text-[11px] text-muted">{option.detail}</AppText>
+              <AppText className="text-label-xs text-muted">{option.detail}</AppText>
             </AppView>
           </AppPressable>
         ))}

@@ -140,12 +140,12 @@ export function MyDocumentsScreen() {
           <AppView className="gap-1.5 rounded-2xl border border-warning/30 bg-warning-soft p-4">
             <AppView row className="items-center gap-2">
               <Icon name="exclamationmark.triangle.fill" size={16} tone="warning" />
-              <AppText className="text-[13px] font-extrabold text-warning">
+              <AppText className="text-label-sm font-extrabold text-warning">
                 Upcoming requirement
               </AppText>
             </AppView>
             {warningMessages.map((msg) => (
-              <AppText key={msg} className="text-[12px] leading-4 text-foreground-secondary">
+              <AppText key={msg} className="text-paragraph-xs text-foreground-secondary">
                 • {msg}
               </AppText>
             ))}
@@ -189,11 +189,11 @@ export function MyDocumentsScreen() {
                 >
                   <AppView row className="items-start justify-between gap-3">
                     <AppView className="flex-1">
-                      <AppText className="text-[16px] font-bold text-foreground">
+                      <AppText className="text-label-md font-bold text-foreground">
                         {entry.title}
                       </AppText>
                       {details.length > 0 ? (
-                        <AppText className="mt-0.5 text-[13px] text-muted">
+                        <AppText className="mt-0.5 text-label-sm text-muted">
                           {details.join(' · ')}
                         </AppText>
                       ) : null}
@@ -207,7 +207,7 @@ export function MyDocumentsScreen() {
                       className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
                     >
                       <Icon name="exclamationmark.circle.fill" size={15} tone="danger" />
-                      <AppText className="flex-1 text-[12px] font-medium leading-4 text-danger">
+                      <AppText className="flex-1 text-paragraph-xs font-medium text-danger">
                         {doc.rejectionReason}
                       </AppText>
                     </AppView>
@@ -221,14 +221,14 @@ export function MyDocumentsScreen() {
                       className="items-center gap-2 rounded-xl border border-success/25 bg-success-soft px-3 py-2"
                     >
                       <Icon name="checkmark.seal.fill" size={16} tone="success" />
-                      <AppText className="flex-1 text-[12px] font-semibold text-success">
+                      <AppText className="flex-1 text-label-xs font-semibold text-success">
                         {doc?.verificationSource === 'DIGILOCKER'
                           ? 'Verified digitally via DigiLocker'
                           : 'Verified digitally with government records'}
                       </AppText>
                     </AppView>
                   ) : state !== 'todo' ? (
-                    <AppText className="text-[12px] text-muted">
+                    <AppText className="text-label-xs text-muted">
                       Submitted and on file with RYNO.
                     </AppText>
                   ) : null}

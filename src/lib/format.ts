@@ -42,7 +42,8 @@ export function normalizePhoneInput(text: string): string {
 
 /** "₹1,250" / "₹126.70" / "−₹120" — whole rupees plain, otherwise always two decimals. */
 export function formatRupees(amount: number): string {
-  const sign = amount < 0 ? '−' : '';
+  // Word joiner (U+2060) keeps "−" and "₹" on one line when the text wraps.
+  const sign = amount < 0 ? '−\u2060' : '';
   const value = Math.abs(amount);
   const formatter = Number.isInteger(Math.round(value * 100) / 100) ? RUPEES : RUPEES_WITH_PAISE;
   return `${sign}₹${formatter.format(value)}`;

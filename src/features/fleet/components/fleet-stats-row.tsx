@@ -56,11 +56,11 @@ export function FleetStatsRow({
             pressScale={0.96}
             className="flex-1 rounded-[22px] border border-divider bg-surface p-4 shadow-card-subtle"
           >
-            <AppText className="text-[11px] font-bold uppercase tracking-wider text-muted">
+            <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
               {stat.label}
             </AppText>
             <AppText
-              className="mt-1.5 text-[20px] font-black tabular-nums text-foreground"
+              className="mt-1.5 text-heading-xs font-black tabular-nums text-foreground"
               numberOfLines={1}
             >
               {stat.value}

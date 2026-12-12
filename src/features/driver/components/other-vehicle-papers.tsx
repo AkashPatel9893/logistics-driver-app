@@ -142,9 +142,9 @@ export function OtherVehiclePapers({
             >
               <AppView row className="items-start justify-between gap-3">
                 <AppView className="flex-1">
-                  <AppText className="text-[15px] font-bold text-foreground">{row.label}</AppText>
+                  <AppText className="text-label-md font-bold text-foreground">{row.label}</AppText>
                   {row.doc?.identifierMasked || row.doc?.expiryDate ? (
-                    <AppText className="mt-0.5 text-[12px] text-muted">
+                    <AppText className="mt-0.5 text-label-xs text-muted">
                       {[
                         row.doc.identifierMasked,
                         row.doc.expiryDate ? `Valid till ${formDate(row.doc.expiryDate)}` : null,
@@ -168,7 +168,7 @@ export function OtherVehiclePapers({
                       accessibilityRole="button"
                       accessibilityLabel={`Upload ${row.label.toLowerCase()}`}
                     >
-                      <AppText className="text-[13px] font-bold text-brand">
+                      <AppText className="text-label-sm font-bold text-brand">
                         {row.doc ? 'Upload again' : 'Upload'}
                       </AppText>
                     </AppPressable>
@@ -182,7 +182,7 @@ export function OtherVehiclePapers({
                   className="items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2"
                 >
                   <Icon name="exclamationmark.circle.fill" size={15} tone="danger" />
-                  <AppText className="flex-1 text-[12px] font-medium leading-4 text-danger">
+                  <AppText className="flex-1 text-paragraph-xs font-medium text-danger">
                     {reason}
                   </AppText>
                 </AppView>

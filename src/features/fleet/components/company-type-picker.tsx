@@ -16,7 +16,7 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
 
   return (
     <AppView>
-      <AppText className="mb-2 text-[13px] font-semibold text-foreground-secondary">
+      <AppText className="mb-2 text-label-sm font-semibold text-foreground-secondary">
         Company type
       </AppText>
       <AppPressable
@@ -28,7 +28,7 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
       >
         <AppView row className="items-center gap-3">
           <Icon name="briefcase" size={20} tone="icon-subtle" />
-          <AppText className="text-[15px] font-semibold text-foreground">
+          <AppText className="text-label-md font-semibold text-foreground">
             {value || 'Select company type'}
           </AppText>
         </AppView>
@@ -49,13 +49,13 @@ export function CompanyTypePicker({ value, onChange }: CompanyTypePickerProps) {
               }`}
             >
               <AppText
-                className={`text-[14px] ${
+                className={`text-label-sm ${
                   value === type ? 'font-bold text-brand-strong' : 'font-medium text-foreground'
                 }`}
               >
                 {type}
               </AppText>
-              {value === type ? <Icon name="check" size={16} tone="brand" /> : null}
+              {value === type ? <Icon name="checkmark" size={16} tone="brand" /> : null}
             </AppPressable>
           ))}
         </AppView>

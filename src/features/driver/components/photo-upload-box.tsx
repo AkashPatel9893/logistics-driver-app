@@ -71,7 +71,7 @@ export function PhotoUploadBox({
   return (
     <AppView className={`w-full ${className}`}>
       {label ? (
-        <AppText className="mb-2 text-[14px] font-semibold text-foreground">{label}</AppText>
+        <AppText className="mb-2 text-label-sm font-semibold text-foreground">{label}</AppText>
       ) : null}
 
       {photoUri ? (
@@ -93,7 +93,7 @@ export function PhotoUploadBox({
                   className="items-center gap-2 rounded-full bg-surface/95 px-4 py-2 shadow-card-subtle"
                 >
                   <AppSpinner size="small" />
-                  <AppText className="text-[13px] font-bold text-foreground">
+                  <AppText className="text-label-sm font-bold text-foreground">
                     {t('ocr.scanning')}
                   </AppText>
                 </AppView>
@@ -109,7 +109,7 @@ export function PhotoUploadBox({
                   ) : (
                     <Icon name="camera" size={16} tone="brand" />
                   )}
-                  <AppText className="text-[13px] font-bold text-foreground">
+                  <AppText className="text-label-sm font-bold text-foreground">
                     {uploading ? 'Uploading…' : t('ocr.retakePhoto')}
                   </AppText>
                 </AppView>
@@ -123,7 +123,7 @@ export function PhotoUploadBox({
               className="items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-3.5 py-2.5"
             >
               <Icon name="checkmark.seal.fill" size={17} tone="success" />
-              <AppText className="flex-1 text-[13px] font-bold text-success">
+              <AppText className="flex-1 text-label-sm font-bold text-success">
                 {t('ocr.verified', { number: ocrDetectedNumber })}
               </AppText>
             </AppView>
@@ -134,10 +134,10 @@ export function PhotoUploadBox({
               <AppView row className="items-start gap-2.5">
                 <Icon name="exclamationmark.circle.fill" size={18} tone="danger" />
                 <AppView className="flex-1 gap-1">
-                  <AppText className="text-[13px] font-extrabold text-danger">
+                  <AppText className="text-label-sm font-extrabold text-danger">
                     {isMismatch ? t('ocr.mismatchTitle') : t('ocr.unreadableTitle')}
                   </AppText>
-                  <AppText className="text-[12px] leading-[17px] text-danger">
+                  <AppText className="text-paragraph-xs text-danger">
                     {isMismatch
                       ? t('ocr.mismatchBody', {
                           detected: ocrDetectedNumber ?? '—',
@@ -157,7 +157,7 @@ export function PhotoUploadBox({
                     onPress={retakeAction}
                     disabled={uploading}
                     className="flex-1 rounded-full"
-                    textClassName="text-[12px] font-bold"
+                    textClassName="text-label-xs font-bold"
                   />
                 ) : null}
                 {onChooseGallery && galleryAction ? (
@@ -169,7 +169,7 @@ export function PhotoUploadBox({
                     onPress={galleryAction}
                     disabled={uploading}
                     className="flex-1 rounded-full"
-                    textClassName="text-[12px] font-bold"
+                    textClassName="text-label-xs font-bold"
                   />
                 ) : null}
               </AppView>
@@ -192,10 +192,10 @@ export function PhotoUploadBox({
             )}
           </AppView>
           <AppView className="flex-1">
-            <AppText className="text-[15px] font-bold text-foreground">
+            <AppText className="text-label-md font-bold text-foreground">
               {title || 'Take photo'}
             </AppText>
-            <AppText className="mt-0.5 text-[12px] leading-4 text-muted">{hint}</AppText>
+            <AppText className="mt-0.5 text-paragraph-xs text-muted">{hint}</AppText>
           </AppView>
         </AppPressable>
       ) : illustration != null ? (
@@ -226,7 +226,7 @@ export function PhotoUploadBox({
                 disabled={uploading}
                 loading={uploading}
                 className="flex-1 rounded-full"
-                textClassName="text-[13px] font-bold"
+                textClassName="text-label-sm font-bold"
               />
               <Button
                 variant="outline"
@@ -236,7 +236,7 @@ export function PhotoUploadBox({
                 onPress={onChooseGallery}
                 disabled={uploading}
                 className="rounded-full px-4"
-                textClassName="text-[13px] font-bold"
+                textClassName="text-label-sm font-bold"
               />
             </AppView>
           ) : (
@@ -252,7 +252,7 @@ export function PhotoUploadBox({
               ) : (
                 <Icon name="camera" size={17} tone="brand-foreground" />
               )}
-              <AppText className="text-[14px] font-bold text-brand-foreground">
+              <AppText className="text-label-sm font-bold text-brand-foreground">
                 {title || 'Add photo'}
               </AppText>
             </AppPressable>
@@ -274,10 +274,10 @@ export function PhotoUploadBox({
                   <Icon name="camera.viewfinder" size={24} tone="brand" />
                 )}
               </AppView>
-              <AppText className="text-[14px] font-bold text-foreground">
+              <AppText className="text-label-sm font-bold text-foreground">
                 {title || 'Add photo'}
               </AppText>
-              <AppText className="mt-1 text-center text-[12px] text-muted">{hint}</AppText>
+              <AppText className="mt-1 text-center text-label-xs text-muted">{hint}</AppText>
             </AppView>
           </AppPressable>
           {onRetakePhoto && onChooseGallery ? (
@@ -290,7 +290,7 @@ export function PhotoUploadBox({
                 onPress={onRetakePhoto}
                 disabled={uploading}
                 className="flex-1 rounded-full"
-                textClassName="text-[13px] font-bold"
+                textClassName="text-label-sm font-bold"
               />
               <Button
                 variant="outline"
@@ -300,14 +300,14 @@ export function PhotoUploadBox({
                 onPress={onChooseGallery}
                 disabled={uploading}
                 className="flex-1 rounded-full"
-                textClassName="text-[13px] font-bold"
+                textClassName="text-label-sm font-bold"
               />
             </AppView>
           ) : null}
         </AppView>
       )}
       {error ? (
-        <AppText className="mt-1.5 text-[12px] font-medium text-error">{error}</AppText>
+        <AppText className="mt-1.5 text-label-xs font-medium text-error">{error}</AppText>
       ) : null}
     </AppView>
   );

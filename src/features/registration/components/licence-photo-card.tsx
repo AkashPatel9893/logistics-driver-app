@@ -88,7 +88,7 @@ export function LicencePhotoCard({
             className="absolute right-3 top-3 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5"
           >
             <Icon name="camera" size={13} tone="brand-foreground" />
-            <AppText className="text-[12px] font-bold text-brand-foreground">
+            <AppText className="text-label-xs font-bold text-brand-foreground">
               {t('ocr.retakePhoto')}
             </AppText>
           </AppView>
@@ -99,7 +99,7 @@ export function LicencePhotoCard({
                 className="items-center gap-2 rounded-full bg-surface/95 px-4 py-2 shadow-card-subtle"
               >
                 <AppSpinner size="small" />
-                <AppText className="text-[13px] font-bold text-foreground">
+                <AppText className="text-label-sm font-bold text-foreground">
                   {t('ocr.scanning')}
                 </AppText>
               </AppView>
@@ -113,7 +113,7 @@ export function LicencePhotoCard({
             className="items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-3.5 py-2.5"
           >
             <Icon name="checkmark.seal.fill" size={17} tone="success" />
-            <AppText className="flex-1 text-[13px] font-bold text-success">
+            <AppText className="flex-1 text-label-sm font-bold text-success">
               {t('ocr.verified', { number: ocrDetectedNumber })}
             </AppText>
           </AppView>
@@ -124,10 +124,10 @@ export function LicencePhotoCard({
             <AppView row className="items-start gap-2.5">
               <Icon name="exclamationmark.circle.fill" size={18} tone="danger" />
               <AppView className="flex-1 gap-1">
-                <AppText className="text-[13px] font-extrabold text-danger">
+                <AppText className="text-label-sm font-extrabold text-danger">
                   {isMismatch ? t('ocr.mismatchTitle') : t('ocr.unreadableTitle')}
                 </AppText>
-                <AppText className="text-[12px] leading-[17px] text-danger">
+                <AppText className="text-paragraph-xs text-danger">
                   {isMismatch
                     ? t('ocr.mismatchBody', {
                         detected: ocrDetectedNumber ?? '—',
@@ -146,7 +146,7 @@ export function LicencePhotoCard({
                 onPress={() => onPick('camera')}
                 disabled={disabled}
                 className="flex-1 rounded-full"
-                textClassName="text-[12px] font-bold"
+                textClassName="text-label-xs font-bold"
               />
               <Button
                 variant="outline"
@@ -156,7 +156,7 @@ export function LicencePhotoCard({
                 onPress={() => onPick('library')}
                 disabled={disabled}
                 className="flex-1 rounded-full"
-                textClassName="text-[12px] font-bold"
+                textClassName="text-label-xs font-bold"
               />
             </AppView>
           </AppView>
@@ -183,11 +183,11 @@ export function LicencePhotoCard({
           <AppView className="size-9 items-center justify-center rounded-full bg-brand">
             <Icon name="camera.viewfinder" size={18} tone="brand-foreground" />
           </AppView>
-          <AppText className="text-[14px] font-extrabold text-foreground">{label}</AppText>
+          <AppText className="text-label-sm font-extrabold text-foreground">{label}</AppText>
         </AppView>
       </AppPressable>
       {helper ? (
-        <AppText className="text-center text-[13px] leading-[18px] text-muted">{helper}</AppText>
+        <AppText className="text-center text-paragraph-sm text-muted">{helper}</AppText>
       ) : null}
       <AppView row className="gap-3">
         <Button
@@ -195,7 +195,7 @@ export function LicencePhotoCard({
           label="Take photo"
           leftIcon={<Icon name="camera" size={15} tone="brand-foreground" />}
           size="sm"
-          textClassName="text-[14px]"
+          textClassName="text-label-sm"
           onPress={() => onPick('camera')}
           disabled={disabled}
           className="flex-1 rounded-full"
@@ -205,7 +205,7 @@ export function LicencePhotoCard({
           label="Gallery"
           leftIcon={<Icon name="photo.on.rectangle" size={15} />}
           size="sm"
-          textClassName="text-[14px]"
+          textClassName="text-label-sm"
           onPress={() => onPick('library')}
           disabled={disabled}
           className="flex-1 rounded-full"

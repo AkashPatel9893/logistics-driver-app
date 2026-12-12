@@ -88,12 +88,12 @@ export function RegistrationProgressCard({ profile }: { profile: DriverProfile }
           <Icon name="doc.text.fill" size={22} tone="brand" />
         </AppView>
         <AppView className="flex-1">
-          <AppText className="text-[16px] font-extrabold text-foreground">{headline}</AppText>
-          <AppText className="mt-0.5 text-[13px] text-muted" numberOfLines={blocked ? 4 : 2}>
+          <AppText className="text-label-md font-extrabold text-foreground">{headline}</AppText>
+          <AppText className="mt-0.5 text-label-sm text-muted" numberOfLines={blocked ? 4 : 2}>
             {body}
           </AppText>
         </AppView>
-        <AppText className="text-[13px] font-bold text-brand">
+        <AppText className="text-label-sm font-bold text-brand">
           {done}/{blockingSteps.length}
         </AppText>
       </AppView>
@@ -104,7 +104,7 @@ export function RegistrationProgressCard({ profile }: { profile: DriverProfile }
           className="items-start gap-2 rounded-2xl border border-warning/25 bg-warning-soft px-3 py-2"
         >
           <Icon name="exclamationmark.triangle.fill" size={14} tone="warning" />
-          <AppText className="flex-1 text-[12px] font-medium leading-4 text-warning">
+          <AppText className="flex-1 text-paragraph-xs font-medium text-warning">
             {warningMessages[0]}
           </AppText>
         </AppView>
@@ -130,7 +130,7 @@ export function RegistrationProgressCard({ profile }: { profile: DriverProfile }
       <AppView row className="items-center justify-between rounded-full bg-brand px-4 py-2.5">
         <AppView row className="gap-2">
           {next ? null : <StepStatusIcon state="review" />}
-          <AppText className="text-[14px] font-bold text-brand-foreground">
+          <AppText className="text-label-sm font-bold text-brand-foreground">
             {next ? 'Continue registration' : 'View documents'}
           </AppText>
         </AppView>

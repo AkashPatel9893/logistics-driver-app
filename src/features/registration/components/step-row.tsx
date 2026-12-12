@@ -19,7 +19,7 @@ export function StepStatusIcon({ state }: { state: StepState }) {
   if (state === 'review') {
     return (
       <AppView className="h-[22px] w-[22px] items-center justify-center rounded-full bg-warning">
-        <AppText className="text-[13px] font-black text-brand-foreground">!</AppText>
+        <AppText className="text-label-sm font-black text-brand-foreground">!</AppText>
       </AppView>
     );
   }
@@ -131,17 +131,17 @@ export function StepRow({
       </AppView>
 
       <AppView className="flex-1">
-        <AppText className="text-[15px] font-bold text-foreground" numberOfLines={1}>
+        <AppText className="text-label-md font-bold text-foreground" numberOfLines={1}>
           {title}
           {optional ? (
-            <AppText className="text-[13px] font-medium text-muted"> (optional)</AppText>
+            <AppText className="text-label-sm font-medium text-muted"> (optional)</AppText>
           ) : null}
         </AppText>
         {detail ? (
           <AppText
             numberOfLines={2}
             className={cn(
-              'mt-0.5 text-[12px] font-medium',
+              'mt-0.5 text-label-xs font-medium',
               state === 'rejected' ? look.text : 'text-muted',
             )}
           >
@@ -152,7 +152,7 @@ export function StepRow({
 
       {showHighlight ? (
         <AppView row className="items-center gap-1 rounded-full bg-brand px-3 py-1.5">
-          <AppText className="text-[12px] font-extrabold text-brand-foreground">Start</AppText>
+          <AppText className="text-label-xs font-extrabold text-brand-foreground">Start</AppText>
           <Icon name="chevron.right" size={12} tone="brand-foreground" />
         </AppView>
       ) : pillLabel ? (

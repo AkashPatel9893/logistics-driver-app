@@ -93,8 +93,10 @@ export function DriveVehiclePicker({
           {current ? (
             <AppView className="flex-row items-center justify-between gap-2 rounded-2xl border border-brand-border bg-brand-soft p-3.5">
               <AppView className="flex-1 pr-2">
-                <AppText className="text-[15px] font-bold text-foreground">{current.name}</AppText>
-                <AppText className="mt-0.5 text-[12px] text-muted">{current.detail}</AppText>
+                <AppText className="text-label-md font-bold text-foreground">
+                  {current.name}
+                </AppText>
+                <AppText className="mt-0.5 text-label-xs text-muted">{current.detail}</AppText>
               </AppView>
               <StatusTag label="Driving now" tone="brand" />
             </AppView>
@@ -109,14 +111,14 @@ export function DriveVehiclePicker({
               className="flex-row items-center justify-between rounded-2xl border border-divider bg-background p-3.5 active:bg-surface-muted"
             >
               <AppView className="flex-1 pr-3">
-                <AppText className="text-[15px] font-bold text-foreground">
+                <AppText className="text-label-md font-bold text-foreground">
                   {vehicle.make} {vehicle.model}
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] text-muted">
+                <AppText className="mt-0.5 text-label-xs text-muted">
                   {vehicle.plateNumber} • {vehicle.vehicleTypeName}
                 </AppText>
               </AppView>
-              <AppText className="text-[13px] font-bold text-brand">
+              <AppText className="text-label-sm font-bold text-brand">
                 {assigningVehicleId === vehicle.id ? 'Assigning…' : 'Drive this'}
               </AppText>
             </AppPressable>
@@ -131,14 +133,14 @@ export function DriveVehiclePicker({
               className="flex-row items-center justify-between rounded-2xl border border-divider bg-background p-3.5 active:bg-surface-muted"
             >
               <AppView className="flex-1 pr-3">
-                <AppText className="text-[15px] font-bold text-foreground">
+                <AppText className="text-label-md font-bold text-foreground">
                   {[vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Your vehicle'}
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] text-muted">
+                <AppText className="mt-0.5 text-label-xs text-muted">
                   {vehicle.registration_number} • Your vehicle
                 </AppText>
               </AppView>
-              <AppText className="text-[13px] font-bold text-brand">
+              <AppText className="text-label-sm font-bold text-brand">
                 {assigningVehicleId === vehicle.id ? 'Switching…' : 'Drive this'}
               </AppText>
             </AppPressable>
@@ -151,7 +153,9 @@ export function DriveVehiclePicker({
             className="flex-row items-center gap-3 rounded-2xl border border-dashed border-brand-border bg-brand-soft p-3.5"
           >
             <Icon name="plus" size={18} tone="brand" />
-            <AppText className="text-[14px] font-bold text-brand-strong">Add a new vehicle</AppText>
+            <AppText className="text-label-sm font-bold text-brand-strong">
+              Add a new vehicle
+            </AppText>
           </AppPressable>
         </AppView>
 
@@ -165,10 +169,12 @@ export function DriveVehiclePicker({
                 className="flex-row items-center justify-between rounded-2xl bg-surface-muted p-3.5 opacity-75"
               >
                 <AppView className="flex-1 pr-3">
-                  <AppText className="text-[14px] font-semibold text-foreground">
+                  <AppText className="text-label-sm font-semibold text-foreground">
                     {vehicle.make} {vehicle.model}
                   </AppText>
-                  <AppText className="mt-0.5 text-[12px] text-muted">{vehicle.plateNumber}</AppText>
+                  <AppText className="mt-0.5 text-label-xs text-muted">
+                    {vehicle.plateNumber}
+                  </AppText>
                 </AppView>
                 <StatusTag label="Not verified" tone="warning" />
               </AppView>
@@ -186,12 +192,14 @@ export function DriveVehiclePicker({
                 className="flex-row items-center justify-between rounded-2xl bg-surface-muted p-3.5 opacity-75"
               >
                 <AppView className="flex-1 pr-3">
-                  <AppText className="text-[14px] font-semibold text-foreground">
+                  <AppText className="text-label-sm font-semibold text-foreground">
                     {vehicle.make} {vehicle.model}
                   </AppText>
-                  <AppText className="mt-0.5 text-[12px] text-muted">{vehicle.plateNumber}</AppText>
+                  <AppText className="mt-0.5 text-label-xs text-muted">
+                    {vehicle.plateNumber}
+                  </AppText>
                 </AppView>
-                <AppText className="text-[12px] font-semibold text-muted" numberOfLines={1}>
+                <AppText className="text-label-xs font-semibold text-muted" numberOfLines={1}>
                   {vehicle.driver?.name}
                 </AppText>
               </AppView>

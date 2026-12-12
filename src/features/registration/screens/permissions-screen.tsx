@@ -69,7 +69,7 @@ export function PermissionsScreen() {
           }`}
         >
           <AppText
-            className={`text-[13px] font-semibold ${
+            className={`text-label-sm font-semibold ${
               allGranted ? 'text-success' : 'text-foreground-secondary'
             }`}
           >
@@ -95,13 +95,13 @@ export function PermissionsScreen() {
                 <Icon name={item.icon} size={19} tone="brand" />
               </AppView>
               <AppView className="flex-1">
-                <AppText className="text-[15px] font-bold text-foreground">
+                <AppText className="text-label-md font-bold text-foreground">
                   {item.title}
                   {REQUIRED_PERMISSIONS.includes(item.id) ? null : (
-                    <AppText className="text-[13px] font-medium text-muted"> (optional)</AppText>
+                    <AppText className="text-label-sm font-medium text-muted"> (optional)</AppText>
                   )}
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] leading-4 text-muted">{item.body}</AppText>
+                <AppText className="mt-0.5 text-paragraph-xs text-muted">{item.body}</AppText>
               </AppView>
               {granted ? (
                 <StatusTag label="Allowed" tone="success" icon="checkmark.circle.fill" />

@@ -209,12 +209,10 @@ export function VehicleDocumentSheet({
             >
               <Icon name="exclamationmark.circle.fill" size={17} tone="danger" />
               <AppView className="flex-1 gap-0.5">
-                <AppText className="text-[12px] font-extrabold text-danger">
+                <AppText className="text-label-xs font-extrabold text-danger">
                   Previous upload refused
                 </AppText>
-                <AppText className="text-[12px] leading-4 text-danger">
-                  {formattedRejection}
-                </AppText>
+                <AppText className="text-paragraph-xs text-danger">{formattedRejection}</AppText>
               </AppView>
             </AppView>
           ) : null}
@@ -286,7 +284,7 @@ export function VehicleDocumentSheet({
             />
           ) : null}
           {error ? (
-            <AppText className="text-[13px] font-medium text-danger">{error}</AppText>
+            <AppText className="text-label-sm font-medium text-danger">{error}</AppText>
           ) : null}
         </AppView>
       </AppScrollView>

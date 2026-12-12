@@ -17,7 +17,7 @@ export function VehicleMarker({ vehicleName }: { vehicleName: string }) {
     <AppView center className="size-14">
       <AppView className="absolute size-14 rounded-full bg-brand/15" />
       <AppView center className="size-10 rounded-full border-2 border-brand bg-white shadow-md">
-        <AppText className="text-[20px]">{vehicleEmoji(vehicleName)}</AppText>
+        <AppText className="text-heading-xs">{vehicleEmoji(vehicleName)}</AppText>
       </AppView>
     </AppView>
   );
@@ -27,8 +27,8 @@ export function VehicleMarker({ vehicleName }: { vehicleName: string }) {
 export function SelfMarker() {
   return (
     <AppView center className="size-9">
-      <AppView className="absolute size-9 rounded-full bg-sky-500/25" />
-      <AppView className="size-4 rounded-full border-2 border-white bg-sky-500" />
+      <AppView className="absolute size-9 rounded-full bg-location/25" />
+      <AppView className="size-4 rounded-full border-2 border-white bg-location" />
     </AppView>
   );
 }

@@ -1,4 +1,4 @@
-import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
+import { File, UploadType, type UploadResult } from 'expo-file-system';
 import { fetch } from 'react-native-nitro-fetch';
 
 import { getSessionVersion, getToken, setRefreshedToken } from '../auth/utils';
@@ -248,11 +248,11 @@ export async function uploadMultipart<T>(upload: MultipartUpload): Promise<T> {
   await ensureFreshToken(version, upload.url);
   const query = upload.params ? `?${new URLSearchParams(upload.params).toString()}` : '';
 
-  const send = async (accessToken: string | undefined, attempt = 0): Promise<any> => {
+  const send = async (accessToken: string | undefined, attempt = 0): Promise<UploadResult> => {
     try {
-      return await uploadAsync(`${API_BASE_URL}${upload.url}${query}`, upload.fileUri, {
+      return await new File(upload.fileUri).upload(`${API_BASE_URL}${upload.url}${query}`, {
         httpMethod: 'POST',
-        uploadType: FileSystemUploadType.MULTIPART,
+        uploadType: UploadType.MULTIPART,
         fieldName: upload.fieldName ?? 'file',
         mimeType: upload.mimeType,
         parameters: upload.fields,

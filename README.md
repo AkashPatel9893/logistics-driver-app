@@ -177,8 +177,10 @@ The checklist shows only when nothing is left, on back, or after an app restart.
   (`fleet/service.py::_require_owner_kyc`): owner's selfie and PAN `VERIFIED`, else 403
   `FLEET_OWNER_KYC_INCOMPLETE`. No exception for the first vehicle.
 - A rider adding their own vehicle has no document check.
-- PAN, driving licence and RC go to a verification provider; selfie and Aadhaar go to manual review
-  in the CMS.
+- Checked automatically: Aadhaar through DigiLocker, driving licence and RC through Easebuzz lookups
+  (when the server runs `KYC_DIGILOCKER_PROVIDER` / `KYC_PROVIDER=easebuzz`). Still checked by a person in
+  the CMS: PAN (Easebuzz has no PAN check), selfie, and any lookup that comes back `MANUAL_REVIEW`. Bank
+  accounts use the mock check until a real penny-drop exists (`BACKEND_TODO.md`).
 - After submission the backend lists `locked_fields` (name, birth date). Gender stays editable only
   through `PATCH /partner/profile`; `PUT` is refused.
 
@@ -496,6 +498,22 @@ Temporary vehicles were removed after each run.
   orange header with the "Ns TO ACCEPT" box. The header is plain (title, vehicle, order number).
   The countdown ("Accept within", seconds, progress bar, red when urgent) is the top band of the
   request card, so the whole request is one box.
+- **Ride request list (12 December):** the incoming request page lists every live request as a
+  card, one or many: big total fare, vehicle · order · time, then the route as "N km away" + pickup
+  area and "N km trip" + drop area (area names only before accepting), the cash-to-collect line, a
+  round X whose ring is the countdown (tap = skip, sent as reason "Ignored"), a big Accept, and a
+  small "Decline with a reason" link. A sound ON/OFF switch in the header is the same setting as
+  on Account. Accepting one locks the others; the page closes itself when the last request goes.
+- **Text sizes (12 December):** `src/lib/cn.ts` now registers the type scale (`text-heading-*`,
+  `text-label-*`, `text-paragraph-*`) with the class merger, like the customer app. Before this,
+  a size class followed by a colour class (`text-label-md text-muted`) lost its size, so most
+  text fell back to the default size.
+- **Design system (12 December):** text uses only the type scale (`text-heading-*`, `text-label-*`
+  for one-line UI text, `text-paragraph-*` for text that wraps) and theme colours (`text-danger`,
+  `bg-warning-soft`, `bg-location` for the map dot…). Pixel sizes (`text-[13px]`), Tailwind sizes
+  (`text-sm`), `leading-*` and palette colours (`bg-amber-500`) fail `pnpm run arch:check`, the
+  same rule as the customer app. Text follows the phone's text-size setting within 85%–120%
+  (`AppText`), and the font is Plus Jakarta Sans in both apps.
 - **Collect only what the customer chose (4 December):** when the customer picked cash at booking,
   the collect step shows only "Cash received", with a small "Show QR" link in case they ask to pay
   by UPI. When they picked UPI, the QR shows first with cash below it. (The 20% commission line is

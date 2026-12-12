@@ -56,7 +56,7 @@ export function DocumentPreview({ kind, caption }: DocumentPreviewProps) {
   const Card = CARDS[kind];
   return (
     <AppView className="gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4">
-      <AppText className="text-[11px] font-bold uppercase tracking-wider text-brand-strong">
+      <AppText className="text-label-xs font-bold uppercase tracking-wider text-brand-strong">
         Sample · where to find it
       </AppText>
       <AppView className="px-2">
@@ -64,9 +64,7 @@ export function DocumentPreview({ kind, caption }: DocumentPreviewProps) {
       </AppView>
       <AppView row className="items-start gap-2">
         <Icon name="info.circle" size={16} tone="brand" />
-        <AppText className="flex-1 text-[12px] leading-4 text-foreground-secondary">
-          {caption}
-        </AppText>
+        <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">{caption}</AppText>
       </AppView>
     </AppView>
   );

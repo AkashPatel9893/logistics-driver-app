@@ -36,10 +36,10 @@ export function DriverChoiceSheet({
           <AppView row className="items-center gap-3">
             <Icon name="steeringwheel" size={20} tone="brand" />
             <AppView>
-              <AppText className="text-[14px] font-bold text-foreground">
+              <AppText className="text-label-sm font-bold text-foreground">
                 {busy ? 'Assigning…' : 'I will drive myself'}
               </AppText>
-              <AppText className="text-[11px] text-muted">Owner self-drive mode</AppText>
+              <AppText className="text-label-xs text-muted">Owner self-drive mode</AppText>
             </AppView>
           </AppView>
           <Icon name="chevron.right" size={16} tone="icon-subtle" />
@@ -54,8 +54,8 @@ export function DriverChoiceSheet({
           <AppView row className="items-center gap-3">
             <Icon name="person.badge.plus" size={20} tone="foreground" />
             <AppView>
-              <AppText className="text-[14px] font-bold text-foreground">Add a driver</AppText>
-              <AppText className="text-[11px] text-muted">By name and mobile number</AppText>
+              <AppText className="text-label-sm font-bold text-foreground">Add a driver</AppText>
+              <AppText className="text-label-xs text-muted">By name and mobile number</AppText>
             </AppView>
           </AppView>
           <Icon name="chevron.right" size={16} tone="icon-subtle" />

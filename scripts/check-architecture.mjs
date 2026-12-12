@@ -15,6 +15,8 @@ const BASELINES = {
   rawRnTextOrView: 0,
   featureToApp: 0,
   unguardedConsole: 0,
+  offScaleFontSize: 0,
+  rawPaletteColor: 0,
 };
 
 const HEX_COLOR_RE =
@@ -32,6 +34,12 @@ const FORBIDDEN_RN_PRIMS = new Set([
   'TextInput',
   'ActivityIndicator',
 ]);
+// Font sizes and line heights come from the type scale (global.css: text-heading-sm, text-label-md...).
+const OFF_SCALE_FONT_RE =
+  /(?<![\w-])(?:text-\[\d+(?:\.\d+)?(?:px|rem)?\]|text-(?:xs|sm|base|lg|xl|[2-9]xl)|leading-[\w[\].-]+)(?![\w-])/g;
+// Colours come from theme tokens (text-danger, bg-warning-soft...), not Tailwind's palette.
+const PALETTE_COLOR_RE =
+  /(?<![\w-])(?:text|bg|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?![\w-])/g;
 const CONSOLE_RE = /\bconsole\.(log|debug|info|warn|error)\s*\(/;
 const FEATURE_TO_APP_RE = /from\s+['"]@\/app\//g;
 
@@ -56,6 +64,8 @@ const findings = {
   rawRnTextOrView: [],
   featureToApp: [],
   unguardedConsole: [],
+  offScaleFontSize: [],
+  rawPaletteColor: [],
 };
 
 for (const rel of walkFiles(SRC_DIR)) {
@@ -90,6 +100,13 @@ for (const rel of walkFiles(SRC_DIR)) {
         if (FORBIDDEN_RN_PRIMS.has(name)) findings.rawRnTextOrView.push(`${rel}: ${name}`);
       }
     }
+  }
+
+  for (const m of text.matchAll(OFF_SCALE_FONT_RE)) {
+    findings.offScaleFontSize.push(`${rel}: ${m[0]}`);
+  }
+  for (const m of text.matchAll(PALETTE_COLOR_RE)) {
+    findings.rawPaletteColor.push(`${rel}: ${m[0]}`);
   }
 
   for (let i = 0; i < lines.length; i += 1) {

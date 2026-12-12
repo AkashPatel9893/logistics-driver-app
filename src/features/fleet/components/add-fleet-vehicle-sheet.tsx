@@ -58,9 +58,9 @@ function decisionStyle(decision: FleetRcLookupResponse['decision']): {
 function DetailLine({ label, value }: { label: string; value: string }) {
   return (
     <AppView row className="items-center justify-between gap-2 py-1">
-      <AppText className="text-[12px] text-muted">{label}</AppText>
+      <AppText className="text-label-xs text-muted">{label}</AppText>
       <AppText
-        className="flex-1 text-right text-[13px] font-bold text-foreground"
+        className="flex-1 text-right text-label-sm font-bold text-foreground"
         numberOfLines={1}
       >
         {value}
@@ -210,7 +210,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                         />
                         <AppView className="flex-1">
                           <AppText
-                            className={`text-[14px] ${
+                            className={`text-label-sm ${
                               selected
                                 ? 'font-extrabold text-brand-strong'
                                 : 'font-semibold text-foreground'
@@ -219,7 +219,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                             {type.name}
                           </AppText>
                           {type.capacityKg != null ? (
-                            <AppText className="text-[12px] text-muted">
+                            <AppText className="text-label-xs text-muted">
                               {type.capacityKg} kg
                             </AppText>
                           ) : null}
@@ -247,7 +247,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
               autoCapitalize="characters"
               autoCorrect={false}
               leading={<Icon name="tag.fill" size={18} tone="icon-subtle" />}
-              inputClassName="ml-2 text-[15px] font-bold"
+              inputClassName="ml-2 text-label-md font-bold"
             />
 
             <AppPressable
@@ -266,7 +266,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
               >
                 {consent ? <Icon name="checkmark" size={12} tone="brand-foreground" /> : null}
               </AppView>
-              <AppText className="flex-1 text-[12.5px] leading-5 text-foreground-secondary">
+              <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">
                 {t('kyc.consentLabel')}
               </AppText>
             </AppPressable>
@@ -284,7 +284,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
           {lookupResult && style ? (
             <AppView className={`gap-2 rounded-3xl border bg-background p-4 ${style.borderClass}`}>
               <AppView row className="items-center justify-between gap-2">
-                <AppText className="text-[15px] font-extrabold text-foreground">
+                <AppText className="text-label-md font-extrabold text-foreground">
                   {lookupResult.registration_number}
                 </AppText>
                 <StatusTag label={style.label} tone={style.tone} />
@@ -313,7 +313,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                   />
                 ) : null}
                 {lookupResult.fuel_type === 'ELECTRIC' ? (
-                  <AppText className="mt-1 text-[12px] font-semibold text-success">
+                  <AppText className="mt-1 text-label-xs font-semibold text-success">
                     Electric vehicle detected — no PUC certificate required.
                   </AppText>
                 ) : lookupResult.puc?.valid_till ? (
@@ -329,7 +329,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
                   {lookupResult.problems.map((problem, index) => (
                     <AppText
                       key={`${problem.code}-${index}`}
-                      className={`text-[12px] leading-4 ${
+                      className={`text-paragraph-xs ${
                         lookupResult.decision === 'REFUSED'
                           ? 'font-semibold text-danger'
                           : 'text-warning'
@@ -344,7 +344,7 @@ export function AddFleetVehicleSheet({ visible, onClose, onAdded }: AddFleetVehi
           ) : null}
 
           {error ? (
-            <AppText className="text-[13px] font-medium text-danger">{error}</AppText>
+            <AppText className="text-label-sm font-medium text-danger">{error}</AppText>
           ) : null}
         </AppView>
       </AppScrollView>

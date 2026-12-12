@@ -75,7 +75,7 @@ function parseLeadingToken(token: string, size: number): number | null {
 
 /**
  * Extracts the resolved base `size` and `lineHeight` from a class list (Uber Base `TYPE_SCALE`
- * tokens like `text-label-md`, standard Tailwind `text-sm`, arbitrary `text-[15px]`, `leading-*`)
+ * tokens like `text-label-md`, standard Tailwind `text-label-sm`, arbitrary `text-label-md`, `leading-*`)
  * and optional inline `style`.
  */
 export function classTypeStyle(
@@ -179,6 +179,17 @@ export function useFontScaleLimits(classes: string, options?: FontScaleOptions) 
   };
 }
 
+const SIZE_CLASS_RE =
+  /^(?:text-(?:\[[\d.]+px\]|(?:display|heading|label|paragraph)-[a-z]+|xs|sm|base|lg|xl|[2-9]xl)(?:\/[\w[\].-]+)?|leading[-].+)$/;
+
+/** The class list without font-size / line-height classes (the capped style sets both). */
+export function stripTypeSizeClasses(classes: string): string {
+  return classes
+    .split(/\s+/)
+    .filter((token) => token && !SIZE_CLASS_RE.test(token))
+    .join(' ');
+}
+
 const ANDROID_TEXT_RESET = Platform.OS === 'android' ? { includeFontPadding: false } : null;
 
 export function AppText({
@@ -197,11 +208,15 @@ export function AppText({
     style,
   });
 
+  // When the size is capped, the size class must go: with both on the Text, Android measured the
+  // class size but drew the capped one, so wrapped lines were cut off (e.g. button labels at 200%).
+  const textClasses = scale.style ? stripTypeSizeClasses(mergedClasses) : mergedClasses;
+
   return (
     <Text
       {...props}
       {...scale.props}
-      className={mergedClasses}
+      className={textClasses}
       style={[
         ANDROID_TEXT_RESET,
         fontFamily ? { fontFamily, fontWeight: 'normal' } : null,

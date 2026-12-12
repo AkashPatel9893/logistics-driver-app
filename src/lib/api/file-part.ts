@@ -1,4 +1,4 @@
-import { File } from 'expo-file-system';
+import { File, FileMode } from 'expo-file-system';
 
 import { ApiError } from './api-error';
 
@@ -74,7 +74,7 @@ export async function detectLocalFileInfo(
   try {
     const file = new File(uri);
     const sizeBytes = typeof file.size === 'number' && file.size > 0 ? file.size : null;
-    const handle = file.open();
+    const handle = file.open(FileMode.ReadOnly);
     try {
       const header = await handle.readBytes(16);
       const sniffed = sniffMimeFromHeader(header);

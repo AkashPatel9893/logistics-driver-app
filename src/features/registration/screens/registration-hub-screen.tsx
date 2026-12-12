@@ -149,7 +149,7 @@ export function RegistrationHubScreen() {
         <AppView className="flex-1 items-center justify-center p-6">
           {statusQuery.isError ? (
             <>
-              <AppText className="text-center text-[15px] text-muted">
+              <AppText className="text-center text-label-md text-muted">
                 {getErrorMessage(statusQuery.error)}
               </AppText>
               <Button label="Retry" className="mt-4" onPress={() => statusQuery.refetch()} />
@@ -281,7 +281,7 @@ export function RegistrationHubScreen() {
           <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
             <AppView row className="items-start gap-3">
               <Icon name="building.2" size={22} tone="brand" />
-              <AppText className="flex-1 text-[13px] leading-5 text-foreground-secondary">
+              <AppText className="flex-1 text-paragraph-sm text-foreground-secondary">
                 <AppText className="font-bold text-foreground">Rider mode.</AppText> To drive trips
                 yourself, finish these steps. Your fleet keeps working meanwhile.
               </AppText>
@@ -300,15 +300,15 @@ export function RegistrationHubScreen() {
           <AppView row className="items-start gap-3">
             {inProgress ? null : <Icon name={banner.icon} size={26} tone={banner.iconTone} />}
             <AppView className="flex-1">
-              <AppText className="text-[17px] font-extrabold text-foreground">
+              <AppText className="text-label-lg font-extrabold text-foreground">
                 {banner.title}
               </AppText>
-              <AppText className="mt-1 text-[13px] leading-5 text-foreground-secondary">
+              <AppText className="mt-1 text-paragraph-sm text-foreground-secondary">
                 {banner.body}
               </AppText>
             </AppView>
             {inProgress ? (
-              <AppText className="text-[15px] font-extrabold text-brand">
+              <AppText className="text-label-md font-extrabold text-brand">
                 {doneCount}/{blockingSteps.length}
               </AppText>
             ) : null}
@@ -338,12 +338,12 @@ export function RegistrationHubScreen() {
           <AppView className="gap-2 rounded-2xl border border-warning/30 bg-warning-soft p-4">
             <AppView row className="items-center gap-2">
               <Icon name="exclamationmark.triangle.fill" size={16} tone="warning" />
-              <AppText className="text-[13px] font-extrabold text-warning">
+              <AppText className="text-label-sm font-extrabold text-warning">
                 Upcoming requirement
               </AppText>
             </AppView>
             {warningMessages.map((msg) => (
-              <AppText key={msg} className="text-[12px] leading-4 text-foreground-secondary">
+              <AppText key={msg} className="text-paragraph-xs text-foreground-secondary">
                 • {msg}
               </AppText>
             ))}
@@ -396,7 +396,7 @@ export function RegistrationHubScreen() {
             className="mt-3"
             onPress={goHome}
             size="lg"
-            textClassName="font-extrabold text-[15px]"
+            textClassName="font-extrabold text-label-md"
           />
         ) : null}
 
@@ -408,19 +408,19 @@ export function RegistrationHubScreen() {
             loading={submit.isPending}
             onPress={handleSubmit}
             size="lg"
-            textClassName="font-extrabold text-[15px]"
+            textClassName="font-extrabold text-label-md"
           />
         ) : null}
 
         <AppView row className="mt-3 items-center justify-center gap-1.5">
           <Icon name="lock.fill" size={13} tone="icon-subtle" />
-          <AppText className="text-[12px] text-muted">
+          <AppText className="text-label-xs text-muted">
             Your documents are encrypted and only used for verification.
           </AppText>
         </AppView>
 
         <AppPressable onPress={handleLogOut} className="mt-2 self-center px-4 py-2">
-          <AppText className="text-[13px] font-semibold text-muted underline">Log out</AppText>
+          <AppText className="text-label-sm font-semibold text-muted underline">Log out</AppText>
         </AppPressable>
       </AppScrollView>
     </SetupScreenLayout>

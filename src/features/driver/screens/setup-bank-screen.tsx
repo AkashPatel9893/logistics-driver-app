@@ -35,8 +35,10 @@ const STATUS_TAG: Record<
 function SavedRow({ label, value }: { label: string; value: string }) {
   return (
     <AppView row className="items-center justify-between gap-4 border-t border-divider py-3">
-      <AppText className="text-[13px] text-muted">{label}</AppText>
-      <AppText className="flex-1 text-right text-[14px] font-bold text-foreground">{value}</AppText>
+      <AppText className="text-label-sm text-muted">{label}</AppText>
+      <AppText className="flex-1 text-right text-label-sm font-bold text-foreground">
+        {value}
+      </AppText>
     </AppView>
   );
 }
@@ -129,7 +131,7 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
         {current ? (
           <AppView className="rounded-3xl border border-divider bg-surface px-5 pb-2 pt-4 shadow-card-subtle">
             <AppView row className="items-center justify-between pb-3">
-              <AppText className="text-[16px] font-extrabold text-foreground">
+              <AppText className="text-label-md font-extrabold text-foreground">
                 Saved bank account
               </AppText>
               <StatusTag
@@ -147,7 +149,7 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
                 className="mb-2 mt-1 items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
               >
                 <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
-                <AppText className="flex-1 text-[12px] leading-[17px] text-danger">
+                <AppText className="flex-1 text-paragraph-xs text-danger">
                   This bank account could not be verified. Check the account number and IFSC code,
                   then submit again below.
                 </AppText>
@@ -158,7 +160,7 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
 
         {current && !changing ? (
           <>
-            <AppText className="px-1 text-[12px] leading-5 text-muted">
+            <AppText className="px-1 text-paragraph-xs text-muted">
               For your security the full account number is never shown again.
             </AppText>
             <Button
@@ -248,7 +250,7 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
                 className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
               >
                 <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
-                <AppText className="flex-1 text-[13px] font-medium text-danger">{error}</AppText>
+                <AppText className="flex-1 text-label-sm font-medium text-danger">{error}</AppText>
               </AppView>
             ) : null}
 
@@ -259,7 +261,7 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
               loading={saveBank.isPending}
               disabled={saveBank.isPending}
               size="lg"
-              textClassName="font-extrabold text-base"
+              textClassName="font-extrabold text-label-md"
             />
 
             {current ? (

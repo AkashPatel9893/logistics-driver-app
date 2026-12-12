@@ -26,16 +26,16 @@ export function FleetMemberCard({
   return (
     <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
       <AppView>
-        <AppText className="text-[16px] font-black text-foreground">{member.name}</AppText>
-        <AppText className="mt-0.5 text-[13px] text-muted">{formatPhone(member.phone)}</AppText>
-        <AppText className="mt-1.5 text-[13px] font-bold text-foreground-secondary">
+        <AppText className="text-label-md font-black text-foreground">{member.name}</AppText>
+        <AppText className="mt-0.5 text-label-sm text-muted">{formatPhone(member.phone)}</AppText>
+        <AppText className="mt-1.5 text-label-sm font-bold text-foreground-secondary">
           {member.vehicle ? `Vehicle ${member.vehicle.registration_number}` : 'No vehicle'}
         </AppText>
-        <AppText className="text-[12px] text-muted">{memberStatusText(member)}</AppText>
+        <AppText className="text-label-xs text-muted">{memberStatusText(member)}</AppText>
       </AppView>
       <AppView row className="items-center justify-end gap-5">
         <AppPressable onPress={onRemove} disabled={busy} hitSlop={10} accessibilityRole="button">
-          <AppText className="text-[13px] font-bold text-danger">
+          <AppText className="text-label-sm font-bold text-danger">
             {isInvited ? 'Cancel invite' : 'Remove from fleet'}
           </AppText>
         </AppPressable>
@@ -46,12 +46,12 @@ export function FleetMemberCard({
             hitSlop={10}
             accessibilityRole="button"
           >
-            <AppText className="text-[13px] font-bold text-brand">Share invite</AppText>
+            <AppText className="text-label-sm font-bold text-brand">Share invite</AppText>
           </AppPressable>
         ) : null}
         {!isInvited && !member.vehicle ? (
           <AppPressable onPress={onAssign} disabled={busy} hitSlop={10} accessibilityRole="button">
-            <AppText className="text-[13px] font-bold text-brand">Assign vehicle</AppText>
+            <AppText className="text-label-sm font-bold text-brand">Assign vehicle</AppText>
           </AppPressable>
         ) : null}
       </AppView>

@@ -32,7 +32,7 @@ export function RoleSwitcher({
         }`}
       >
         <AppText
-          className={`text-[14px] font-bold ${
+          className={`text-label-sm font-bold ${
             isDriver ? 'text-brand-foreground' : 'text-foreground-secondary'
           }`}
         >
@@ -52,7 +52,7 @@ export function RoleSwitcher({
         }`}
       >
         <AppText
-          className={`text-[14px] font-bold ${
+          className={`text-label-sm font-bold ${
             !isDriver ? 'text-brand-foreground' : 'text-foreground-secondary'
           }`}
         >

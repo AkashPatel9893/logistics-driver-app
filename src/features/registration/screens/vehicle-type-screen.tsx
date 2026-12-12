@@ -58,7 +58,7 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
       >
         {registered ? (
           <AppView className="rounded-2xl border border-warning/25 bg-warning-soft px-4 py-3">
-            <AppText className="text-[13px] font-semibold text-warning">
+            <AppText className="text-label-sm font-semibold text-warning">
               {`${registered.vehicleTypeName} (${registered.plateNumber}) is already registered. To change it, contact support.`}
             </AppText>
           </AppView>
@@ -88,9 +88,9 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
                 />
               </AppView>
               <AppView className="flex-1">
-                <AppText className="text-[16px] font-bold text-foreground">{type.name}</AppText>
+                <AppText className="text-label-md font-bold text-foreground">{type.name}</AppText>
                 {type.capacityKg ? (
-                  <AppText className="mt-0.5 text-[12px] text-muted">
+                  <AppText className="mt-0.5 text-label-xs text-muted">
                     Carries up to {Number(type.capacityKg)} kg
                   </AppText>
                 ) : null}
@@ -109,10 +109,10 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
           >
             <Icon name="building.2" size={22} tone="brand" />
             <AppView className="flex-1">
-              <AppText className="text-[15px] font-bold text-foreground">
+              <AppText className="text-label-md font-bold text-foreground">
                 I drive for a fleet owner
               </AppText>
-              <AppText className="mt-0.5 text-[12px] text-muted">
+              <AppText className="mt-0.5 text-label-xs text-muted">
                 The owner gives you their vehicle. You will ask them to add you after your details.
               </AppText>
             </AppView>

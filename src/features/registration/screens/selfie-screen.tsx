@@ -198,7 +198,7 @@ export function SelfieScreen() {
                       ref={camera}
                       facing="front"
                       mirror
-                      ratio="4:3"
+                      ratio={pictureSize ? undefined : '4:3'}
                       style={{
                         position: 'absolute',
                         width: cameraWidth,
@@ -288,9 +288,7 @@ export function SelfieScreen() {
                   <AppText className="text-label-sm font-extrabold text-danger">
                     Could not take selfie
                   </AppText>
-                  <AppText className="text-paragraph-xs leading-[18px] text-danger">
-                    {captureError}
-                  </AppText>
+                  <AppText className="text-paragraph-xs text-danger">{captureError}</AppText>
                 </AppView>
               </AppView>
             </AppView>
@@ -304,7 +302,7 @@ export function SelfieScreen() {
                   <AppText className="text-label-sm font-extrabold text-danger">
                     {quality.title ?? 'Selfie cannot be used'}
                   </AppText>
-                  <AppText className="text-paragraph-xs leading-[18px] text-danger">
+                  <AppText className="text-paragraph-xs text-danger">
                     {quality.message ??
                       'Retake your selfie in good light with your full face inside the oval guide.'}
                   </AppText>
@@ -328,7 +326,7 @@ export function SelfieScreen() {
               label={blocked ? 'Open settings' : 'I am ready'}
               onPress={blocked ? () => Linking.openSettings() : start}
               size="lg"
-              textClassName="font-extrabold text-base"
+              textClassName="font-extrabold text-label-md"
             />
           </>
         ) : stage === 'camera' ? (
@@ -356,7 +354,7 @@ export function SelfieScreen() {
               className="flex-1"
               onPress={retake}
               size="lg"
-              textClassName="font-bold text-base"
+              textClassName="font-bold text-label-md"
             />
             <Button
               variant="brand"
@@ -364,7 +362,7 @@ export function SelfieScreen() {
               className="flex-1"
               onPress={usePhoto}
               size="lg"
-              textClassName="font-extrabold text-base"
+              textClassName="font-extrabold text-label-md"
             />
           </AppView>
         ) : (
@@ -374,7 +372,7 @@ export function SelfieScreen() {
             leftIcon={<Icon name="camera" size={16} tone="brand-foreground" />}
             onPress={retake}
             size="lg"
-            textClassName="font-extrabold text-base"
+            textClassName="font-extrabold text-label-md"
           />
         )}
       </AppView>

@@ -19,8 +19,8 @@ function EmptyList({ isLoading, message }: { isLoading: boolean; message: string
         <AppSpinner size="large" />
       ) : (
         <AppView center className="gap-2">
-          <AppText className="text-3xl">📦</AppText>
-          <AppText className="text-center text-sm font-medium text-muted">{message}</AppText>
+          <AppText className="text-heading-lg">📦</AppText>
+          <AppText className="text-center text-label-sm font-medium text-muted">{message}</AppText>
         </AppView>
       )}
     </AppView>

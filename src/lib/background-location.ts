@@ -146,9 +146,9 @@ export function handleLocationFix(position: LocationFixInput, forceReport = fals
   if ('coordinates' in position) {
     latitude = position.coordinates.latitude;
     longitude = position.coordinates.longitude;
-    rawHeading = (position as any).heading ?? null;
-    rawSpeed = (position as any).speed ?? null;
-    rawAccuracy = (position as any).accuracy ?? null;
+    rawHeading = position.heading ?? null;
+    rawSpeed = position.speed ?? null;
+    rawAccuracy = position.horizontalAccuracy ?? null;
     if (typeof position.timestamp === 'number' && Number.isFinite(position.timestamp)) {
       timestamp = position.timestamp;
     }

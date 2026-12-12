@@ -225,10 +225,10 @@ export function DrivingLicenceScreen() {
             >
               <Icon name="checkmark.seal.fill" size={22} tone="success" />
               <AppView className="flex-1">
-                <AppText className="text-[14px] font-extrabold text-success">
+                <AppText className="text-label-sm font-extrabold text-success">
                   Verified with transport records
                 </AppText>
-                <AppText className="mt-0.5 text-[12px] text-foreground-secondary">
+                <AppText className="mt-0.5 text-label-xs text-foreground-secondary">
                   Your driving licence was verified electronically. No photo is required.
                 </AppText>
               </AppView>
@@ -243,10 +243,10 @@ export function DrivingLicenceScreen() {
                   <Icon name="checkmark.shield.fill" size={22} tone="brand" />
                 </AppView>
                 <AppView className="flex-1">
-                  <AppText className="text-[16px] font-extrabold text-foreground">
+                  <AppText className="text-label-md font-extrabold text-foreground">
                     Instant Driving Licence check
                   </AppText>
-                  <AppText className="mt-0.5 text-[12px] leading-[18px] text-muted">
+                  <AppText className="mt-0.5 text-paragraph-xs text-muted">
                     Verify in seconds from government transport records — no photo needed.
                   </AppText>
                 </AppView>
@@ -318,7 +318,7 @@ export function DrivingLicenceScreen() {
                     />
                     <AppText
                       className={cn(
-                        'flex-1 text-[14px] font-extrabold',
+                        'flex-1 text-label-sm font-extrabold',
                         lookupResult.decision === 'OK'
                           ? 'text-success'
                           : lookupResult.decision === 'MANUAL_REVIEW'
@@ -334,17 +334,17 @@ export function DrivingLicenceScreen() {
                     </AppText>
                   </AppView>
                   {lookupResult.name ? (
-                    <AppText className="text-[13px] font-semibold text-foreground">
+                    <AppText className="text-label-sm font-semibold text-foreground">
                       Holder: {lookupResult.name}
                     </AppText>
                   ) : null}
                   {lookupResult.vehicle_classes.length > 0 ? (
-                    <AppText className="text-[12px] text-foreground-secondary">
+                    <AppText className="text-label-xs text-foreground-secondary">
                       Classes: {lookupResult.vehicle_classes.map((c) => c.vehicle_class).join(', ')}
                     </AppText>
                   ) : null}
                   {lookupResult.transport_validity_to || lookupResult.non_transport_validity_to ? (
-                    <AppText className="text-[12px] text-foreground-secondary">
+                    <AppText className="text-label-xs text-foreground-secondary">
                       Valid till:{' '}
                       {isoToDisplayDate(
                         lookupResult.transport_validity_to ??
@@ -353,7 +353,7 @@ export function DrivingLicenceScreen() {
                     </AppText>
                   ) : null}
                   {lookupResult.problems.map((prob) => (
-                    <AppText key={prob.code} className="text-[12px] leading-[17px] text-danger">
+                    <AppText key={prob.code} className="text-paragraph-xs text-danger">
                       • {prob.message}
                     </AppText>
                   ))}
@@ -388,7 +388,7 @@ export function DrivingLicenceScreen() {
                     >
                       {consent ? <Icon name="checkmark" size={13} tone="brand-foreground" /> : null}
                     </AppView>
-                    <AppText className="flex-1 text-[12px] leading-[18px] text-foreground-secondary">
+                    <AppText className="flex-1 text-paragraph-xs text-foreground-secondary">
                       {t('kyc.consentLabel')}
                     </AppText>
                   </AppPressable>
@@ -399,7 +399,7 @@ export function DrivingLicenceScreen() {
                       className="items-start gap-2 rounded-2xl border border-danger-border bg-danger-soft p-3"
                     >
                       <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
-                      <AppText className="flex-1 text-[12px] leading-[17px] text-danger">
+                      <AppText className="flex-1 text-paragraph-xs text-danger">
                         {lookupError}
                       </AppText>
                     </AppView>
@@ -426,7 +426,7 @@ export function DrivingLicenceScreen() {
                   accessibilityState={{ expanded: showManualUpload }}
                   className="flex-row items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3"
                 >
-                  <AppText className="text-[13px] font-bold text-foreground">
+                  <AppText className="text-label-sm font-bold text-foreground">
                     Or upload driving licence photos manually
                   </AppText>
                   <Icon
@@ -490,7 +490,7 @@ export function DrivingLicenceScreen() {
                       className="flex-row items-center gap-2 self-start py-1"
                     >
                       <Icon name="questionmark.circle" size={16} tone="brand" />
-                      <AppText className="text-[13px] font-semibold text-brand">
+                      <AppText className="text-label-sm font-semibold text-brand">
                         Where do I find these?
                       </AppText>
                       <Icon
@@ -529,7 +529,7 @@ export function DrivingLicenceScreen() {
           loading={submit.isPending}
         >
           {error ? (
-            <AppText className="text-center text-[13px] font-medium text-error">{error}</AppText>
+            <AppText className="text-center text-label-sm font-medium text-error">{error}</AppText>
           ) : null}
         </StickyFooter>
       ) : null}

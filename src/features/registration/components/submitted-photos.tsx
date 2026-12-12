@@ -22,7 +22,7 @@ export function SubmittedPhotos({
 
   return (
     <AppView className="gap-2.5">
-      <AppText className="text-[13px] font-bold text-foreground-secondary">{heading}</AppText>
+      <AppText className="text-label-sm font-bold text-foreground-secondary">{heading}</AppText>
       <AppView row className="gap-3">
         {entries.map((entry, index) => (
           <AppView
@@ -32,7 +32,7 @@ export function SubmittedPhotos({
             <AppImage source={{ uri: entry.uri }} contentFit="cover" className="h-28 w-full" />
             {entry.label ? (
               <AppView className="bg-black/55 px-2.5 py-1">
-                <AppText className="text-center text-[11px] font-semibold text-white">
+                <AppText className="text-center text-label-xs font-semibold text-white">
                   {entry.label}
                 </AppText>
               </AppView>

@@ -1,4 +1,4 @@
-import { BottomSheet, Host, RNHostView } from '@expo/ui';
+import { BottomSheet, RNHostView } from '@expo/ui';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -42,57 +42,55 @@ export function OptionSheet({
   const width = Math.min(useWindowDimensions().width, 640);
   const insets = useSafeAreaInsets();
 
-  if (!isPresented) return null;
-
+  // Keep BottomSheet mounted when `isPresented` flips to false so @expo/ui runs its native
+  // dismiss animation on iOS and Android; BottomSheet wraps itself in its own pointer-passthrough Host.
   return (
-    <Host style={{ position: 'absolute', width: '100%', height: '100%' }}>
-      <BottomSheet
-        isPresented={isPresented}
-        onDismiss={onDismiss}
-        showDragIndicator
-        contentPadding={0}
-        containerColor={surfaceColor}
-      >
-        {/* RN content must sit in an RNHostView, or Android's sheet never delivers taps. */}
-        <RNHostView matchContents>
-          <AppView
-            className="w-full bg-surface px-5 pt-3"
-            style={{ width, paddingBottom: Math.max(insets.bottom, 20) + 12 }}
-          >
-            <AppText accessibilityRole="header" className="text-lg font-bold text-foreground">
-              {title}
-            </AppText>
-            {message ? <AppText className="mt-1 text-[13px] text-muted">{message}</AppText> : null}
-            <AppView className="mt-3">
-              {options.map((option) => (
-                <AppPressable
-                  key={option}
-                  onPress={() => {
-                    onDismiss();
-                    onSelect(option);
-                  }}
-                  accessibilityRole="button"
-                  className="w-full border-b border-divider py-4"
+    <BottomSheet
+      isPresented={isPresented}
+      onDismiss={onDismiss}
+      showDragIndicator
+      contentPadding={0}
+      containerColor={surfaceColor}
+    >
+      {/* RN content must sit in an RNHostView, or Android's sheet never delivers taps. */}
+      <RNHostView matchContents>
+        <AppView
+          className="w-full bg-surface px-5 pt-3"
+          style={{ width, paddingBottom: Math.max(insets.bottom, 20) + 12 }}
+        >
+          <AppText accessibilityRole="header" className="text-label-lg font-bold text-foreground">
+            {title}
+          </AppText>
+          {message ? <AppText className="mt-1 text-label-sm text-muted">{message}</AppText> : null}
+          <AppView className="mt-3">
+            {options.map((option) => (
+              <AppPressable
+                key={option}
+                onPress={() => {
+                  onDismiss();
+                  onSelect(option);
+                }}
+                accessibilityRole="button"
+                className="w-full border-b border-divider py-4"
+              >
+                <AppText
+                  className={cn(
+                    'text-label-md font-semibold',
+                    destructive ? 'text-danger' : 'text-foreground',
+                  )}
                 >
-                  <AppText
-                    className={cn(
-                      'text-[15px] font-semibold',
-                      destructive ? 'text-danger' : 'text-foreground',
-                    )}
-                  >
-                    {option}
-                  </AppText>
-                </AppPressable>
-              ))}
-              <AppPressable onPress={onDismiss} accessibilityRole="button" className="w-full py-4">
-                <AppText className="text-center text-[15px] font-bold text-brand-strong">
-                  {cancelLabel}
+                  {option}
                 </AppText>
               </AppPressable>
-            </AppView>
+            ))}
+            <AppPressable onPress={onDismiss} accessibilityRole="button" className="w-full py-4">
+              <AppText className="text-center text-label-md font-bold text-brand-strong">
+                {cancelLabel}
+              </AppText>
+            </AppPressable>
           </AppView>
-        </RNHostView>
-      </BottomSheet>
-    </Host>
+        </AppView>
+      </RNHostView>
+    </BottomSheet>
   );
 }

@@ -13,9 +13,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   backgroundColor: '#f9f8f5',
   ios: {
     bundleIdentifier: 'com.ryno.driver.app',
-    config: {
-      googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
-    },
+    deploymentTarget: '17.0',
     infoPlist: {
       // Lets the app check which navigation apps are installed (src/lib/navigation-apps.ts).
       LSApplicationQueriesSchemes: ['comgooglemaps', 'waze'],
@@ -29,11 +27,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: './assets/images/android-icon-foreground.png',
     },
     predictiveBackGestureEnabled: false,
-    config: {
-      googleMaps: {
-        apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
-      },
-    },
     // expo-task-manager persists the background location job across reboots;
     // SYSTEM_ALERT_WINDOW powers the floating bubble overlay while driving.
     permissions: [
@@ -80,7 +73,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         cameraPermission:
           'Ryno Driver uses the camera to photograph parcels at pickup and drop, your vehicle and your documents.',
-        // Photos are always taken with the camera; the app never reads the photo library.
+        // Gallery uploads use the system photo picker, which needs no photo-library permission.
         photosPermission: false,
         microphonePermission: false,
       },
@@ -112,9 +105,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           extraProguardRules: `-keep class androidx.work.impl.WorkDatabase_Impl {
     public <init>();
 }`,
-        },
-        ios: {
-          deploymentTarget: '17.0',
         },
       },
     ],

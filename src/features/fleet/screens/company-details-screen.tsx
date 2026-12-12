@@ -179,7 +179,7 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
             placeholder="Enter your company name"
             autoCapitalize="words"
             leading={<Icon name="building.2" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
           {/* Owner's name */}
@@ -192,7 +192,7 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
             placeholder="Enter your full name"
             autoCapitalize="words"
             leading={<Icon name="person" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
           {/* Phone number */}
@@ -205,9 +205,9 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
             placeholder="Enter your phone number"
             keyboardType="phone-pad"
             leading={
-              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+              <AppText className="text-label-md font-bold text-foreground-secondary">+91</AppText>
             }
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
           {/* Email address */}
@@ -222,7 +222,7 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
             autoCapitalize="none"
             autoCorrect={false}
             leading={<Icon name="envelope" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
           {/* GSTIN */}
@@ -241,8 +241,8 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
             placeholder="e.g. 29ABCDE1234F1Z5"
             autoCapitalize="characters"
             autoCorrect={false}
-            leading={<Icon name="document" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
+            leading={<Icon name="doc.text" size={20} tone="icon-subtle" />}
+            inputClassName="ml-2 text-label-md"
           />
 
           <CompanyTypePicker value={companyType} onChange={setCompanyType} />
@@ -259,7 +259,7 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
               placeholder="Enter registered address"
               multiline
               numberOfLines={3}
-              inputClassName="text-[15px] min-h-[70px] pt-2"
+              inputClassName="text-label-md min-h-[70px] pt-2"
             />
           </AppView>
         </AppView>
@@ -273,12 +273,12 @@ function CompanyDetailsForm({ initialCompany }: CompanyDetailsFormProps) {
             disabled={!isValid || saving}
             loading={saving}
             size="lg"
-            textClassName="font-extrabold text-base"
+            textClassName="font-extrabold text-label-md"
           />
 
           <AppView row className="mt-5 items-center justify-center gap-1.5">
             <Icon name="shield" size={14} tone="icon-subtle" />
-            <AppText className="text-center text-[12px] text-muted">
+            <AppText className="text-center text-label-xs text-muted">
               Your details are kept private and secure.
             </AppText>
           </AppView>

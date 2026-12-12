@@ -12,10 +12,10 @@ export interface AvatarProps {
 }
 
 const SIZES = {
-  sm: { box: 'size-8', text: 'text-xs' },
-  md: { box: 'size-10', text: 'text-sm' },
-  lg: { box: 'size-14', text: 'text-base' },
-  xl: { box: 'size-20', text: 'text-xl' },
+  sm: { box: 'size-8', text: 'text-label-xs' },
+  md: { box: 'size-10', text: 'text-label-sm' },
+  lg: { box: 'size-14', text: 'text-label-md' },
+  xl: { box: 'size-20', text: 'text-heading-xs' },
 } as const;
 
 function getInitials(name: string): string {

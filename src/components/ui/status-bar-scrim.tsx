@@ -62,7 +62,7 @@ export function useStatusBarScrim(fadeDistance = DEFAULT_FADE_DISTANCE) {
   const scrollY = useSharedValue(0);
 
   const scrollHandler = useAnimatedScrollHandler((event) => {
-    scrollY.value = event.contentOffset.y;
+    scrollY.set(event.contentOffset.y);
   });
 
   return { scrollY, scrollHandler, fadeDistance };
@@ -88,7 +88,7 @@ export function StatusBarScrim({
   const height = insets.top + FADE_TAIL_HEIGHT;
 
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.value, [0, fadeDistance], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(scrollY.get(), [0, fadeDistance], [0, 1], Extrapolation.CLAMP),
   }));
 
   return (

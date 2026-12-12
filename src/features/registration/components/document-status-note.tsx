@@ -38,7 +38,7 @@ export function DocumentStatusNote({
   ].filter(Boolean);
   return (
     <AppView className={`rounded-2xl px-4 py-3 ${tone.box}`}>
-      <AppText className={`text-[13px] font-semibold ${tone.text}`}>
+      <AppText className={`text-label-sm font-semibold ${tone.text}`}>
         {onFile.length > 0 ? `On file: ${onFile.join(' · ')}\n` : ''}
         {message}
       </AppText>
