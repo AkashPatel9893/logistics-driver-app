@@ -125,8 +125,11 @@ export function Button({
       )}
       {...props}
     >
+      {/* Never flattened: otherwise adding opacity-0 on `loading` re-parents the label mid press
+          animation, and Android throws "addViewAt: ... already has a parent". */}
       <AppView
         row
+        collapsable={false}
         className={cn(
           'items-center gap-2',
           align === 'between' ? 'flex-1 justify-between' : 'justify-center',

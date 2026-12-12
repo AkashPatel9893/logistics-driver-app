@@ -48,15 +48,6 @@ export function formatRupees(amount: number): string {
   return `${sign}₹${formatter.format(value)}`;
 }
 
-/**
- * The driver's take when the backend has computed it; otherwise the trip fare,
- * labelled as the fare so it is never mistaken for earnings.
- */
-/** One figure: what the driver earns with any customer tip added in, or the fare until it is known. */
-export function formatEarning(earning: number | null, fare: number, tip = 0): string {
-  return earning !== null ? formatRupees(earning + tip) : `Fare ${formatRupees(fare)}`;
-}
-
 /** "1h 25m" / "12 min". */
 export function formatMinutes(minutes: number): string {
   if (minutes < 60) return `${Math.max(0, Math.round(minutes))} min`;

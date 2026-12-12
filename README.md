@@ -83,6 +83,21 @@ document with status, the photos this phone sent, and its own Update button. Upd
 onboarding screen with `?update=1`, which unlocks a verified document (after a warning) and
 returns to the list on save.
 
+## Screen sizes (phones, foldables, tablets)
+
+The app follows the window width, so it also adapts live when a foldable opens or closes. Rules
+live in `src/components/layout/responsive.tsx` (same values as the customer app).
+
+- **Under 600 dp** (phones, a closed foldable): full width, as designed.
+- **600 dp and wider** (an open foldable, tablets):
+  - Every route sits in a centred column at most 640 dp wide (`screenLayout` in
+    `src/app/_layout.tsx`), tab bar included.
+  - `active-delivery` keeps the map full width; its top bar and bottom panel line up in a centred
+    560 dp column (`useMapOverlayInset`).
+  - `AppSheetModal` becomes a centred card at most 560 dp wide; `OptionSheet` content stays within
+    Android's 640 dp sheet; the location-permission card stops at 400 dp.
+- Size content with `useContentWidth()`, not the window width.
+
 ## API rules the app relies on
 
 - `Authorization: Bearer <token>`. A 401 refreshes the token, then signs out

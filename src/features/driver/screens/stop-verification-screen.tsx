@@ -39,7 +39,6 @@ import { goBack } from '@/lib/go-back';
 import { useTranslation } from '@/lib/i18n';
 import { useLocationStore } from '@/stores/location-store';
 
-import { CollectionBreakdownCard } from '../components/collection-breakdown';
 import { PaymentCollectCard } from '../components/payment-collect-card';
 import { PhotoUploadBox } from '../components/photo-upload-box';
 import { WaitingBar } from '../components/waiting-bar';
@@ -541,10 +540,6 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
             </AppText>
           )}
         </AppView>
-
-        {isCollected || !current.payment.breakdown ? null : (
-          <CollectionBreakdownCard breakdown={current.payment.breakdown} />
-        )}
 
         {isCollected ? null : <PaymentCollectCard job={current} onCollected={setPaidJob} />}
         {isCollected ? null : (

@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,15 +17,9 @@ import {
 import { useDriverProfile } from '@/hooks/use-driver';
 import { useTrips } from '@/hooks/use-earnings';
 import { useJob } from '@/hooks/use-jobs';
-import { earningsApi } from '@/lib/api/earnings';
 import type { DriverJob } from '@/lib/api/models';
 import { formatDayTime, formatDistance, formatMinutes, formatRupees } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
-
-const ORDER_WALLET_LABEL: Record<string, string> = {
-  TRIP_EARNING: 'Trip earning',
-  CASH_COLLECTED: 'Cash collected',
-};
 
 function cleanMethodLabel(label: string | null | undefined): string {
   const trimmed = (label ?? '').trim();
@@ -71,32 +64,6 @@ function paymentSummary(
   };
 }
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <AppView row className="items-center justify-between py-1.5">
-      <AppText
-        className={
-          strong ? 'text-label-md font-bold text-foreground' : 'text-paragraph-sm text-muted'
-        }
-      >
-        {label}
-      </AppText>
-      <AppText
-        style={{ fontVariant: ['tabular-nums'] }}
-        className={
-          strong
-            ? 'text-label-md font-extrabold text-foreground'
-            : 'text-label-sm font-semibold text-foreground'
-        }
-      >
-        {value}
-      </AppText>
-    </AppView>
-  );
-}
-
-const signed = (amount: number) => `${amount < 0 ? '−' : '+'}${formatRupees(Math.abs(amount))}`;
-
 export function TripCompleteScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -106,17 +73,6 @@ export function TripCompleteScreen() {
   const { data: profile } = useDriverProfile();
   const { data: trips } = useTrips();
   const earning = trips?.find((trip) => trip.orderId === id);
-
-  // Fetched fresh so wallet data from before delivery is never presented as current.
-  const { data: orderWallet } = useQuery({
-    queryKey: ['driver', 'order-wallet', id],
-    queryFn: ({ signal }) => earningsApi.getOrderWallet(id, signal),
-    enabled: Boolean(id),
-    staleTime: 0,
-    gcTime: 0,
-    // The ledger can lag the delivery by a moment: ask again until it says it is complete.
-    refetchInterval: (query) => (query.state.data?.complete === false ? 2_000 : false),
-  });
 
   if (!job) {
     return (
@@ -134,10 +90,7 @@ export function TripCompleteScreen() {
   const firstName = profile?.name.split(' ')[0];
   const receiver = job.drop.contact?.name ?? 'the receiver';
 
-  const isFleetSettlement =
-    earning?.paidTo === 'FLEET' ||
-    orderWallet?.ownerType === 'FLEET' ||
-    profile?.vehicle?.isFleet === true;
+  const isFleetSettlement = earning?.paidTo === 'FLEET' || profile?.vehicle?.isFleet === true;
   const fleetName = earning?.fleetName || profile?.vehicle?.fleetName || null;
 
   const pay = paymentSummary(job, isFleetSettlement);
@@ -205,7 +158,7 @@ export function TripCompleteScreen() {
           </AppView>
         ) : null}
 
-        {/* Clean single total + wallet ledger math */}
+        {/* Clean single total + settlement status */}
         <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
           <AppView row className="items-end justify-between gap-2">
             <AppView>
@@ -227,26 +180,6 @@ export function TripCompleteScreen() {
               <StatusTag label={settledNote} tone="neutral" className="mb-1.5" />
             ) : null}
           </AppView>
-          {orderWallet && orderWallet.entries.length > 0 ? (
-            <AppView className="mt-3 border-t border-divider pt-2">
-              {orderWallet.entries.map((entry) => (
-                <Row
-                  key={entry.id}
-                  label={ORDER_WALLET_LABEL[entry.kind] ?? entry.kind}
-                  value={signed(entry.amount)}
-                />
-              ))}
-              {orderWallet.entries.length > 1 ? (
-                <AppView className="mt-1 border-t border-dashed border-border pt-1">
-                  <Row
-                    label={isFleetSettlement ? 'Net to fleet wallet' : 'Net to your wallet'}
-                    value={signed(orderWallet.netAmount)}
-                    strong
-                  />
-                </AppView>
-              ) : null}
-            </AppView>
-          ) : null}
         </AppView>
 
         {/* The trip itself. */}

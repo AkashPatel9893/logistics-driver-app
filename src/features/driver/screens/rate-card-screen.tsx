@@ -16,32 +16,6 @@ import { useTranslation } from '@/lib/i18n';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 import { VehicleImage } from '../components/vehicle-image';
 
-const COMPONENT_LABEL: Record<string, string> = {
-  BASE_FARE: 'Base fare',
-  DISTANCE_FARE: 'Distance fare',
-  TIME_FARE: 'Ride time',
-  WAITING_CHARGE: 'Waiting',
-  EXTRA_STOP: 'Extra stops',
-  NIGHT_CHARGE: 'Night charge',
-  SURGE: 'Surge',
-  PRIORITY_FEE: 'Priority fee',
-  MINIMUM_FARE_TOPUP: 'Min fare top-up',
-  PARKING: 'Parking',
-  TOLL: 'Tolls',
-  TIP: 'Tips',
-  PLATFORM_FEE: 'Handling fee',
-  TAX: 'GST / tax',
-  DISCOUNT: 'Discounts',
-  ROUNDING: 'Rounding',
-};
-
-function formatComponentName(code: string): string {
-  const mapped = COMPONENT_LABEL[code];
-  if (mapped) return mapped;
-  const clean = code.replace(/_/g, ' ').toLowerCase();
-  return clean ? `${clean[0].toUpperCase()}${clean.slice(1)}` : code;
-}
-
 function formatKm(km: number): string {
   return Number.isInteger(km) ? String(km) : km.toFixed(1);
 }
@@ -74,16 +48,6 @@ function RateRow({
 }
 
 function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
-  const excludedComponents =
-    rate.commissionBase && rate.commissionBase.excluded.length > 0
-      ? rate.commissionBase.excluded
-      : rate.commissionFreeComponents;
-  const includedComponents = rate.commissionBase?.included ?? [];
-  const neverDriverComponents = rate.commissionBase?.neverDriver ?? [];
-  const hasCustomerCharges =
-    (rate.gstPercent != null && rate.gstPercent > 0) ||
-    (rate.handlingFee != null && rate.handlingFee > 0);
-
   return (
     <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
       <AppView
@@ -202,86 +166,9 @@ function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
         ) : null}
 
         {rate.commissionPercent != null ? (
-          <RateRow
-            label="Platform commission"
-            hint={
-              excludedComponents.length > 0
-                ? `0% commission on ${excludedComponents.map(formatComponentName).join(' and ')}`
-                : undefined
-            }
-            value={`${rate.commissionPercent}%`}
-          />
-        ) : null}
-
-        {hasCustomerCharges ? (
-          <>
-            {rate.gstPercent != null && rate.gstPercent > 0 ? (
-              <RateRow
-                label="GST (customer tax)"
-                hint="Paid by customer · never deducted from your earning"
-                value={`${rate.gstPercent}%`}
-              />
-            ) : null}
-            {rate.handlingFee != null && rate.handlingFee > 0 ? (
-              <RateRow
-                label="Handling fee (customer)"
-                hint="Customer platform fee · not part of driver fare"
-                value={formatRupees(rate.handlingFee)}
-              />
-            ) : null}
-          </>
+          <RateRow label="Platform commission" value={`${rate.commissionPercent}%`} />
         ) : null}
       </AppView>
-
-      {excludedComponents.length > 0 ||
-      includedComponents.length > 0 ||
-      neverDriverComponents.length > 0 ? (
-        <AppView className="gap-3 border-t border-divider bg-surface-muted/60 px-4 py-3.5">
-          <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
-            Commission breakdown
-          </AppText>
-
-          {excludedComponents.length > 0 ? (
-            <AppView className="gap-1.5">
-              <AppText className="text-label-xs font-semibold text-foreground-secondary">
-                0% commission (100% yours)
-              </AppText>
-              <AppView row className="flex-wrap gap-1.5">
-                {excludedComponents.map((code) => (
-                  <StatusTag
-                    key={code}
-                    label={formatComponentName(code)}
-                    tone="success"
-                    icon="checkmark.circle.fill"
-                  />
-                ))}
-              </AppView>
-            </AppView>
-          ) : null}
-
-          {includedComponents.length > 0 ? (
-            <AppView className="gap-0.5">
-              <AppText className="text-label-xs font-semibold text-foreground-secondary">
-                Commission applies to
-              </AppText>
-              <AppText className="text-label-xs text-muted">
-                {includedComponents.map(formatComponentName).join(' · ')}
-              </AppText>
-            </AppView>
-          ) : null}
-
-          {neverDriverComponents.length > 0 ? (
-            <AppView className="gap-0.5">
-              <AppText className="text-label-xs font-semibold text-foreground-secondary">
-                Customer-side only (never deducted from you)
-              </AppText>
-              <AppText className="text-label-xs text-muted">
-                {neverDriverComponents.map(formatComponentName).join(' · ')}
-              </AppText>
-            </AppView>
-          ) : null}
-        </AppView>
-      ) : null}
     </AppView>
   );
 }

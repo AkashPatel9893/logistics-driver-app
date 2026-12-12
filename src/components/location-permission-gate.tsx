@@ -87,7 +87,7 @@ export function LocationPermissionGate() {
       onRequestClose={() => {}}
     >
       <AppView className="flex-1 items-center justify-center bg-black/60 px-8">
-        <AppView className="w-full gap-4 rounded-3xl bg-surface p-6">
+        <AppView className="w-full max-w-[400px] gap-4 rounded-3xl bg-surface p-6">
           <AppView className="h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft">
             <Icon name="location" size={24} tone="brand" />
           </AppView>

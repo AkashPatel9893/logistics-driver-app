@@ -17,11 +17,13 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ResponsiveColumn } from '@/components/layout/responsive';
 import { LocationPermissionGate } from '@/components/location-permission-gate';
 import { AppAlertHost, useThemeConfig } from '@/components/ui';
 import { hydrateAuth, refreshOnboardingStatus } from '@/features/auth/use-auth-store';
 import { loadSelectedTheme } from '@/hooks/use-selected-theme';
 import { useStackAnimation } from '@/hooks/use-stack-animation';
+import { useThemeColor } from '@/hooks/use-theme-color';
 import { APIProvider } from '@/lib/api';
 import { loadSelectedLanguage } from '@/lib/i18n';
 import { hideSplashUnlessHeld } from '@/lib/splash';
@@ -60,8 +62,12 @@ function Providers({ children }: { children: ReactNode }) {
   );
 }
 
+/** Map screens keep the map edge to edge on tablets and open foldables; every other route is centred. */
+const FULL_WIDTH_ROUTES: ReadonlySet<string> = new Set(['active-delivery']);
+
 export default function RootLayout() {
   const animation = useStackAnimation();
+  const backgroundColor = useThemeColor('background');
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -82,7 +88,16 @@ export default function RootLayout() {
 
   return (
     <Providers>
-      <Stack screenOptions={{ headerShown: false, animation }}>
+      <Stack
+        screenOptions={{ headerShown: false, animation }}
+        screenLayout={({ route, children }) =>
+          FULL_WIDTH_ROUTES.has(route.name) ? (
+            <>{children}</>
+          ) : (
+            <ResponsiveColumn backgroundColor={backgroundColor}>{children}</ResponsiveColumn>
+          )
+        }
+      >
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="wallet" />

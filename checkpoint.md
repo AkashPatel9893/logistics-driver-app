@@ -274,3 +274,152 @@
   - Live Android visual verification (`emulator-5554`) → **PASS (0 Metro JS errors, all 3 polish fixes verified in live re-captures)**.
 - **Open Blockers / Handoff Notes:**
   - Driver App parity, design system unification, font scaling, ride alert sound, and live QA are complete. Before/After showcase PDF & guide stored outside the repo in conversation artifacts (`parity-docs/`).
+
+---
+
+## CP-20261212-007 — Driver App VAPT Storage/Manifest Hardening, `eas.json` & Selfie Quality/Framing Gate
+
+- **Timestamp:** 2026-12-12 10:05 IST
+- **Agent / API / Author:** Antigravity Subagent Worker C (Conversation `58f0ab37-7cd1-423a-8aff-660da2940aea`, parent `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-006`
+- **Work Summary:**
+  - **1. Driver App VAPT Security Hardening (`TODO.md` §4.2):**
+    - Upgraded `src/lib/storage.ts` to generate and persist a random 32-byte ASCII (`AES-256`) MMKV encryption key inside hardware-backed `expo-secure-store` (`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`, `com.ryno.driver.app.secure`), re-keying existing unencrypted `logistics_driver_app_storage` in place via `legacy.encrypt(newKey, 'AES-256')` so active drivers retain profile, drafts, language, and payout state without forced logout.
+    - Migrated JWT `accessToken`/`refreshToken` storage in `src/lib/auth/utils.ts` directly into hardware-backed `expo-secure-store` via synchronous `getItem`/`setItem` + race-safe wipe/delete (`removeItemSync`), with automatic one-time migration and purge of legacy MMKV `auth_token` and zero plaintext disk/MMKV token fallback on native (safe volatile memory fallback on Web/Node/tests).
+    - Created `plugins/with-security-hardening.js` (registered in `app.config.ts`) enforcing `android:allowBackup="false"` on `<application>` while preserving `SYSTEM_ALERT_WINDOW` and `RECEIVE_BOOT_COMPLETED`, updated `android/app/src/main/AndroidManifest.xml` to `android:allowBackup="false"`, and added `eas.json` with `development`, `preview`, and `production` build profiles.
+  - **2. Selfie Quality, Resolution & Framing Gate (`TODO.md` §2.2):**
+    - Created `src/lib/selfie-quality.ts` (`validateSelfiePhoto`, `evaluateSelfieQuality`, `parseImageDimensionsFromBytes`) enforcing `>= 480 × 480` px minimum resolution (from camera dimensions or PNG IHDR / JPEG SOF headers), rejecting empty/corrupted/pitch-black tiny captures (`< 15 KB`) and oversize uploads (`> 10 MB`), and blocking WebP / non-JPG-PNG MIME types via magic-byte sniffing.
+    - Upgraded `src/features/registration/screens/selfie-screen.tsx` to a portrait oval viewfinder with a centered dashed oval face alignment guide, `pickPictureSize` floor at `>= 480 px`, verified/error `StatusTag` badges, explicit `bg-danger-soft` / `border-danger-border` quality-failure banner, hard-blocked submission until validation passes, and prominent `"Retake selfie"` recovery — 100% aligned with RYNO Design System tokens (zero hexes, zero raw RN primitives).
+- **Files Touched / Created:**
+  - `src/lib/storage.ts` — Hardware-backed SecureStore MMKV AES-256 key generation/migration + zero-plaintext `secureStorage` sync/async helpers.
+  - `src/lib/auth/utils.ts` — Direct `expo-secure-store` JWT persistence with seamless one-time legacy MMKV token migration and purge.
+  - `plugins/with-security-hardening.js` — Created Expo config plugin setting `android:allowBackup="false"` while preserving Driver App permissions.
+  - `app.config.ts` — Registered `./plugins/with-security-hardening`.
+  - `android/app/src/main/AndroidManifest.xml` — Updated `android:allowBackup="false"`.
+  - `eas.json` — Created `development`, `preview`, and `production` EAS build profiles.
+  - `src/lib/selfie-quality.ts` — Created client-side selfie quality, resolution, size, and format validator.
+  - `src/features/registration/screens/selfie-screen.tsx` — Added framed oval face guide, quality gate enforcement, error banner, and `"Retake selfie"` flow.
+- **API / Schema / Contract Impact:** None (client-side security hardening and local selfie validation only; `ryno-logis-fastapi-backend/` untouched).
+- **Verification Run:**
+  - `pnpm run arch:check` → **6/6 PASS (0/0)**
+  - `pnpm run typecheck` (`tsc --noEmit`) → **PASS (0 errors)**
+  - `pnpm run lint:strict` (`eslint . --max-warnings=0`) → **PASS (0 errors, 0 warnings)**
+  - `pnpm run format:check` → **PASS**
+  - Runtime Node assertions (`plugins/with-security-hardening.js`, `AndroidManifest.xml`, `eas.json`, `storage.ts` AES-256 in-place migration & Web safety, `auth/utils.ts` SecureStore migration & purge, and 11/11 `selfie-quality.ts` unit cases) → **PASS**
+  - `git -C ../ryno-logis-fastapi-backend status -s` → **empty (untouched)**
+- **Open Blockers / Handoff Notes:**
+  - Run a native Android/iOS rebuild (`pnpm android` / `cd ios && pod install && pnpm ios` or EAS build via `eas.json`) when packaging release binaries so `android:allowBackup="false"` and native modules are baked into the final APK/AAB/IPA.
+
+---
+
+## CP-20261212-008 — Removed All Fare, Earning & Commission Breakdowns Across Driver App
+
+- **Timestamp:** 2026-12-12 10:36 IST
+- **Agent / API / Author:** Antigravity (Conversation `77450815-595d-4ad2-9715-4dca958dab28`)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-007`
+- **Work Summary:**
+  - **Active Trip Payment (`stop-verification-screen.tsx`):** Deleted `src/features/driver/components/collection-breakdown.tsx` (`"Includes a ₹X coupon discount"`, `"Includes ₹X waiting charge"`) and cleaned dead `CollectionBreakdown` / `mapBreakdown` / `JobPayment.breakdown` code from `models.ts` and `jobs.ts` while keeping `amountToCollect` & `hasFinalAmount` intact.
+  - **Trip Details (`trip-details-screen.tsx`):** Removed itemized `Priority bonus` and `Customer tip` sub-rows under `Net earning` and removed all itemized `orderWallet.entries` ledger rows (`Trip earning`, `Cash collected by driver`, `Incentive`, `Referral`, `Customer tip`, `Adjustment`); Driver mode displays a single clean `Net earning` total + status tag, and Fleet Owner mode displays a single clean `Net to fleet wallet` total + status tag.
+  - **Trip Complete (`trip-complete-screen.tsx`):** Removed itemized `orderWallet.entries` breakdown rows and unused `earningsApi.getOrderWallet` (`earnings.ts`), showing only the clean single headline total + settlement status tag.
+  - **Earnings (`my-earnings-screen.tsx`):** Removed `"Included bonuses & extras"` (`BreakdownRow`: Priority bonus, Customer tips, Referral rewards) and the `"Trips ₹X + Incentives ₹Y + Referrals ₹Z"` formula sub-line.
+  - **Rate Card (`rate-card-screen.tsx`) & Format (`format.ts`):** Removed the itemized `"Commission breakdown"` component chips box and customer-side `GST`/`Handling fee` rows (keeping clean core partner rate rows), and deleted dead 0-caller `formatEarning` from `format.ts`.
+- **Files Touched / Created:**
+  - Deleted `src/features/driver/components/collection-breakdown.tsx`
+  - Modified `src/features/driver/screens/{stop-verification-screen,trip-details-screen,trip-complete-screen,my-earnings-screen,rate-card-screen}.tsx`, `src/lib/api/{models,jobs,earnings}.ts`, `src/lib/format.ts`
+- **API / Schema / Contract Impact:** None (`ryno-logis-fastapi-backend/` untouched).
+- **Verification Run:**
+  - `pnpm run arch:check` → **6/6 PASS (0/0)**
+  - `pnpm run typecheck` → **PASS (0 errors)**
+  - `pnpm run lint:strict` → **PASS (0 errors, 0 warnings)**
+  - `pnpm run format:check` → **PASS**
+  - `git -C ../ryno-logis-fastapi-backend status -s` → **empty (untouched)**
+- **Open Blockers / Handoff Notes:** None.
+
+---
+
+## CP-20261212-009 — Full Customer + Driver Flow QA on Emulator (Cash, Recorded)
+
+- **Timestamp:** 2026-12-12 10:55 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE` (QA only, no code changes)
+- **Follows up on:** `CP-20261212-008`
+- **Work Summary:**
+  - Same run as `logistics-app` CP-20261212-004. Driver side passed: go online → floating bubble request → View & Accept → Accept → Arrived at pickup → PIN auto-verified → Arrived at drop (200 m geofence; emulator GPS moved to the drop point with the user's OK, then restored) → delivery code → Cash collected ₹55 → Delivery complete (₹40 earning) → back offline.
+  - No driver-app bugs seen in this run.
+- **Files Touched / Created:** this entry only.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** Manual flow via argent, screen-recorded.
+- **Open Blockers / Handoff Notes:** None.
+
+---
+
+## CP-20261212-010 — Same Button Re-parenting Crash Guard as Customer App
+
+- **Timestamp:** 2026-12-12 11:03 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-009`
+- **Work Summary:**
+  - The driver app's `Button` had the same pattern that crashed the customer app on Book (label row flattened by Fabric, then re-parented when `loading` adds `opacity-0` during the press animation). Added `collapsable={false}` to that row in `src/components/ui/button.tsx`. Not seen crashing in the driver app yet; this is preventive.
+  - Re-test run (customer `CP-20261212-005`) passed on the driver side too: accept, pickup PIN, arrive at drop, delivery code, cash ₹55, Delivery complete; driver set back offline and emulator GPS restored.
+  - `prettier --write checkpoint.md` also normalised one `***` separator line and a blank line between earlier entries (whitespace/separator only).
+- **Files Touched / Created:** `src/components/ui/button.tsx`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** `typecheck` PASS, `lint:strict` PASS, `arch:check` PASS, `format:check` PASS.
+- **Open Blockers / Handoff Notes:** None.
+
+---
+
+## CP-20261212-011 — Responsive Layout for Foldables and Tablets
+
+- **Timestamp:** 2026-12-12 17:50 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-010`; mirrors customer app `logistics-app` CP-20261212-006.
+- **Work Summary:**
+  - New `src/components/layout/responsive.tsx` (`useResponsiveLayout`, `useContentWidth`, `useMapOverlayInset`, `ResponsiveColumn`; 600 / 640 / 560 dp), exported from `src/components/layout`.
+  - Root stack `screenLayout` centres every route except `active-delivery` on wide windows.
+  - `active-delivery`: top bar and bottom panel aligned to a centred 560 dp column; map stays full width.
+  - `AppSheetModal` centred card (max 560 dp) on wide; `OptionSheet` content capped at 640 dp (Material sheet max); location-permission card `max-w-[400px]`.
+  - README "Screen sizes" section.
+- **Files Touched / Created:** `src/components/layout/responsive.tsx` (new), `src/components/layout/index.ts`, `src/app/_layout.tsx`, `src/components/ui/app-sheet-modal.tsx`, `src/components/ui/option-sheet.tsx`, `src/components/location-permission-gate.tsx`, `src/features/driver/screens/active-delivery-screen.tsx`, `README.md`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** `typecheck`, `lint:strict`, `arch:check` (0 FAIL/WARN), `format:check` PASS. Pixel Fold emulator open (~830 dp): Home, Account and the Switch vehicle sheet centred (sheet opened and cancelled, nothing changed); closed: unchanged phone layout. Screenshots in workspace `qa-videos/responsive/driver-*` (not committed).
+- **Open Blockers / Handoff Notes:** `active-delivery` and `OptionSheet` not seen on the open fold (need a live job; no backend writes made). Not tested: landscape, iPad (driver `app.config` iOS tablet flag not changed), registration/camera screens on wide.
+
+---
+
+## CP-20261212-012 — Removed Untracked `eas.json`
+
+- **Timestamp:** 2026-12-12 18:05 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-007` (which added `eas.json`)
+- **Work Summary:** At the user's request, removed the untracked `eas.json` (EAS Build/Submit profiles). The project does not build with EAS (no EAS project ID in `app.config.ts`), and nothing else referenced the file. Moved to macOS Trash, not hard-deleted.
+- **Files Touched / Created:** `eas.json` (removed), `checkpoint.md`.
+- **API / Schema / Contract Impact:** None. Local builds (`pnpm android` / `pnpm ios`) unaffected.
+- **Verification Run:** File gone; grep found no other references.
+- **Open Blockers / Handoff Notes:** If EAS builds are wanted later, run `eas init` and recreate one `eas.json` per app with matching profiles.
+
+---
+
+## CP-20261212-013 — Verification of All Uncommitted Changes (Read-Only Audit)
+
+- **Timestamp:** 2026-12-12 18:30 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Branch:** `refactor_codebase`
+- **Status:** `DONE`
+- **Follows up on:** `CP-20261212-012`
+- **Work Summary:** Reviewed every uncommitted change in this repo (own and other agents') and ran all checks. No code changed in this entry.
+- **Files Touched / Created:** `checkpoint.md` only.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** `typecheck`, `lint:strict`, `arch:check` (0 FAIL), `format:check` PASS. Reviewed SecureStore token storage (sign-out/sign-in race guarded), MMKV AES-256 migration, fare-breakdown removal (`hasFinalAmount` with cached amount is consistent: cache only written after verify-code), selfie quality gate (480 px / 15 KB / 10 MB limits).
+- **Open Blockers / Handoff Notes:** (1) `lib/storage.ts`: if the SecureStore key cannot be read, storage falls back to memory only. (2) Selfie gate not tried on device (needs an unregistered account). (3) Plugin change needs a native rebuild.

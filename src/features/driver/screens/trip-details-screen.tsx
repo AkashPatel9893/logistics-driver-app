@@ -1,11 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import {
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
   AppText,
   AppView,
   Button,
@@ -18,7 +16,6 @@ import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { useTrips } from '@/hooks/use-earnings';
 import { useFleetOrderWallet } from '@/hooks/use-fleet';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { earningsApi } from '@/lib/api/earnings';
 import { Alert } from '@/lib/app-alert';
 import { formatDayTime, formatDistance, formatRupees } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
@@ -26,59 +23,21 @@ import { useTranslation } from '@/lib/i18n';
 import { ReportProblemSheet } from '../components/report-problem-sheet';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
-const ORDER_WALLET_KIND_LABEL: Record<string, string> = {
-  TRIP_EARNING: 'Trip earning',
-  CASH_COLLECTED: 'Cash collected by driver',
-  CANCELLATION_COMPENSATION: 'Cancellation compensation',
-  INCENTIVE: 'Incentive reward',
-  REFERRAL: 'Referral reward',
-  TIP: 'Customer tip',
-  ADJUSTMENT: 'Adjustment',
-};
+const signed = (amount: number) =>
+  amount === 0 ? formatRupees(0) : `${amount < 0 ? '−' : '+'}${formatRupees(Math.abs(amount))}`;
 
-const signed = (amount: number) => `${amount < 0 ? '−' : '+'}${formatRupees(Math.abs(amount))}`;
-
-function Line({
-  label,
-  hint,
-  value,
-  strong = false,
-  positive = false,
-}: {
-  label: string;
-  hint?: string;
-  value: string;
-  strong?: boolean;
-  positive?: boolean;
-}) {
+function Line({ label, value }: { label: string; value: string }) {
   return (
     <AppView row className="mt-2.5 items-start justify-between gap-3">
       <AppView className="min-w-0 flex-1">
-        <AppText
-          className={
-            strong
-              ? 'text-label-md font-bold text-foreground'
-              : 'text-paragraph-sm font-medium text-muted'
-          }
-        >
-          {label}
-        </AppText>
-        {hint ? <AppText className="mt-0.5 text-label-xs text-muted">{hint}</AppText> : null}
+        <AppText className="text-label-md font-bold text-foreground">{label}</AppText>
       </AppView>
-      <AppText
-        className={
-          strong
-            ? 'text-label-lg font-black tabular-nums text-foreground'
-            : `text-label-sm font-bold tabular-nums ${positive ? 'text-success' : 'text-foreground'}`
-        }
-      >
-        {value}
-      </AppText>
+      <AppText className="text-label-lg font-black tabular-nums text-foreground">{value}</AppText>
     </AppView>
   );
 }
 
-/** One past trip: route, net earning, and exact wallet settlement entries (Driver & Fleet modes). */
+/** One past trip: route and net earning (Driver mode) or net fleet settlement (Fleet Owner mode). */
 export function TripDetailsScreen() {
   const { t } = useTranslation();
   const { tripId, id, orderId } = useLocalSearchParams<{
@@ -90,31 +49,26 @@ export function TripDetailsScreen() {
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   const tripsQuery = useTrips({ enabled: !isOwner });
 
-  const trip = tripsQuery.data?.find(
-    (entry) =>
-      (tripId != null && entry.id === tripId) ||
-      (paramOrderId != null && (entry.orderId === paramOrderId || entry.id === paramOrderId)),
-  );
+  const trip = !isOwner
+    ? tripsQuery.data?.find(
+        (entry) =>
+          (tripId != null && entry.id === tripId) ||
+          (paramOrderId != null && (entry.orderId === paramOrderId || entry.id === paramOrderId)),
+      )
+    : undefined;
   const resolvedOrderId = trip?.orderId ?? paramOrderId;
 
   const fleetWalletQuery = useFleetOrderWallet(resolvedOrderId, {
     enabled: isOwner && Boolean(resolvedOrderId),
   });
-  const driverWalletQuery = useQuery({
-    queryKey: ['driver', 'order-wallet', resolvedOrderId ?? ''],
-    queryFn: ({ signal }) => earningsApi.getOrderWallet(resolvedOrderId!, signal),
-    enabled: !isOwner && Boolean(resolvedOrderId),
-  });
-
-  const orderWalletQuery = isOwner ? fleetWalletQuery : driverWalletQuery;
-  const orderWallet = orderWalletQuery.data;
+  const fleetWallet = isOwner ? fleetWalletQuery.data : undefined;
 
   const { refreshing, refresh } = usePullToRefresh();
   const onRefresh = () =>
     void refresh(() =>
       Promise.all([
         ...(!isOwner ? [tripsQuery.refetch({ throwOnError: true })] : []),
-        ...(resolvedOrderId ? [orderWalletQuery.refetch({ throwOnError: true })] : []),
+        ...(isOwner && resolvedOrderId ? [fleetWalletQuery.refetch({ throwOnError: true })] : []),
       ]),
     );
 
@@ -144,17 +98,14 @@ export function TripDetailsScreen() {
     };
   };
 
-  const loading =
-    (!isOwner && tripsQuery.isLoading && !orderWallet) || (!trip && orderWalletQuery.isLoading);
-  const hasContent = Boolean(trip || orderWallet);
+  const loading = isOwner ? fleetWalletQuery.isLoading : tripsQuery.isLoading;
+  const hasContent = isOwner ? Boolean(fleetWallet) : Boolean(trip);
 
   const subtitle = trip
     ? `#${trip.orderNumber ?? trip.number}`
     : resolvedOrderId
       ? `Order #${resolvedOrderId.slice(0, 8).toUpperCase()}`
       : 'Past trip';
-
-  const isFleetWallet = isOwner || orderWallet?.ownerType === 'FLEET';
 
   return (
     <SetupScreenLayout title="Trip details" subtitle={subtitle}>
@@ -169,8 +120,11 @@ export function TripDetailsScreen() {
               description="This trip could not be loaded right now. Try refreshing."
               actionLabel={t('common.retry')}
               onAction={() => {
-                if (!isOwner) void tripsQuery.refetch();
-                if (resolvedOrderId) void orderWalletQuery.refetch();
+                if (isOwner) {
+                  if (resolvedOrderId) void fleetWalletQuery.refetch();
+                } else {
+                  void tripsQuery.refetch();
+                }
               }}
             />
           )}
@@ -213,85 +167,24 @@ export function TripDetailsScreen() {
                   />
                 </AppView>
 
-                <Line label="Net earning" value={formatRupees(trip.driverEarning)} strong />
-
-                {trip.priorityEarning > 0 || trip.tipEarning > 0 ? (
-                  <AppView className="mt-3 border-t border-divider pt-1">
-                    {trip.priorityEarning > 0 ? (
-                      <Line
-                        label="Priority bonus"
-                        hint="Included in your net trip earning"
-                        value={formatRupees(trip.priorityEarning)}
-                      />
-                    ) : null}
-                    {trip.tipEarning > 0 ? (
-                      <Line
-                        label="Customer tip"
-                        hint="100% yours · no commission"
-                        value={formatRupees(trip.tipEarning)}
-                        positive
-                      />
-                    ) : null}
-                  </AppView>
-                ) : null}
+                <Line label="Net earning" value={formatRupees(trip.driverEarning)} />
               </AppView>
             </>
           ) : null}
 
-          {resolvedOrderId ? (
+          {isOwner && fleetWallet ? (
             <AppView className="rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
               <AppView row className="items-center justify-between gap-2">
                 <AppText className="text-label-md font-bold text-foreground">
-                  {isFleetWallet ? 'Fleet wallet settlement' : 'Wallet settlement'}
+                  Fleet wallet settlement
                 </AppText>
-                {orderWallet ? (
-                  <StatusTag
-                    label={orderWallet.complete ? 'Settled' : 'In progress'}
-                    tone={orderWallet.complete ? 'success' : 'warning'}
-                  />
-                ) : null}
+                <StatusTag
+                  label={fleetWallet.complete ? 'Settled' : 'In progress'}
+                  tone={fleetWallet.complete ? 'success' : 'warning'}
+                />
               </AppView>
 
-              {orderWalletQuery.isLoading ? (
-                <AppView className="items-center py-4">
-                  <AppSpinner size="small" />
-                </AppView>
-              ) : orderWallet ? (
-                <>
-                  {orderWallet.entries.length === 0 ? (
-                    <AppText className="mt-2.5 text-paragraph-sm text-muted">
-                      No wallet postings recorded for this order.
-                    </AppText>
-                  ) : (
-                    <>
-                      {orderWallet.entries.map((entry) => (
-                        <Line
-                          key={entry.id}
-                          label={
-                            ORDER_WALLET_KIND_LABEL[entry.kind] ??
-                            entry.kind.replace(/_/g, ' ').toLowerCase()
-                          }
-                          value={signed(entry.amount)}
-                          positive={entry.amount > 0}
-                        />
-                      ))}
-                      <AppView className="mt-3 border-t border-dashed border-divider pt-1">
-                        <Line
-                          label={isFleetWallet ? 'Net to fleet wallet' : 'Net to your wallet'}
-                          value={signed(orderWallet.netAmount)}
-                          strong
-                        />
-                      </AppView>
-                    </>
-                  )}
-                </>
-              ) : (
-                <AppText className="mt-2.5 text-paragraph-sm text-muted">
-                  {isFleetWallet
-                    ? 'Fleet settlement details are unavailable for this order.'
-                    : 'Wallet settlement details are unavailable for this order.'}
-                </AppText>
-              )}
+              <Line label="Net to fleet wallet" value={signed(fleetWallet.netAmount)} />
             </AppView>
           ) : null}
 

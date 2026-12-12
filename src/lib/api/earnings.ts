@@ -272,23 +272,6 @@ export const earningsApi = {
     };
   },
 
-  /** Every wallet movement one order caused, with the net. No balances, so it is safe to show to a fleet driver. */
-  getOrderWallet: async (orderId: string, signal?: AbortSignal): Promise<OrderWallet> => {
-    const res = await request<any>({ url: `/wallet/orders/${orderId}`, signal });
-    return {
-      ownerType: res.wallet_owner_type === 'FLEET' ? 'FLEET' : 'DRIVER',
-      netAmount: Number(res.net_amount) || 0,
-      // False while the order's ledger entries are still being written.
-      complete: Boolean(res.complete),
-      entries: ((res.entries ?? []) as any[]).map((entry, index) => ({
-        id: `${entry.kind}-${index}`,
-        kind: String(entry.kind),
-        amount: Number(entry.amount) || 0,
-        createdAt: String(entry.created_at),
-      })),
-    };
-  },
-
   getPayouts: (source: WalletSource, signal?: AbortSignal) =>
     request<
       {

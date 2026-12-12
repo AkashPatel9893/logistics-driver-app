@@ -326,23 +326,7 @@ export interface JobOffer {
   dropAreaLabel?: string | null;
 }
 
-/** What the final amount is made of; sent once, when the final drop's code is verified. */
-export interface CollectionBreakdown {
-  fare: number;
-  waitingCharge: number;
-  otherCharges: number;
-  discount: number;
-  tax: number;
-  /** Customer tip included in the total (0 when none). */
-  tip: number;
-  total: number;
-  /** Every final component in order (night charge, surge, tip, ...); empty without a quote. */
-  lines: { type: string; description: string; amount: number }[];
-}
-
 export interface JobPayment {
-  /** Present after verify-code on the final drop; absent on a fresh app start (the backend sends it once). */
-  breakdown?: CollectionBreakdown;
   mode: PaymentMode;
   timing: PaymentTiming;
   amount: number;

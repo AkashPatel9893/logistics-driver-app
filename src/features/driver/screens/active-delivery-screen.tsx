@@ -1,3 +1,4 @@
+import { useMapOverlayInset } from '@/components/layout';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking } from 'react-native';
@@ -100,6 +101,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const overlayInset = useMapOverlayInset();
   const leg = useLeg(job);
   const { arrivalGeofenceMeters } = useAppRules();
   const arriveAtPickup = useArriveAtPickup();
@@ -297,8 +299,8 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
 
       <AppView
         row
-        style={{ top: insets.top + 8 }}
-        className="absolute left-4 right-4 z-20 items-center justify-between gap-2"
+        style={{ top: insets.top + 8, left: overlayInset + 16, right: overlayInset + 16 }}
+        className="absolute z-20 items-center justify-between gap-2"
       >
         <LiquidGlassBackButton onPress={() => router.replace('/home')} />
 
@@ -341,7 +343,10 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
       </AppView>
 
       <AppView
-        style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
+        style={{
+          paddingBottom: Math.max(insets.bottom, 20) + 12,
+          marginHorizontal: overlayInset,
+        }}
         className="rounded-t-3xl border-t border-divider bg-surface px-5 pt-4 shadow-sheet"
       >
         {activeSos ? (

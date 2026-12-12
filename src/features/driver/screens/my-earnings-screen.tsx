@@ -24,7 +24,6 @@ import type { EarningsPeriod, TripSummary } from '@/lib/api/models';
 import { formatMinutes, formatRupees } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
 import { isInSlot, periodSlot } from '@/lib/trip-period';
-import type { ThemeColor } from '@/theme/use-theme-color';
 
 import { DriverPastTripCard } from '../components/driver-past-trip-card';
 import { EarningsTrendChart } from '../components/earnings-trend-chart';
@@ -92,44 +91,6 @@ function StatCard({ label, value, accent }: { label: string; value: string; acce
       <AppText
         className={`mt-1 text-heading-xs font-extrabold tabular-nums ${accent ? 'text-brand' : 'text-foreground'}`}
       >
-        {value}
-      </AppText>
-    </AppView>
-  );
-}
-
-function BreakdownRow({
-  icon,
-  iconTone,
-  badgeClass,
-  label,
-  hint,
-  value,
-  first = false,
-}: {
-  icon: IconName;
-  iconTone: ThemeColor;
-  badgeClass: string;
-  label: string;
-  hint?: string;
-  value: string;
-  first?: boolean;
-}) {
-  return (
-    <AppView
-      row
-      className={`items-center justify-between gap-3 py-3 ${first ? '' : 'border-t border-divider'}`}
-    >
-      <AppView row className="min-w-0 flex-1 items-center gap-3">
-        <AppView center className={`size-9 rounded-xl ${badgeClass}`}>
-          <Icon name={icon} size={16} tone={iconTone} />
-        </AppView>
-        <AppView className="min-w-0 flex-1">
-          <AppText className="text-label-sm font-semibold text-foreground">{label}</AppText>
-          {hint ? <AppText className="mt-0.5 text-label-xs text-muted">{hint}</AppText> : null}
-        </AppView>
-      </AppView>
-      <AppText className="text-label-md font-extrabold tabular-nums text-foreground">
         {value}
       </AppText>
     </AppView>
@@ -226,58 +187,6 @@ export function MyEarningsScreen() {
   ];
 
   const periodTrips = filterTripsByPeriod(trips, period, summary?.from, summary?.to);
-  const referralEarnings = summary?.referralEarnings ?? 0;
-  const priorityEarnings = summary?.priorityEarnings ?? 0;
-  const tipEarnings = summary?.tipEarnings ?? 0;
-  const extraRows: {
-    key: string;
-    icon: IconName;
-    iconTone: ThemeColor;
-    badgeClass: string;
-    label: string;
-    hint?: string;
-    value: string;
-  }[] = [
-    ...(priorityEarnings > 0
-      ? [
-          {
-            key: 'priority',
-            icon: 'bolt.fill' as IconName,
-            iconTone: 'brand' as ThemeColor,
-            badgeClass: 'bg-brand-soft',
-            label: 'Priority bonus',
-            hint: 'Extra earnings from priority deliveries',
-            value: formatRupees(priorityEarnings),
-          },
-        ]
-      : []),
-    ...(tipEarnings > 0
-      ? [
-          {
-            key: 'tips',
-            icon: 'heart.fill' as IconName,
-            iconTone: 'success' as ThemeColor,
-            badgeClass: 'bg-success-soft',
-            label: 'Customer tips',
-            hint: '100% yours · no platform commission',
-            value: formatRupees(tipEarnings),
-          },
-        ]
-      : []),
-    ...(referralEarnings > 0
-      ? [
-          {
-            key: 'referrals',
-            icon: 'person.badge.plus' as IconName,
-            iconTone: 'brand' as ThemeColor,
-            badgeClass: 'bg-brand-soft',
-            label: 'Referral rewards',
-            hint: 'Credited to your wallet for partner referrals',
-            value: formatRupees(referralEarnings),
-          },
-        ]
-      : []),
-  ];
 
   return (
     <SetupScreenLayout title={t('earnings.title')} subtitle="Trips and incentives">
@@ -318,12 +227,6 @@ export function MyEarningsScreen() {
             <AppText className="mt-1.5 text-heading-lg font-black tabular-nums text-brand">
               {summary ? formatRupees(summary.totalEarnings) : '—'}
             </AppText>
-            {summary && referralEarnings > 0 ? (
-              <AppText className="mt-1 text-label-xs text-muted">
-                Trips {formatRupees(summary.tripEarnings)} + Incentives{' '}
-                {formatRupees(summary.incentives)} + Referrals {formatRupees(referralEarnings)}
-              </AppText>
-            ) : null}
           </AppView>
 
           <AppView row className="gap-2.5">
@@ -344,26 +247,6 @@ export function MyEarningsScreen() {
             />
           </AppView>
         </AppView>
-
-        {extraRows.length > 0 ? (
-          <AppView>
-            <SectionLabel>Included bonuses &amp; extras</SectionLabel>
-            <AppView className="rounded-2xl border border-divider bg-surface px-4 py-1 shadow-card-subtle">
-              {extraRows.map((row, index) => (
-                <BreakdownRow
-                  key={row.key}
-                  first={index === 0}
-                  icon={row.icon}
-                  iconTone={row.iconTone}
-                  badgeClass={row.badgeClass}
-                  label={row.label}
-                  hint={row.hint}
-                  value={row.value}
-                />
-              ))}
-            </AppView>
-          </AppView>
-        ) : null}
 
         {summary && summary.paidToFleet > 0 ? (
           <AppView

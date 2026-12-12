@@ -6,7 +6,6 @@ import { ApiError, toApiError } from './api-error';
 import { request } from './client';
 import type {
   ChosenPaymentMethod,
-  CollectionBreakdown,
   DriverJob,
   JobOffer,
   JobStop,
@@ -273,14 +272,13 @@ export function sortOffers(offers: JobOffer[]): JobOffer[] {
   );
 }
 
-// ─── MMKV Persistence for tripId, amountToCollect, and CollectionBreakdown ──
+// ─── MMKV Persistence for tripId and amountToCollect ───────────────────────
 
 const JOB_CACHE_PREFIX = 'job_collect_cache:';
 
 interface PersistedJobCache {
   tripId?: string;
   amountToCollect?: number;
-  breakdown?: CollectionBreakdown;
 }
 
 /** In-memory mirror of MMKV entries so hot reads avoid JSON.parse on every query tick. */
@@ -317,7 +315,6 @@ function writeJobCache(orderId: string, patch: Partial<PersistedJobCache>): void
     ...existing,
     ...(patch.tripId ? { tripId: patch.tripId } : {}),
     ...(patch.amountToCollect !== undefined ? { amountToCollect: patch.amountToCollect } : {}),
-    ...(patch.breakdown ? { breakdown: patch.breakdown } : {}),
   };
   jobCacheMemory.set(orderId, next);
   kvStorage.setString(`${JOB_CACHE_PREFIX}${orderId}`, JSON.stringify(next));
@@ -362,30 +359,6 @@ export function clearAllJobCaches(): void {
 }
 
 registerSessionCleanup(clearAllJobCaches);
-
-function mapBreakdown(raw: any): CollectionBreakdown | null {
-  if (!raw) return null;
-  const parts = [raw.fare, raw.waiting_charge, raw.other_charges, raw.discount, raw.tax, raw.total];
-  if (parts.some((value) => value == null || !Number.isFinite(Number(value)))) return null;
-  return {
-    fare: toNumber(raw.fare),
-    waitingCharge: toNumber(raw.waiting_charge),
-    otherCharges: toNumber(raw.other_charges),
-    discount: toNumber(raw.discount),
-    tax: toNumber(raw.tax),
-    tip: toNumber(raw.tip, 0),
-    total: toNumber(raw.total),
-    lines: Array.isArray(raw.lines)
-      ? raw.lines
-          .filter((l: any) => l && Number.isFinite(Number(l.amount)))
-          .map((l: any) => ({
-            type: String(l.component_type ?? ''),
-            description: String(l.description ?? ''),
-            amount: toNumber(l.amount),
-          }))
-      : [],
-  };
-}
 
 function mapDriverJob(raw: any): DriverJob {
   if (!raw) return raw;
@@ -532,9 +505,8 @@ function withPersistedJobState(job: DriverJob): DriverJob {
   const storeTripId = useLocationStore.getState().activeTripId;
   const resolvedTripId = job.tripId ?? cached?.tripId ?? storeTripId ?? null;
   const amount = job.payment.status !== 'collected' ? cached?.amountToCollect : undefined;
-  const breakdown = job.payment.status !== 'collected' ? cached?.breakdown : undefined;
 
-  if (resolvedTripId === job.tripId && amount === undefined && !breakdown) {
+  if (resolvedTripId === job.tripId && amount === undefined) {
     return job;
   }
   return {
@@ -542,8 +514,7 @@ function withPersistedJobState(job: DriverJob): DriverJob {
     tripId: resolvedTripId,
     payment: {
       ...job.payment,
-      ...(amount === undefined ? {} : { amount }),
-      ...(breakdown ? { breakdown, hasFinalAmount: true } : {}),
+      ...(amount === undefined ? {} : { amount, hasFinalAmount: true }),
     },
   };
 }
@@ -896,11 +867,9 @@ export const jobsApi = {
       });
       const verifiedTripId = verified?.id ? String(verified.id) : trip.tripId;
       const verifiedAmount = toNullableNumber(verified?.amount_to_collect);
-      const breakdown = mapBreakdown(verified?.fare_breakdown);
       writeJobCache(id, {
         tripId: verifiedTripId,
         ...(verifiedAmount !== null ? { amountToCollect: verifiedAmount } : {}),
-        ...(breakdown ? { breakdown } : {}),
       });
     } else {
       await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/complete`, data: body });

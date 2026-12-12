@@ -7,3 +7,4 @@ export * from '../ui/app-scroll-view';
 export * from '../ui/focus-aware-status-bar';
 export * from '../ui/screen-header';
 export * from '../ui/status-bar-scrim';
+export * from './responsive';

@@ -38,7 +38,8 @@ export function OptionSheet({
   onDismiss,
 }: OptionSheetProps) {
   const surfaceColor = useThemeColor('surface');
-  const { width } = useWindowDimensions();
+  // Material's sheet is at most 640 dp wide, so on tablets the content must not take the window width.
+  const width = Math.min(useWindowDimensions().width, 640);
   const insets = useSafeAreaInsets();
 
   if (!isPresented) return null;

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useResponsiveLayout } from '@/components/layout/responsive';
 import { cn } from '@/lib/cn';
 
 import { AppKeyboardAvoidingView } from './app-keyboard-avoiding-view';
@@ -36,11 +37,18 @@ export function AppSheetModal({
   className,
 }: AppSheetModalProps) {
   const insets = useSafeAreaInsets();
+  // Tablets and open foldables: a centred card instead of an edge-to-edge sheet.
+  const { sheetMaxWidth } = useResponsiveLayout();
 
   const sheetBody = (
     <AppView
       className={cn('rounded-t-3xl bg-surface px-5 pt-3 shadow-sheet', className)}
-      style={{ paddingBottom: Math.max(insets.bottom, 20) + 12 }}
+      style={{
+        paddingBottom: Math.max(insets.bottom, 20) + 12,
+        width: '100%',
+        maxWidth: sheetMaxWidth,
+        alignSelf: 'center',
+      }}
     >
       <AppView className="mb-3 items-center">
         <AppView className="h-1 w-10 rounded-full bg-border-strong" />
