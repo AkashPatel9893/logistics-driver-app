@@ -1,5 +1,14 @@
-import { AppPressable, AppText, AppView, Icon, type IconName } from '@/components/ui';
+import {
+  AppPressable,
+  AppText,
+  AppView,
+  Icon,
+  StatusTag,
+  type IconName,
+  type StatusTagTone,
+} from '@/components/ui';
 import { cn } from '@/lib/cn';
+import type { ThemeColor } from '@/theme/use-theme-color';
 
 import type { StepState } from '../registration-steps';
 
@@ -9,46 +18,64 @@ export function StepStatusIcon({ state }: { state: StepState }) {
   }
   if (state === 'review') {
     return (
-      <AppView className="h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-500">
-        <AppText className="text-[13px] font-black text-white">!</AppText>
+      <AppView className="h-[22px] w-[22px] items-center justify-center rounded-full bg-warning">
+        <AppText className="text-label-sm font-black text-brand-foreground">!</AppText>
       </AppView>
     );
   }
   if (state === 'rejected') {
-    return <Icon name="exclamationmark.triangle.fill" size={20} color="#dc2626" />;
+    return <Icon name="exclamationmark.triangle.fill" size={20} tone="danger" />;
   }
   return null;
 }
 
-/** Status words and colours, shared by the pill and the icon tile. */
-const LOOK: Record<StepState, { pill: string | null; tile: string; text: string; color: string }> =
+/** Status words and semantic tokens, shared by the StatusTag pill and the icon tile. */
+const LOOK: Record<
+  StepState,
   {
-    todo: { pill: null, tile: 'bg-surface-muted', text: 'text-muted', color: '#78716c' },
-    selected: {
-      pill: 'Done',
-      tile: 'bg-emerald-500/10',
-      text: 'text-emerald-700 dark:text-emerald-400',
-      color: '#059669',
-    },
-    verified: {
-      pill: 'Verified',
-      tile: 'bg-emerald-500/10',
-      text: 'text-emerald-700 dark:text-emerald-400',
-      color: '#059669',
-    },
-    review: {
-      pill: 'In review',
-      tile: 'bg-amber-500/10',
-      text: 'text-amber-700 dark:text-amber-400',
-      color: '#d97706',
-    },
-    rejected: {
-      pill: 'Fix needed',
-      tile: 'bg-red-500/10',
-      text: 'text-red-700 dark:text-red-400',
-      color: '#dc2626',
-    },
-  };
+    pill: string | null;
+    pillTone: StatusTagTone;
+    tile: string;
+    text: string;
+    iconTone: ThemeColor;
+  }
+> = {
+  todo: {
+    pill: null,
+    pillTone: 'neutral',
+    tile: 'bg-surface-muted',
+    text: 'text-muted',
+    iconTone: 'icon-subtle',
+  },
+  selected: {
+    pill: 'Done',
+    pillTone: 'success',
+    tile: 'bg-success-soft',
+    text: 'text-success',
+    iconTone: 'success',
+  },
+  verified: {
+    pill: 'Verified',
+    pillTone: 'success',
+    tile: 'bg-success-soft',
+    text: 'text-success',
+    iconTone: 'success',
+  },
+  review: {
+    pill: 'In review',
+    pillTone: 'warning',
+    tile: 'bg-warning-soft',
+    text: 'text-warning',
+    iconTone: 'warning',
+  },
+  rejected: {
+    pill: 'Fix needed',
+    pillTone: 'danger',
+    tile: 'bg-danger-soft',
+    text: 'text-danger',
+    iconTone: 'danger',
+  },
+};
 
 export interface StepRowProps {
   title: string;
@@ -59,6 +86,8 @@ export interface StepRowProps {
   /** The next step to do: outlined in the brand colour with a Start pill. */
   highlighted?: boolean;
   optional?: boolean;
+  /** False when informational only (e.g. fleet-owner-managed vehicle steps). */
+  blocking?: boolean;
   onPress: () => void;
 }
 
@@ -69,53 +98,50 @@ export function StepRow({
   icon = 'doc.text.fill',
   highlighted,
   optional,
+  blocking = true,
   onPress,
 }: StepRowProps) {
   const look = LOOK[state];
   const done = state === 'verified' || state === 'selected';
+  const isNonBlockingInfo = !blocking && state === 'todo';
+  const showHighlight = Boolean(highlighted && blocking);
+  const pillLabel = isNonBlockingInfo ? 'Fleet managed' : look.pill;
+  const pillTone: StatusTagTone = isNonBlockingInfo ? 'neutral' : look.pillTone;
 
   return (
     <AppPressable
       onPress={onPress}
       pressScale={0.98}
       accessibilityRole="button"
-      accessibilityLabel={[title, look.pill, detail].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, pillLabel, detail].filter(Boolean).join(', ')}
       className={cn(
-        'flex-row items-center gap-3 rounded-[20px] border p-3.5',
-        highlighted ? 'border-brand bg-brand-soft' : 'border-border/80 bg-surface',
+        'flex-row items-center gap-3 rounded-[20px] border p-3.5 shadow-card-subtle',
+        showHighlight ? 'border-brand bg-brand-soft' : 'border-divider bg-surface',
       )}
     >
       <AppView
         style={{ width: 44, height: 44, borderRadius: 14 }}
-        className={cn('items-center justify-center', highlighted ? 'bg-brand' : look.tile)}
+        className={cn('items-center justify-center', showHighlight ? 'bg-brand' : look.tile)}
       >
         {done ? (
-          <Icon name="checkmark" size={20} color={look.color} />
+          <Icon name="checkmark" size={20} tone={look.iconTone} />
         ) : (
-          <Icon
-            name={icon}
-            size={20}
-            {...(highlighted
-              ? { tone: 'brand-foreground' as const }
-              : state === 'todo'
-                ? { tone: 'icon-subtle' as const }
-                : { color: look.color })}
-          />
+          <Icon name={icon} size={20} tone={showHighlight ? 'brand-foreground' : look.iconTone} />
         )}
       </AppView>
 
       <AppView className="flex-1">
-        <AppText className="text-[15px] font-bold text-foreground" numberOfLines={1}>
+        <AppText className="text-label-md font-bold text-foreground" numberOfLines={1}>
           {title}
           {optional ? (
-            <AppText className="text-[13px] font-medium text-muted"> (optional)</AppText>
+            <AppText className="text-label-sm font-medium text-muted"> (optional)</AppText>
           ) : null}
         </AppText>
         {detail ? (
           <AppText
             numberOfLines={2}
             className={cn(
-              'mt-0.5 text-[12px] font-medium',
+              'mt-0.5 text-label-xs font-medium',
               state === 'rejected' ? look.text : 'text-muted',
             )}
           >
@@ -124,15 +150,13 @@ export function StepRow({
         ) : null}
       </AppView>
 
-      {highlighted ? (
+      {showHighlight ? (
         <AppView row className="items-center gap-1 rounded-full bg-brand px-3 py-1.5">
-          <AppText className="text-[12px] font-extrabold text-brand-foreground">Start</AppText>
+          <AppText className="text-label-xs font-extrabold text-brand-foreground">Start</AppText>
           <Icon name="chevron.right" size={12} tone="brand-foreground" />
         </AppView>
-      ) : look.pill ? (
-        <AppView className={cn('rounded-full px-2.5 py-1', look.tile)}>
-          <AppText className={cn('text-[11px] font-extrabold', look.text)}>{look.pill}</AppText>
-        </AppView>
+      ) : pillLabel ? (
+        <StatusTag label={pillLabel} tone={pillTone} />
       ) : (
         <Icon name="chevron.right" size={16} tone="icon-subtle" />
       )}

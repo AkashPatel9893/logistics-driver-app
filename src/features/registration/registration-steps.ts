@@ -1,6 +1,10 @@
 /** Pure rules of driver registration: backend data in, the list of steps out. No requests here. */
 import { groupStatus, toOnboardingState } from '@/lib/api/driver';
-import { vehicleDocumentStatuses, type OnboardingStatus } from '@/lib/api/onboarding';
+import {
+  isReadyApartFromAgreement,
+  vehicleDocumentStatuses,
+  type OnboardingStatus,
+} from '@/lib/api/onboarding';
 import type {
   DriverProfile,
   OnboardingState,
@@ -19,6 +23,11 @@ export interface DriverDocument {
   expiryDate: string | null;
   status: string;
   rejectionReason: string | null;
+  /** Short-lived signed URLs from backend so reinstalled phones still show thumbnails. */
+  frontUrl?: string | null;
+  backUrl?: string | null;
+  /** PROVIDER | MANUAL_ADMIN | DIGILOCKER */
+  verificationSource?: string | null;
 }
 
 export type StepState = 'todo' | 'selected' | 'review' | 'verified' | 'rejected';
@@ -61,8 +70,15 @@ export interface RegistrationStep {
   state: StepState;
   route: RegistrationRoute;
   optional?: boolean;
+  /** False when shown for information only (e.g. fleet-assigned vehicle steps, `blocking: false`). Defaults to true. */
+  blocking?: boolean;
   /** Plural subject for "… is under verification" messages. */
   subject: string;
+}
+
+/** True when this step must be completed before submission (non-blocking fleet steps return false). */
+export function isStepBlocking(step: RegistrationStep): boolean {
+  return step.blocking !== false;
 }
 
 /** Shown on a step not sent yet whose photos or details are saved on the phone. */
@@ -94,9 +110,15 @@ export interface RegistrationSnapshot {
   vehicle: { typeName: string | null; plate: string | null; status: VerificationStatus } | null;
   bank: { label: string; status: VerificationStatus } | null;
   onboarding: OnboardingState;
+  /** False when VEHICLE / VEHICLE_DOCUMENTS are non-blocking (`blocking: false`, e.g. fleet member). */
+  vehicleBlocking?: boolean;
+  /** True when the partner's vehicle is assigned by a fleet owner (`FLEET_ASSIGNED`). */
+  isFleetAssigned?: boolean;
 }
 
 export function snapshotFromProfile(profile: DriverProfile): RegistrationSnapshot {
+  const isFleetAssigned =
+    profile.vehicle?.isFleet === true || profile.fleetMembership?.status.toUpperCase() === 'MEMBER';
   return {
     vehicle: profile.vehicle
       ? {
@@ -112,6 +134,8 @@ export function snapshotFromProfile(profile: DriverProfile): RegistrationSnapsho
         }
       : null,
     onboarding: profile.onboarding,
+    vehicleBlocking: !isFleetAssigned,
+    isFleetAssigned,
   };
 }
 
@@ -119,6 +143,18 @@ export function snapshotFromProfile(profile: DriverProfile): RegistrationSnapsho
 export function snapshotFromStatus(status: OnboardingStatus): RegistrationSnapshot {
   const vehicleDocs = vehicleDocumentStatuses(status);
   const bankStatus = status.steps.BANK_ACCOUNT?.detail?.status ?? 'MISSING';
+  const vehicleBlocking =
+    status.steps.VEHICLE?.blocking !== false &&
+    status.steps.VEHICLE_DOCUMENTS?.blocking !== false &&
+    status.vehicleRequirement !== 'FLEET_ASSIGNED';
+  const isFleetAssigned =
+    status.vehicleRequirement === 'FLEET_ASSIGNED' || status.steps.VEHICLE?.blocking === false;
+
+  const baseOnboarding = toOnboardingState(status, []);
+  const editable =
+    status.onboardingStatus === 'IN_PROGRESS' || status.onboardingStatus === 'REJECTED';
+  const ownerAuth = status.steps.OWNER_AUTHORIZATION;
+
   return {
     vehicle: status.steps.VEHICLE?.complete
       ? {
@@ -131,7 +167,14 @@ export function snapshotFromStatus(status: OnboardingStatus): RegistrationSnapsh
       bankStatus !== 'MISSING'
         ? { label: 'Bank account added', status: groupStatus([bankStatus]) }
         : null,
-    onboarding: toOnboardingState(status, []),
+    onboarding: {
+      ...baseOnboarding,
+      // Respect ChecklistItem.blocking so non-blocking fleet-driver vehicle steps never block submission.
+      canSubmit: status.canSubmit || (editable && isReadyApartFromAgreement(status)),
+      ownerPermissionPending: ownerAuth?.complete === false && ownerAuth.blocking !== false,
+    },
+    vehicleBlocking,
+    isFleetAssigned,
   };
 }
 
@@ -216,6 +259,8 @@ export function buildRegistrationSteps(
   // A registered vehicle means its type was chosen, even when this response doesn't name the type
   // (the light status after a fresh login).
   const typeChosen = Boolean(typeName || snapshot.vehicle);
+  const isFleetMember = fleetDriver || snapshot.isFleetAssigned === true;
+  const vehicleNonBlocking = snapshot.vehicleBlocking === false;
 
   const steps: RegistrationStep[] = [
     {
@@ -224,14 +269,15 @@ export function buildRegistrationSteps(
         ? `Vehicle - ${typeName}`
         : typeChosen
           ? 'Vehicle type'
-          : fleetDriver
+          : isFleetMember
             ? 'Vehicle - from fleet owner'
             : 'Select your vehicle',
       subject: 'Your vehicle type is',
-      detail: typeChosen ? 'Selected' : fleetDriver ? 'Your owner assigns the vehicle' : null,
-      state: typeChosen || fleetDriver ? 'selected' : 'todo',
+      detail: typeChosen ? 'Selected' : isFleetMember ? 'Your owner assigns the vehicle' : null,
+      state: typeChosen || isFleetMember ? 'selected' : 'todo',
+      blocking: !vehicleNonBlocking,
       // A fleet driver picks no type: My vehicle shows what the owner assigned.
-      route: fleetDriver && !typeChosen ? '/setup-vehicle' : '/register-vehicle-type',
+      route: isFleetMember && !typeChosen ? '/setup-vehicle' : '/register-vehicle-type',
     },
     docStep(
       'licence',
@@ -252,28 +298,42 @@ export function buildRegistrationSteps(
       // Selfie already taken on this phone: open Profile information, not the camera again.
       ...(hasDraft('profile.photo') ? { route: '/register-photo' as const } : {}),
     },
-    snapshot.vehicle && snapshot.onboarding.ownerPermissionPending
+    vehicleNonBlocking
       ? {
-          // Saved, but the owner still has to give permission (NOC and OTP) before review.
           id: 'vehicle',
-          title: 'Vehicle number & RC',
-          subject: 'Your vehicle documents are',
-          detail: [snapshot.vehicle.plate, "Owner's permission needed"].filter(Boolean).join(' · '),
-          state: 'todo',
-          route: '/owner-permission',
-        }
-      : {
-          id: 'vehicle',
-          title: 'Vehicle number & RC',
+          title: 'Vehicle & papers',
           subject: 'Your vehicle documents are',
           detail: snapshot.vehicle
-            ? [snapshot.vehicle.plate, STATE_DETAIL[vehicleState]].filter(Boolean).join(' · ')
-            : stepHasDraft('vehicle')
-              ? DRAFT_DETAIL
-              : 'Vehicle number, RC, insurance and PUC',
-          state: vehicleState,
+            ? [snapshot.vehicle.plate, 'Managed by your fleet owner'].filter(Boolean).join(' · ')
+            : 'Your fleet owner assigns the vehicle and manages its papers',
+          state: snapshot.vehicle ? vehicleState : 'todo',
+          blocking: false,
           route: '/setup-vehicle',
-        },
+        }
+      : snapshot.vehicle && snapshot.onboarding.ownerPermissionPending
+        ? {
+            // Saved, but the owner still has to give permission (NOC and OTP) before review.
+            id: 'vehicle',
+            title: 'Vehicle number & RC',
+            subject: 'Your vehicle documents are',
+            detail: [snapshot.vehicle.plate, "Owner's permission needed"]
+              .filter(Boolean)
+              .join(' · '),
+            state: 'todo',
+            route: '/owner-permission',
+          }
+        : {
+            id: 'vehicle',
+            title: 'Vehicle number & RC',
+            subject: 'Your vehicle documents are',
+            detail: snapshot.vehicle
+              ? [snapshot.vehicle.plate, STATE_DETAIL[vehicleState]].filter(Boolean).join(' · ')
+              : stepHasDraft('vehicle')
+                ? DRAFT_DETAIL
+                : 'Vehicle number, RC, insurance and PUC',
+            state: vehicleState,
+            route: '/setup-vehicle',
+          },
     {
       id: 'identity',
       title: 'PAN & Aadhaar',

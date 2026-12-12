@@ -30,7 +30,7 @@ export function StickyFooter({
         disabled={disabled}
         loading={loading}
         size="lg"
-        textClassName="font-extrabold text-base"
+        textClassName="font-extrabold text-label-md"
       />
     </AppView>
   );

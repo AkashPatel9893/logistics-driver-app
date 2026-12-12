@@ -14,7 +14,9 @@ let held = false;
 export function hideSplash(): void {
   if (hidden) return;
   hidden = true;
-  void SplashScreen.hideAsync().catch(() => {});
+  try {
+    SplashScreen.hide();
+  } catch {}
 }
 
 /**

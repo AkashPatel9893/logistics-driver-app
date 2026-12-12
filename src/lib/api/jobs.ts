@@ -1,16 +1,75 @@
+import { registerSessionCleanup } from '@/lib/session-cleanup';
+import { kvStorage } from '@/lib/storage';
 import { useLocationStore } from '@/stores/location-store';
 
 import { ApiError, toApiError } from './api-error';
 import { request } from './client';
 import type {
-  ChatMessage,
-  CollectionBreakdown,
+  ChosenPaymentMethod,
   DriverJob,
   JobOffer,
+  JobStop,
   PaymentQr,
   VerifyStopInput,
 } from './models';
 import { toDeviceTime } from './server-clock';
+
+function toNumber(value: unknown, fallback = 0): number {
+  if (value == null || value === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizeChosenMethod(raw: unknown): ChosenPaymentMethod {
+  const normalized = String(raw ?? '')
+    .trim()
+    .toUpperCase();
+  if (normalized === 'UPI') return 'UPI';
+  if (normalized === 'NONE') return 'NONE';
+  return 'CASH';
+}
+
+function normalizeMethodLabel(raw: unknown): string {
+  const value = String(raw ?? '').trim();
+  if (!value || value.toUpperCase() === 'NONE' || value === '—') return '';
+  return value;
+}
+
+function normalizeStopType(raw: unknown): JobStop['stopType'] {
+  const upper = String(raw ?? '').toUpperCase();
+  if (upper === 'PICKUP') return 'PICKUP';
+  if (upper === 'WAYPOINT') return 'WAYPOINT';
+  return 'DROP';
+}
+
+function normalizeStopStatus(raw: unknown): JobStop['status'] {
+  const upper = String(raw ?? '').toUpperCase();
+  if (
+    upper === 'PENDING' ||
+    upper === 'ARRIVED' ||
+    upper === 'IN_SERVICE' ||
+    upper === 'CODE_VERIFIED' ||
+    upper === 'COMPLETED' ||
+    upper === 'FAILED'
+  ) {
+    return upper;
+  }
+  return 'PENDING';
+}
+
+function formatCategoryName(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
 
 /** Avoid repeating address parts when the city is already included in the address. */
 function dedupeAddress(label: string): string {
@@ -19,28 +78,118 @@ function dedupeAddress(label: string): string {
     .split(/,\s*/)
     .filter((part) => {
       const normalized = part.trim().toLowerCase();
-      if (seen.has(normalized)) return false;
+      if (!normalized || seen.has(normalized)) return false;
       seen.add(normalized);
       return true;
     })
     .join(', ');
 }
 
+function toGeoPoint(raw: any): { latitude: number; longitude: number } | null {
+  if (!raw) return null;
+  const latitude = toNullableNumber(raw.latitude);
+  const longitude = toNullableNumber(raw.longitude);
+  if (latitude === null || longitude === null) return null;
+  return { latitude, longitude };
+}
+
 /** The backend sends `{label, latitude, longitude}`; the UI reads `{label, location, houseNumber, contact}`. */
 function toOrderStop(place: any, fallbackLabel: string) {
   if (place.location !== undefined) {
-    return { ...place, label: dedupeAddress(place.label ?? fallbackLabel) };
+    return {
+      ...place,
+      label: dedupeAddress(place.label ?? fallbackLabel),
+      location: toGeoPoint(place.location),
+      houseNumber: place.house_number ?? place.houseNumber ?? '',
+      contact: place.contact ?? null,
+    };
   }
-  // Coordinates may arrive as numbers or as decimal strings.
-  const latitude = place.latitude == null ? NaN : Number(place.latitude);
-  const longitude = place.longitude == null ? NaN : Number(place.longitude);
-  const hasFix = Number.isFinite(latitude) && Number.isFinite(longitude);
   return {
     label: dedupeAddress(place.label ?? fallbackLabel),
-    location: hasFix ? { latitude, longitude } : null,
+    location: toGeoPoint(place),
     houseNumber: place.house_number ?? place.houseNumber ?? '',
     contact: place.contact ?? null,
   };
+}
+
+function mapJobItems(rawItems: unknown): DriverJob['items'] {
+  if (!rawItems) return null;
+  if (Array.isArray(rawItems)) {
+    if (rawItems.length === 0) return null;
+    const categories = Array.from(
+      new Set(
+        rawItems
+          .map((item: any) => item?.goods_type_name ?? item?.goodsTypeName ?? item?.category)
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map(formatCategoryName),
+      ),
+    );
+    let totalWeight = 0;
+    let hasWeight = false;
+    const descriptions: string[] = [];
+    const handlingNotes = new Set<string>();
+
+    for (const item of rawItems as any[]) {
+      if (!item || typeof item !== 'object') continue;
+      const weight = toNullableNumber(
+        item.weight_kg ?? item.declared_weight_kg ?? item.declaredWeightKg,
+      );
+      if (weight !== null && weight > 0) {
+        totalWeight += weight;
+        hasWeight = true;
+      }
+      const desc = typeof item.description === 'string' ? item.description.trim() : '';
+      const qty = toNumber(item.quantity, 1);
+      if (desc) {
+        descriptions.push(qty > 1 ? `${qty}× ${desc}` : desc);
+      }
+      if (item.is_fragile) handlingNotes.add('Fragile');
+      if (item.is_liquid) handlingNotes.add('Liquid');
+      if (item.is_perishable) handlingNotes.add('Perishable');
+      const special = typeof item.special_handling === 'string' ? item.special_handling.trim() : '';
+      if (special) handlingNotes.add(special);
+      const note = typeof item.notes === 'string' ? item.notes.trim() : '';
+      if (note) handlingNotes.add(note);
+    }
+
+    const summary = {
+      goodsTypeName: categories.length > 0 ? categories.join(', ') : null,
+      declaredWeightKg: hasWeight ? Number(totalWeight.toFixed(2)) : null,
+      description: descriptions.length > 0 ? descriptions.join(' · ') : null,
+      notes: handlingNotes.size > 0 ? Array.from(handlingNotes).join(' · ') : null,
+    };
+    if (
+      !summary.goodsTypeName &&
+      summary.declaredWeightKg === null &&
+      !summary.description &&
+      !summary.notes
+    ) {
+      return null;
+    }
+    return summary;
+  }
+
+  if (typeof rawItems === 'object') {
+    const obj = rawItems as any;
+    const goodsTypeName = obj.goods_type_name ?? obj.goodsTypeName ?? obj.category ?? null;
+    const declaredWeightKg = toNullableNumber(
+      obj.declared_weight_kg ?? obj.declaredWeightKg ?? obj.weight_kg,
+    );
+    const description = typeof obj.description === 'string' ? obj.description.trim() || null : null;
+    const notes =
+      typeof (obj.notes ?? obj.special_handling) === 'string'
+        ? String(obj.notes ?? obj.special_handling).trim() || null
+        : null;
+    if (!goodsTypeName && declaredWeightKg === null && !description && !notes) return null;
+    return {
+      goodsTypeName: typeof goodsTypeName === 'string' ? formatCategoryName(goodsTypeName) : null,
+      declaredWeightKg,
+      description,
+      notes,
+    };
+  }
+
+  return null;
 }
 
 export function mapJobOffer(o: any): JobOffer {
@@ -58,42 +207,62 @@ export function mapJobOffer(o: any): JobOffer {
   ) {
     throw new ApiError('Offer details are unavailable. Please refresh.', 'unknown');
   }
-  const fare = Number(o.quoted_amount);
+  const fare = toNumber(o.quoted_amount);
   const tripDist =
     o.estimated_distance_meters != null
-      ? Number((o.estimated_distance_meters / 1000).toFixed(1))
-      : Number(o.tripDistanceKm ?? 0);
+      ? Number((toNumber(o.estimated_distance_meters) / 1000).toFixed(1))
+      : toNumber(o.tripDistanceKm, 0);
   const pickupDist =
     o.pickup_distance_meters != null
-      ? Number((o.pickup_distance_meters / 1000).toFixed(1))
-      : (o.pickupDistanceKm ?? null);
+      ? Number((toNumber(o.pickup_distance_meters) / 1000).toFixed(1))
+      : toNullableNumber(o.pickupDistanceKm);
+  const rawStops = Array.isArray(o.stops) ? o.stops : [];
+  const firstStop = rawStops[0];
+  const lastStop = rawStops.length > 0 ? rawStops[rawStops.length - 1] : null;
+  const pickupAreaRaw =
+    o.pickup_area_label ??
+    o.pickupAreaLabel ??
+    o.pickup?.area_label ??
+    firstStop?.area_label ??
+    null;
+  const dropAreaRaw =
+    o.drop_area_label ?? o.dropAreaLabel ?? o.drop?.area_label ?? lastStop?.area_label ?? null;
+
   return {
-    id: o.id,
-    orderId: o.order_id ?? o.orderId ?? o.id,
-    orderNumber: o.order_number,
+    id: String(o.id),
+    orderId: String(o.order_id ?? o.orderId ?? o.id),
+    orderNumber: String(o.order_number),
     createdAt: toDeviceTime(o.offered_at),
     expiresAt: toDeviceTime(o.expires_at),
-    extraStops: Math.max(0, Number(o.stop_count ?? 2) - 2),
+    extraStops: Math.max(0, toNumber(o.stop_count ?? (rawStops.length || 2), 2) - 2),
     vehicle: o.vehicle ?? { id: 'truck', name: o.vehicle_type_name ?? '', imageKey: 'truck' },
     pickup: toOrderStop(o.pickup, 'Pickup Point'),
     drop: toOrderStop(o.drop, 'Drop Point'),
     tripDistanceKm: tripDist,
     pickupDistanceKm: pickupDist,
     estimatedMinutes:
-      o.estimatedMinutes ??
-      (o.estimated_duration_seconds ? Math.ceil(o.estimated_duration_seconds / 60) : 0),
+      o.estimatedMinutes != null
+        ? toNumber(o.estimatedMinutes)
+        : o.estimated_duration_seconds != null
+          ? Math.ceil(toNumber(o.estimated_duration_seconds) / 60)
+          : 0,
     fare,
-    driverEarning: o.driver_earning ?? o.driverEarning ?? null,
+    driverEarning: toNullableNumber(o.driver_earning ?? o.driverEarning),
     paymentMode: o.payment_mode,
     paymentTiming: o.payment_timing,
-    chosenPaymentMethod: o.chosen_payment_method === 'UPI' ? 'UPI' : 'CASH',
-    isPriority: Boolean(o.is_priority),
-    tipAmount: Number(o.tip_amount ?? 0) || 0,
+    chosenPaymentMethod: normalizeChosenMethod(o.chosen_payment_method ?? o.chosenPaymentMethod),
+    isPriority: Boolean(o.is_priority ?? o.isPriority),
+    tipAmount: toNumber(o.tip_amount ?? o.tipAmount, 0),
+    amountToCollect: toNullableNumber(o.amount_to_collect ?? o.amountToCollect),
+    pickupAreaLabel:
+      typeof pickupAreaRaw === 'string' && pickupAreaRaw.trim() ? pickupAreaRaw.trim() : null,
+    dropAreaLabel:
+      typeof dropAreaRaw === 'string' && dropAreaRaw.trim() ? dropAreaRaw.trim() : null,
   };
 }
 
 /**
- * A driver can hold two open offers (one normal, one priority): priority first, then newest.
+ * Sorts live offers: priority bookings pinned at the top, then newest first.
  */
 export function sortOffers(offers: JobOffer[]): JobOffer[] {
   return [...offers].sort(
@@ -102,6 +271,94 @@ export function sortOffers(offers: JobOffer[]): JobOffer[] {
       Date.parse(b.createdAt) - Date.parse(a.createdAt),
   );
 }
+
+// ─── MMKV Persistence for tripId and amountToCollect ───────────────────────
+
+const JOB_CACHE_PREFIX = 'job_collect_cache:';
+
+interface PersistedJobCache {
+  tripId?: string;
+  amountToCollect?: number;
+}
+
+/** In-memory mirror of MMKV entries so hot reads avoid JSON.parse on every query tick. */
+const jobCacheMemory = new Map<string, PersistedJobCache>();
+
+/** Trip of the job last worked on — fallback if cash is recorded right after delivery. */
+let lastTripId: string | null = null;
+
+/** Trip states after which a remembered trip id no longer points at the driver's work. */
+const ENDED_TRIP_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'FAILED']);
+
+function readJobCache(orderId: string): PersistedJobCache | null {
+  if (!orderId) return null;
+  const cached = jobCacheMemory.get(orderId);
+  if (cached) return cached;
+  const raw = kvStorage.getString(`${JOB_CACHE_PREFIX}${orderId}`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as PersistedJobCache;
+    if (parsed && typeof parsed === 'object') {
+      jobCacheMemory.set(orderId, parsed);
+      return parsed;
+    }
+  } catch {
+    kvStorage.delete(`${JOB_CACHE_PREFIX}${orderId}`);
+  }
+  return null;
+}
+
+function writeJobCache(orderId: string, patch: Partial<PersistedJobCache>): void {
+  if (!orderId) return;
+  const existing = readJobCache(orderId) ?? {};
+  const next: PersistedJobCache = {
+    ...existing,
+    ...(patch.tripId ? { tripId: patch.tripId } : {}),
+    ...(patch.amountToCollect !== undefined ? { amountToCollect: patch.amountToCollect } : {}),
+  };
+  jobCacheMemory.set(orderId, next);
+  kvStorage.setString(`${JOB_CACHE_PREFIX}${orderId}`, JSON.stringify(next));
+  if (next.tripId) lastTripId = next.tripId;
+}
+
+/** Persists a discovered trip UUID against an order ID so WS & cash collection survive app restarts. */
+export function rememberJobTripId(orderId: string, tripId: string): void {
+  if (!orderId || !tripId) return;
+  writeJobCache(orderId, { tripId });
+  useLocationStore.getState().setActiveTripId(tripId);
+}
+
+/** Reads the persisted trip UUID for an order from MMKV, if known. */
+export function getPersistedTripId(orderId: string): string | null {
+  return readJobCache(orderId)?.tripId ?? null;
+}
+
+/** Clears persisted collection & trip cache for one finished order. */
+export function clearJobCache(orderId: string): void {
+  if (!orderId) return;
+  const existing = readJobCache(orderId);
+  if (existing?.tripId && existing.tripId === lastTripId) {
+    lastTripId = null;
+  }
+  if (existing?.tripId && useLocationStore.getState().activeTripId === existing.tripId) {
+    useLocationStore.getState().setActiveTripId(null);
+  }
+  jobCacheMemory.delete(orderId);
+  kvStorage.delete(`${JOB_CACHE_PREFIX}${orderId}`);
+}
+
+/** Clears every persisted job cache entry on sign-out so no data leaks across sessions. */
+export function clearAllJobCaches(): void {
+  jobCacheMemory.clear();
+  lastTripId = null;
+  for (const key of kvStorage.getAllKeys()) {
+    if (key.startsWith(JOB_CACHE_PREFIX)) {
+      kvStorage.delete(key);
+    }
+  }
+}
+
+registerSessionCleanup(clearAllJobCaches);
 
 function mapDriverJob(raw: any): DriverJob {
   if (!raw) return raw;
@@ -123,13 +380,48 @@ function mapDriverJob(raw: any): DriverJob {
   ) {
     throw new ApiError('Trip or payment details are unavailable. Please refresh.', 'unknown');
   }
+  const orderId = String(raw.id);
+  const persisted = readJobCache(orderId);
+  const rawTripId = raw.trip_id ?? raw.tripId ?? null;
+  const tripId = rawTripId ? String(rawTripId) : (persisted?.tripId ?? null);
+  if (rawTripId) {
+    writeJobCache(orderId, { tripId: String(rawTripId) });
+  }
+
+  const mappedStops: JobStop[] | undefined = Array.isArray(raw.stops)
+    ? raw.stops.map((s: any) => ({
+        stopId: String(s.stop_id ?? s.stopId ?? s.id),
+        sequenceNumber: toNumber(s.sequence_number ?? s.sequenceNumber, 1),
+        stopType: normalizeStopType(s.stop_type ?? s.stopType),
+        status: normalizeStopStatus(s.status),
+        label: dedupeAddress(s.label ?? ''),
+        addressLine1: s.address_line_1 ?? s.addressLine1 ?? null,
+        addressLine2: s.address_line_2 ?? s.addressLine2 ?? null,
+        landmark: s.landmark ?? null,
+        instruction: s.instruction ?? null,
+        location: toGeoPoint(s.location),
+        contact: s.contact ? { name: s.contact.name, phone: s.contact.phone } : null,
+        arrivedAt: s.arrived_at ?? s.arrivedAt ?? null,
+        freeWaitingUntil: s.free_waiting_until ?? s.freeWaitingUntil ?? null,
+        freeWaitingMinutesTotal: toNullableNumber(
+          s.free_waiting_minutes_total ?? s.freeWaitingMinutesTotal,
+        ),
+        freeWaitingMinutesUsed: toNullableNumber(
+          s.free_waiting_minutes_used ?? s.freeWaitingMinutesUsed,
+        ),
+        waitingRatePerMinute: toNullableNumber(s.waiting_rate_per_minute ?? s.waitingRatePerMinute),
+        completedAt: s.completed_at ?? s.completedAt ?? null,
+      }))
+    : undefined;
+
   return {
-    id: raw.id,
+    id: orderId,
+    tripId,
     number:
       raw.number ??
       raw.order_number ??
       raw.orderNumber ??
-      `RY-${String(raw.id).slice(0, 6).toUpperCase()}`,
+      `RY-${orderId.slice(0, 6).toUpperCase()}`,
     status: raw.status,
     acceptedAt: raw.accepted_at ?? raw.acceptedAt ?? null,
     vehicle: raw.vehicle,
@@ -150,22 +442,42 @@ function mapDriverJob(raw: any): DriverJob {
           contact: null,
         },
     sender: raw.sender ?? { name: 'Customer', phone: '' },
-    route: raw.route ?? [],
-    tripDistanceKm: Number(raw.trip_distance_km ?? raw.tripDistanceKm ?? 0),
-    estimatedMinutes: Number(raw.estimated_minutes ?? raw.estimatedMinutes ?? 0),
-    fare: Number(raw.fare ?? 0),
-    driverEarning: raw.driver_earning ?? raw.driverEarning ?? null,
-    commission: raw.commission ?? null,
+    route: Array.isArray(raw.route)
+      ? raw.route
+          .map(toGeoPoint)
+          .filter(
+            (
+              p: { latitude: number; longitude: number } | null,
+            ): p is { latitude: number; longitude: number } => p !== null,
+          )
+      : [],
+    tripDistanceKm: toNumber(raw.trip_distance_km ?? raw.tripDistanceKm, 0),
+    estimatedMinutes: toNumber(raw.estimated_minutes ?? raw.estimatedMinutes, 0),
+    fare: toNumber(raw.fare, 0),
+    driverEarning: toNullableNumber(raw.driver_earning ?? raw.driverEarning),
+    commission: toNullableNumber(raw.commission),
     payment: {
       mode: raw.payment.mode,
       timing: raw.payment.timing,
-      amount: Number(raw.payment.amount),
-      methodLabel: raw.payment.method_label ?? raw.payment.methodLabel ?? '',
+      amount: toNumber(raw.payment.amount, 0),
+      methodLabel: normalizeMethodLabel(raw.payment.method_label ?? raw.payment.methodLabel),
       status: raw.payment.status,
       collectedVia: raw.payment.collected_via ?? raw.payment.collectedVia ?? null,
       collectedAt: raw.payment.collected_at ?? raw.payment.collectedAt ?? null,
-      chosenMethod:
-        (raw.chosen_payment_method ?? raw.payment.chosen_payment_method) === 'UPI' ? 'UPI' : 'CASH',
+      chosenMethod: normalizeChosenMethod(
+        raw.chosen_payment_method ?? raw.payment.chosen_payment_method ?? raw.payment.chosenMethod,
+      ),
+      pendingVia: raw.payment.pending_via ?? raw.payment.pendingVia ?? null,
+      qrExpiresAt: raw.payment.qr_expires_at
+        ? toDeviceTime(raw.payment.qr_expires_at)
+        : (raw.payment.qrExpiresAt ?? null),
+      // Backend sets `order.final_amount` (which already includes `tip_total`) once the drop code
+      // is verified (`awaiting_payment`) or completed (`delivered`), or when `final_amount` is sent.
+      hasFinalAmount:
+        raw.final_amount != null ||
+        raw.payment.has_final_amount === true ||
+        raw.status === 'awaiting_payment' ||
+        raw.status === 'delivered',
     },
     pickupPhotoUrl: raw.pickup_photo_url ?? raw.pickupPhotoUrl ?? null,
     dropPhotoUrl: raw.drop_photo_url ?? raw.dropPhotoUrl ?? null,
@@ -175,80 +487,54 @@ function mapDriverJob(raw: any): DriverJob {
     deliveredAt: raw.delivered_at ?? raw.deliveredAt ?? null,
     cancelledAt: raw.cancelled_at ?? raw.cancelledAt ?? null,
     cancelReason: raw.cancel_reason ?? raw.cancelReason ?? null,
-    unreadMessages: Number(raw.unread_messages ?? raw.unreadMessages ?? 0),
-    tipTotal: Number(raw.tip_total ?? 0) || 0,
-    stops: Array.isArray(raw.stops)
-      ? raw.stops.map((s: any) => ({
-          stopId: s.stop_id ?? s.stopId ?? s.id,
-          sequenceNumber: s.sequence_number ?? s.sequenceNumber ?? 1,
-          stopType: s.stop_type ?? s.stopType ?? 'DROP',
-          status: s.status ?? 'PENDING',
-          label: dedupeAddress(s.label ?? ''),
-          addressLine1: s.address_line_1 ?? s.addressLine1 ?? null,
-          addressLine2: s.address_line_2 ?? s.addressLine2 ?? null,
-          landmark: s.landmark ?? null,
-          instruction: s.instruction ?? null,
-          location: s.location ?? null,
-          contact: s.contact ? { name: s.contact.name, phone: s.contact.phone } : null,
-          arrivedAt: s.arrived_at ?? s.arrivedAt ?? null,
-          freeWaitingUntil: s.free_waiting_until ?? s.freeWaitingUntil ?? null,
-          waitingRatePerMinute:
-            s.waiting_rate_per_minute != null ? Number(s.waiting_rate_per_minute) : null,
-          completedAt: s.completed_at ?? s.completedAt ?? null,
-        }))
-      : undefined,
+    unreadMessages: toNumber(raw.unread_messages ?? raw.unreadMessages, 0),
+    tipTotal: toNumber(raw.tip_total ?? raw.tipTotal, 0),
+    stops: mappedStops,
     currentStopId: raw.current_stop_id ?? raw.currentStopId ?? null,
-  };
-}
-/** Trip of the job last worked on — cash is recorded after delivery, when no trip is active. */
-let lastTripId: string | null = null;
-/** Trip states after which a remembered trip id no longer points at the driver's work. */
-const ENDED_TRIP_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'FAILED']);
-/**
- * What verify-code says to collect (the fare plus any waiting charge), by job id. The job record
- * still carries the quoted amount, and the job is re-fetched every few seconds, so without this the
- * collect screen fell back to the quote and the driver under-collected.
- */
-const amountToCollect = new Map<string, number>();
-/** The same response's price components, by job id, for the Collect payment screen. */
-const collectionBreakdown = new Map<string, CollectionBreakdown>();
-
-function mapBreakdown(raw: any): CollectionBreakdown | null {
-  if (!raw) return null;
-  const parts = [raw.fare, raw.waiting_charge, raw.other_charges, raw.discount, raw.tax, raw.total];
-  if (parts.some((value) => value == null || !Number.isFinite(Number(value)))) return null;
-  return {
-    fare: Number(raw.fare),
-    waitingCharge: Number(raw.waiting_charge),
-    otherCharges: Number(raw.other_charges),
-    discount: Number(raw.discount),
-    tax: Number(raw.tax),
-    tip: Number(raw.tip ?? 0) || 0,
-    total: Number(raw.total),
-    lines: Array.isArray(raw.lines)
-      ? raw.lines
-          .filter((l: any) => l && Number.isFinite(Number(l.amount)))
-          .map((l: any) => ({
-            type: String(l.component_type ?? ''),
-            description: String(l.description ?? ''),
-            amount: Number(l.amount),
-          }))
-      : [],
+    items: mapJobItems(raw.items),
   };
 }
 
-function withAmountToCollect(job: DriverJob): DriverJob {
-  const amount = amountToCollect.get(job.id);
-  const breakdown = collectionBreakdown.get(job.id);
-  if (amount === undefined && !breakdown) return job;
+function withPersistedJobState(job: DriverJob): DriverJob {
+  const isTerminal = job.status === 'delivered' || job.status === 'cancelled';
+  if (isTerminal) {
+    clearJobCache(job.id);
+    return job;
+  }
+  const cached = readJobCache(job.id);
+  const storeTripId = useLocationStore.getState().activeTripId;
+  const resolvedTripId = job.tripId ?? cached?.tripId ?? storeTripId ?? null;
+  const amount = job.payment.status !== 'collected' ? cached?.amountToCollect : undefined;
+
+  if (resolvedTripId === job.tripId && amount === undefined) {
+    return job;
+  }
   return {
     ...job,
+    tripId: resolvedTripId,
     payment: {
       ...job.payment,
-      ...(amount === undefined ? {} : { amount }),
-      ...(breakdown ? { breakdown } : {}),
+      ...(amount === undefined ? {} : { amount, hasFinalAmount: true }),
     },
   };
+}
+
+/** Overlays the active delivery/waypoint stop onto `job.drop` so maps and verification target it. */
+function applyCurrentStopOverlay(job: DriverJob): DriverJob {
+  if (!job.stops || job.stops.length === 0 || !job.currentStopId) return job;
+  const currentStop = job.stops.find((s) => s.stopId === job.currentStopId);
+  if (currentStop && (currentStop.stopType === 'DROP' || currentStop.stopType === 'WAYPOINT')) {
+    return {
+      ...job,
+      drop: {
+        label: currentStop.label || `Stop ${currentStop.sequenceNumber}`,
+        location: currentStop.location,
+        houseNumber: currentStop.addressLine2 || '',
+        contact: currentStop.contact,
+      },
+    };
+  }
+  return job;
 }
 
 const TRIP_UNREACHABLE = 'Could not reach the trip. Check your connection and try again.';
@@ -264,10 +550,11 @@ interface ActiveTrip {
   tripId: string;
   orderId: string;
   status: string;
-  /** The delivery stop the driver must serve next (null once all are done). */
+  /** The delivery or waypoint stop the driver must serve next (null once all are done). */
   currentDrop: {
     stopId: string;
-    /** 1-based position among the delivery stops. */
+    stopType: 'DROP' | 'WAYPOINT';
+    /** 1-based position among the post-pickup stops. */
     number: number;
     location: { latitude: number; longitude: number };
     isFinal: boolean;
@@ -275,44 +562,87 @@ interface ActiveTrip {
   dropCount: number;
 }
 
-/** The driver's active trip and its next delivery stop, straight from the backend. */
-async function getActiveTripDetails(): Promise<ActiveTrip | null> {
+/** The driver's active trip and its next delivery/waypoint stop, straight from the backend. */
+async function getActiveTripDetails(knownOrderId?: string): Promise<ActiveTrip | null> {
   const now = new Date().toISOString();
   try {
-    // The location report names the active trip. If that one report fails (slow network, rate
-    // limit), the trip seen last is still the right one unless the backend says it has ended.
-    let tripId: string | null = null;
-    try {
-      const locRes = await request<any>({
-        method: 'POST',
-        url: '/tracking/location',
-        data: { ...devicePosition(), recorded_at: now },
-      });
-      tripId = locRes?.trip_id ?? null;
-    } catch {
-      tripId = lastTripId;
+    let tripId: string | null =
+      (knownOrderId ? getPersistedTripId(knownOrderId) : null) ??
+      useLocationStore.getState().activeTripId ??
+      null;
+
+    if (!tripId) {
+      try {
+        const fix = useLocationStore.getState().current;
+        if (fix) {
+          const heading =
+            fix.heading != null && Number.isFinite(fix.heading) && fix.heading >= 0
+              ? fix.heading >= 360
+                ? 0
+                : fix.heading
+              : undefined;
+          const accuracy =
+            fix.accuracyMeters != null &&
+            Number.isFinite(fix.accuracyMeters) &&
+            fix.accuracyMeters >= 0
+              ? fix.accuracyMeters
+              : undefined;
+          const locRes = await request<any>({
+            method: 'POST',
+            url: '/tracking/location',
+            data: {
+              latitude: fix.latitude,
+              longitude: fix.longitude,
+              ...(heading !== undefined ? { heading } : {}),
+              ...(fix.speedKmph != null && fix.speedKmph >= 0
+                ? { speed_kph: Math.min(250, fix.speedKmph) }
+                : {}),
+              ...(accuracy !== undefined ? { accuracy_meters: accuracy } : {}),
+              recorded_at: now,
+            },
+          });
+          tripId = locRes?.trip_id ? String(locRes.trip_id) : null;
+        }
+      } catch {
+        tripId = lastTripId;
+      }
     }
+    if (!tripId) tripId = lastTripId;
     if (!tripId) return null;
     lastTripId = tripId;
+
     const tripRes = await request<any>({ url: `/trips/${tripId}` });
-    if (ENDED_TRIP_STATUSES.has(String(tripRes?.status ?? ''))) return null;
-    const drops: any[] = ((tripRes?.stops ?? []) as any[])
-      .filter((stop) => stop.stop_type === 'DROP')
-      .sort((a, b) => a.sequence_number - b.sequence_number);
-    // Multi-stop: deliveries are served in order; the next one is the first not yet completed.
-    const index = drops.findIndex((stop) => stop.status !== 'COMPLETED');
-    const next = index >= 0 ? drops[index] : null;
+    const orderId = String(tripRes?.order_id ?? knownOrderId ?? '');
+    if (orderId) {
+      rememberJobTripId(orderId, tripId);
+    }
+    if (ENDED_TRIP_STATUSES.has(String(tripRes?.status ?? '').toUpperCase())) return null;
+
+    // Multi-stop: include BOTH WAYPOINT and DROP stops so waypoints are never skipped out of sequence.
+    const deliveryStops: any[] = ((tripRes?.stops ?? []) as any[])
+      .filter((stop) => {
+        const stopType = String(stop.stop_type ?? '').toUpperCase();
+        return stopType === 'DROP' || stopType === 'WAYPOINT';
+      })
+      .sort((a, b) => toNumber(a.sequence_number) - toNumber(b.sequence_number));
+
+    const index = deliveryStops.findIndex((stop) => {
+      const st = String(stop.status ?? '').toUpperCase();
+      return st !== 'COMPLETED' && st !== 'FAILED';
+    });
+    const next = index >= 0 ? deliveryStops[index] : null;
     return {
       tripId,
-      orderId: String(tripRes?.order_id ?? ''),
-      status: tripRes?.status || '',
-      dropCount: drops.length,
+      orderId,
+      status: String(tripRes?.status || ''),
+      dropCount: deliveryStops.length,
       currentDrop: next
         ? {
-            stopId: next.order_stop_id,
+            stopId: String(next.order_stop_id),
+            stopType: String(next.stop_type).toUpperCase() === 'WAYPOINT' ? 'WAYPOINT' : 'DROP',
             number: index + 1,
-            location: { latitude: Number(next.latitude), longitude: Number(next.longitude) },
-            isFinal: index === drops.length - 1,
+            location: { latitude: toNumber(next.latitude), longitude: toNumber(next.longitude) },
+            isFinal: index === deliveryStops.length - 1,
           }
         : null,
     };
@@ -321,7 +651,7 @@ async function getActiveTripDetails(): Promise<ActiveTrip | null> {
 }
 
 export const jobsApi = {
-  /** Live offers for this driver (up to two: one normal, one priority), priority first. */
+  /** Live offers for this driver, priority pinned first. */
   getOffers: async (signal?: AbortSignal): Promise<JobOffer[]> => {
     const res = await request<any[]>({ url: '/partner/offers', signal });
     return sortOffers(res.map(mapJobOffer));
@@ -330,7 +660,14 @@ export const jobsApi = {
   /** `orderId` lets a lost response be recognised: the server may have assigned the trip anyway. */
   acceptOffer: async (offerId: string, orderId?: string): Promise<DriverJob> => {
     try {
-      await request<any>({ method: 'POST', url: `/partner/offers/${offerId}/accept` });
+      const accepted = await request<any>({
+        method: 'POST',
+        url: `/partner/offers/${offerId}/accept`,
+      });
+      const acceptedOrderId = String(accepted?.order_id ?? orderId ?? '');
+      if (accepted?.trip_id && acceptedOrderId) {
+        rememberJobTripId(acceptedOrderId, String(accepted.trip_id));
+      }
     } catch (error) {
       const { kind } = toApiError(error);
       if (kind !== 'network' && kind !== 'timeout') throw error;
@@ -356,29 +693,27 @@ export const jobsApi = {
   getActiveJob: async (signal?: AbortSignal): Promise<DriverJob | null> => {
     const raw = await request<any>({ url: '/partner/jobs/active', signal });
     if (!raw) return null;
-    const job = withAmountToCollect(mapDriverJob(raw));
-    // If the backend already provided stops with current stop information, use it directly
-    if (job.stops && job.stops.length > 0 && job.currentStopId) {
-      const currentStop = job.stops.find((s) => s.stopId === job.currentStopId);
-      if (currentStop && currentStop.stopType === 'DROP') {
-        return {
-          ...job,
-          drop: {
-            label: currentStop.label || `Stop ${currentStop.sequenceNumber}`,
-            location: currentStop.location,
-            houseNumber: currentStop.addressLine2 || '',
-            contact: currentStop.contact,
-          },
-        };
+    let job = withPersistedJobState(mapDriverJob(raw));
+
+    // If tripId isn't cached yet (e.g. cold relaunch after clearing app data), resolve it once if GPS is ready.
+    if (!job.tripId && useLocationStore.getState().current) {
+      const discovered = await getActiveTripDetails(job.id);
+      if (discovered?.tripId && (!discovered.orderId || discovered.orderId === job.id)) {
+        job = { ...job, tripId: discovered.tripId };
       }
     }
-    // Fallback: On a multi-stop trip, query trip details
-    const trip = job.pickedUpAt ? await getActiveTripDetails() : null;
+
+    if (job.stops && job.stops.length > 0 && job.currentStopId) {
+      return applyCurrentStopOverlay(job);
+    }
+
+    // Fallback for older responses lacking `stops`: query trip details directly.
+    const trip = job.pickedUpAt ? await getActiveTripDetails(job.id) : null;
     const next = trip?.currentDrop;
     if (next && !next.isFinal && trip) {
       return {
         ...job,
-        // The job contract reports arrival at a middle stop as still in transit.
+        tripId: job.tripId ?? trip.tripId,
         status:
           trip.status === 'ARRIVED_AT_STOP' || trip.status === 'STOP_SERVICE_IN_PROGRESS'
             ? 'arrived_at_drop'
@@ -394,22 +729,24 @@ export const jobsApi = {
     return job;
   },
 
+  /** Authoritative job view in any state (active, awaiting_payment, delivered, cancelled). */
   getJob: async (id: string, signal?: AbortSignal): Promise<DriverJob> => {
-    const active = await jobsApi.getActiveJob(signal);
-    if (active && (active.id === id || active.number === id)) return active;
-    return withAmountToCollect(
-      mapDriverJob(await request<any>({ url: `/partner/jobs/${id}`, signal })),
-    );
+    const raw = await request<any>({ url: `/partner/jobs/${id}`, signal });
+    const job = withPersistedJobState(mapDriverJob(raw));
+    if (job.status !== 'delivered' && job.status !== 'cancelled') {
+      return applyCurrentStopOverlay(job);
+    }
+    return job;
   },
 
-  arriveAtPickup: async (_id: string): Promise<DriverJob> => {
-    const trip = await getActiveTripDetails();
+  arriveAtPickup: async (id: string): Promise<DriverJob> => {
+    const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     if (trip.status === 'ASSIGNED') {
       await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/en-route-pickup` });
     }
     // Not swallowed: the backend rejects an arrival away from the stop.
-    if (trip.status !== 'ARRIVED_AT_PICKUP') {
+    if (trip.status !== 'ARRIVED_AT_PICKUP' && trip.status !== 'PICKUP_IN_PROGRESS') {
       await request<any>({
         method: 'POST',
         url: `/trips/${trip.tripId}/arrived-pickup`,
@@ -422,8 +759,8 @@ export const jobsApi = {
     return active;
   },
 
-  verifyPickup: async (_id: string, input: VerifyStopInput): Promise<DriverJob> => {
-    const trip = await getActiveTripDetails();
+  verifyPickup: async (id: string, input: VerifyStopInput): Promise<DriverJob> => {
+    const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     if (trip.status === 'ARRIVED_AT_PICKUP') {
       await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/pickup/start` });
@@ -445,8 +782,8 @@ export const jobsApi = {
     return active;
   },
 
-  arriveAtDrop: async (_id: string): Promise<DriverJob> => {
-    const trip = await getActiveTripDetails();
+  arriveAtDrop: async (id: string): Promise<DriverJob> => {
+    const trip = await getActiveTripDetails(id);
     if (!trip?.tripId || !trip.currentDrop) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     // After a completed stop the backend wants the trip back in transit before the next arrival.
     if (trip.status === 'STOP_COMPLETED' || trip.status === 'PICKED_UP') {
@@ -479,8 +816,8 @@ export const jobsApi = {
   },
 
   resendDeliveryCode: async (jobId: string): Promise<number> => {
-    const trip = await getActiveTripDetails();
-    if (!trip || trip.orderId !== jobId || !trip.currentDrop) {
+    const trip = await getActiveTripDetails(jobId);
+    if (!trip || (trip.orderId && trip.orderId !== jobId) || !trip.currentDrop) {
       throw new ApiError(
         'Could not find the current delivery stop. Refresh and try again.',
         'unknown',
@@ -490,27 +827,33 @@ export const jobsApi = {
       method: 'POST',
       url: `/trips/${trip.tripId}/stops/${trip.currentDrop.stopId}/delivery-otp/resend`,
     });
-    return response.resends_remaining;
+    return toNumber(response.resends_remaining, 0);
   },
 
   verifyDrop: async (id: string, input: VerifyStopInput): Promise<DriverJob> => {
     const before = await jobsApi.getActiveJob().catch(() => null);
-    const trip = await getActiveTripDetails();
+    const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
+    const isWaypoint = trip.currentDrop?.stopType === 'WAYPOINT';
+    const activeStop = before?.stops?.find(
+      (s) => s.stopId === (trip.currentDrop?.stopId ?? before.currentStopId),
+    );
+    const recipientName =
+      activeStop?.contact?.name?.trim() || before?.drop?.contact?.name?.trim() || 'Receiver';
     const body = {
-      otp: input.otp,
-      recipient_name: 'Receiver',
+      ...(input.otp ? { otp: input.otp } : {}),
+      recipient_name: recipientName,
       ...devicePosition(),
     };
-    // Pay-at-drop: on the final stop the code only unlocks payment; recording the cash completes the
-    // delivery. Stops before it (multi-stop) are simply completed with their own code.
-    // Single and multi-stop trips pay the same way: the final drop is verified, then paid.
-    // Stops before it are completed with their own code.
+
     const collectsAtDrop =
-      before?.payment.timing === 'on-delivery' && before.payment.status === 'pending';
+      !isWaypoint &&
+      before?.payment.timing === 'on-delivery' &&
+      before.payment.status === 'pending' &&
+      before.payment.mode === 'cash';
     const isMiddleStop = trip.currentDrop != null && !trip.currentDrop.isFinal;
-    // Not swallowed: a wrong code must fail here, never count as delivered.
-    if (isMiddleStop && trip.currentDrop) {
+
+    if ((isWaypoint || isMiddleStop) && trip.currentDrop) {
       await request<any>({
         method: 'POST',
         url: `/trips/${trip.tripId}/stops/${trip.currentDrop.stopId}/complete`,
@@ -522,17 +865,23 @@ export const jobsApi = {
         url: `/trips/${trip.tripId}/stops/${trip.currentDrop.stopId}/verify-code`,
         data: body,
       });
-      if (verified?.amount_to_collect != null) {
-        amountToCollect.set(id, Number(verified.amount_to_collect));
-      }
-      const breakdown = mapBreakdown(verified?.fare_breakdown);
-      if (breakdown) collectionBreakdown.set(id, breakdown);
+      const verifiedTripId = verified?.id ? String(verified.id) : trip.tripId;
+      const verifiedAmount = toNullableNumber(verified?.amount_to_collect);
+      writeJobCache(id, {
+        tripId: verifiedTripId,
+        ...(verifiedAmount !== null ? { amountToCollect: verifiedAmount } : {}),
+      });
     } else {
       await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/complete`, data: body });
     }
+
     const active = await jobsApi.getActiveJob();
     if (active) return active;
-    // Delivered jobs can't be re-fetched yet: keep the real job as it was, marked delivered.
+
+    clearJobCache(id);
+    const finished = await jobsApi.getJob(id).catch(() => null);
+    if (finished) return finished;
+
     return before
       ? { ...before, status: 'delivered', deliveredAt: new Date().toISOString() }
       : mapDriverJob({ id, status: 'delivered' });
@@ -543,14 +892,15 @@ export const jobsApi = {
     if (
       before?.pickedUpAt ||
       before?.status === 'pickup_complete' ||
-      before?.status === 'arrived_at_drop'
+      before?.status === 'arrived_at_drop' ||
+      before?.status === 'awaiting_payment'
     ) {
       throw new Error('Trip cannot be cancelled after pickup. You must complete the delivery.');
     }
-    const trip = await getActiveTripDetails();
+    const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/cancel`, data: { reason } });
-    // The cancelled job is no longer "active", so keep the real one as it was.
+    clearJobCache(id);
     return before
       ? {
           ...before,
@@ -573,7 +923,9 @@ export const jobsApi = {
       url: `/trips/${trip.tripId}/stops/${trip.currentDrop.stopId}/fail`,
       data: { ...devicePosition(), reason },
     });
-    return jobsApi.getActiveJob();
+    const next = await jobsApi.getActiveJob();
+    if (!next && trip.orderId) clearJobCache(trip.orderId);
+    return next;
   },
 
   /**
@@ -583,26 +935,33 @@ export const jobsApi = {
   createPaymentQr: async (id: string): Promise<PaymentQr> => {
     const res = await request<any>({ method: 'POST', url: `/partner/jobs/${id}/payment/qr` });
     return {
-      upiUri: res.upi_uri,
-      payeeVpa: res.payee_vpa,
-      payeeName: res.payee_name,
-      amount: Number(res.amount),
-      reference: res.reference,
+      paymentId: res.payment_id ? String(res.payment_id) : null,
+      upiUri: String(res.upi_uri),
+      payeeVpa: String(res.payee_vpa),
+      payeeName: String(res.payee_name),
+      amount: toNumber(res.amount),
+      reference: String(res.reference),
       expiresAt: toDeviceTime(res.expires_at),
     };
   },
 
   /** Records cash received for a stop whose code is already verified. */
   collectCash: async (job: DriverJob): Promise<DriverJob> => {
-    const tripId = (await getActiveTripDetails())?.tripId ?? lastTripId;
+    const tripId =
+      job.tripId ??
+      getPersistedTripId(job.id) ??
+      (await getActiveTripDetails(job.id))?.tripId ??
+      lastTripId;
     if (!tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     await request<any>({
       method: 'POST',
       url: '/payments/cash-collections',
       data: { trip_id: tripId },
     });
+    clearJobCache(job.id);
     return {
       ...job,
+      status: job.payment.timing === 'on-delivery' ? 'delivered' : job.status,
       payment: {
         ...job.payment,
         mode: 'cash',
@@ -612,49 +971,5 @@ export const jobsApi = {
         collectedAt: new Date().toISOString(),
       },
     };
-  },
-
-  getMessages: async (id: string, signal?: AbortSignal): Promise<ChatMessage[]> => {
-    const res = await request<any>({ url: `/orders/${id}/chat/messages`, signal });
-    const items = res?.items ?? (Array.isArray(res) ? res : []);
-    return items.map((m: any) => ({
-      id: m.id,
-      orderId: id,
-      // `is_mine` is from the viewer's side; this is the driver app.
-      sender:
-        m.is_mine === true ||
-        m.sender_role === 'DRIVER' ||
-        m.sender_type === 'DRIVER' ||
-        m.sender === 'driver'
-          ? 'driver'
-          : 'customer',
-      text: m.body ?? m.text ?? m.message ?? '',
-      createdAt: m.created_at ?? m.createdAt ?? null,
-      readAt: m.read_at ?? m.readAt ?? null,
-    }));
-  },
-
-  sendMessage: async (id: string, text: string): Promise<ChatMessage> => {
-    const res = await request<any>({
-      method: 'POST',
-      url: `/orders/${id}/chat/messages`,
-      // The backend de-duplicates retries by this id, so a double tap never sends two messages.
-      data: {
-        body: text,
-        client_message_id: `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-      },
-    });
-    return {
-      id: res.id,
-      orderId: id,
-      sender: 'driver',
-      text: res.body ?? text,
-      createdAt: res.created_at ?? null,
-      readAt: null,
-    };
-  },
-
-  markMessagesRead: (id: string) => {
-    return request<null>({ method: 'POST', url: `/orders/${id}/chat/read` });
   },
 };

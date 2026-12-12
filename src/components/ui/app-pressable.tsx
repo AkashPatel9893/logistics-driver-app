@@ -24,6 +24,8 @@ export interface AppPressableProps extends Omit<
    * Animated on the UI thread with a short ease-out; leave unset for full-width rows.
    */
   pressScale?: number;
+  /** Whether to dim opacity when disabled (default true; Button sets false to use disabled tokens). */
+  dimOnDisabled?: boolean;
 }
 
 /** Pressable with optional scale feedback and disabled styling; it does not dim when pressed. */
@@ -32,6 +34,7 @@ export function AppPressable({
   className,
   pressedClassName,
   pressScale,
+  dimOnDisabled = true,
   disabled,
   accessibilityRole = 'button',
   accessibilityState,
@@ -42,7 +45,11 @@ export function AppPressable({
     disabled,
     accessibilityRole,
     accessibilityState: { ...accessibilityState, disabled: Boolean(disabled) },
-    className: cn(className, !disabled && pressedClassName, disabled && 'opacity-40'),
+    className: cn(
+      className,
+      !disabled && pressedClassName,
+      disabled && dimOnDisabled && 'opacity-40',
+    ),
   };
 
   // Plain Pressable when there is no scale: no hooks, no animated node.

@@ -6,16 +6,18 @@ import { Platform } from 'react-native';
 
 import { useThemeColor, type ThemeColor } from '@/hooks/use-theme-color';
 
-type AndroidGlyph =
+type VectorGlyph =
   | { set: 'ionicons'; name: ComponentProps<typeof Ionicons>['name'] }
   | { set: 'material-community'; name: ComponentProps<typeof MaterialCommunityIcons>['name'] };
 
+type SFSymbolName = Extract<SymbolViewProps['name'], string>;
+
 /**
- * SF Symbol name → Android glyph. `name` is always an SF Symbol name; this
- * registry is the single place that maps it to an Android equivalent. Add an
- * entry here before using a new symbol — `IconName` only accepts registered keys.
+ * SF Symbol name (iOS 17.0+) → Android vector glyph. Keys are type-checked
+ * against `expo-symbols`'s `SFSymbol` union so invalid symbols never slip in
+ * and render blank on iOS.
  */
-const ANDROID_ICON_REGISTRY = {
+const SF_SYMBOL_ICONS = {
   banknote: { set: 'ionicons', name: 'cash-outline' },
   'line.3.horizontal': { set: 'ionicons', name: 'menu' },
   iphone: { set: 'ionicons', name: 'phone-portrait-outline' },
@@ -72,10 +74,8 @@ const ANDROID_ICON_REGISTRY = {
   message: { set: 'ionicons', name: 'chatbubble-outline' },
   shield: { set: 'ionicons', name: 'shield-outline' },
   xmark: { set: 'ionicons', name: 'close' },
-  check: { set: 'ionicons', name: 'checkmark' },
-  crosshair: { set: 'ionicons', name: 'locate-outline' },
   power: { set: 'ionicons', name: 'power-outline' },
-  document: { set: 'ionicons', name: 'document-text-outline' },
+  'doc.text': { set: 'ionicons', name: 'document-text-outline' },
   'arrow.left': { set: 'ionicons', name: 'arrow-back' },
   plus: { set: 'ionicons', name: 'add' },
   'location.north.fill': { set: 'ionicons', name: 'navigate' },
@@ -99,12 +99,45 @@ const ANDROID_ICON_REGISTRY = {
   'info.circle': { set: 'ionicons', name: 'information-circle-outline' },
   'person.text.rectangle': { set: 'ionicons', name: 'id-card-outline' },
   'person.crop.circle': { set: 'ionicons', name: 'person-circle-outline' },
-} as const satisfies Record<string, AndroidGlyph>;
+  sparkles: { set: 'ionicons', name: 'sparkles-outline' },
+  'paperplane.fill': { set: 'ionicons', name: 'send' },
+  'arrow.clockwise': { set: 'ionicons', name: 'refresh-outline' },
+  'doc.on.doc': { set: 'ionicons', name: 'copy-outline' },
+  'rectangle.portrait.and.arrow.right': { set: 'ionicons', name: 'log-out-outline' },
+  'exclamationmark.circle.fill': { set: 'ionicons', name: 'alert-circle' },
+  'checkmark.seal.fill': { set: 'ionicons', name: 'checkmark-done-circle' },
+  'wifi.slash': { set: 'ionicons', name: 'cloud-offline-outline' },
+  'creditcard.fill': { set: 'ionicons', name: 'card' },
+  'person.2.fill': { set: 'ionicons', name: 'people' },
+  'indianrupeesign.circle': { set: 'ionicons', name: 'cash-outline' },
+  'hand.raised.fill': { set: 'ionicons', name: 'hand-left' },
+  'list.bullet.rectangle': { set: 'ionicons', name: 'list-outline' },
+  'phone.badge.checkmark': { set: 'ionicons', name: 'call' },
+  'camera.viewfinder': { set: 'ionicons', name: 'scan-outline' },
+  headphones: { set: 'ionicons', name: 'headset-outline' },
+  'exclamationmark.shield.fill': { set: 'ionicons', name: 'shield-half' },
+  'speaker.wave.2.fill': { set: 'ionicons', name: 'volume-high-outline' },
+  'speaker.slash.fill': { set: 'ionicons', name: 'volume-mute-outline' },
+  'play.circle.fill': { set: 'ionicons', name: 'play-circle-outline' },
+  'graduationcap.fill': { set: 'ionicons', name: 'school-outline' },
+} as const satisfies Partial<Record<SFSymbolName, VectorGlyph>>;
 
-export type IconName = keyof typeof ANDROID_ICON_REGISTRY;
+/** Brand/non-SF-Symbol icons rendered via vector icons on both iOS and Android. */
+const BRAND_VECTOR_ICONS = {
+  whatsapp: { set: 'ionicons', name: 'logo-whatsapp' },
+} as const satisfies Record<string, VectorGlyph>;
+
+type SfIconName = keyof typeof SF_SYMBOL_ICONS;
+type BrandIconName = keyof typeof BRAND_VECTOR_ICONS;
+
+export type IconName = SfIconName | BrandIconName;
+
+function isBrandIcon(name: IconName): name is BrandIconName {
+  return name in BRAND_VECTOR_ICONS;
+}
 
 export interface IconProps {
-  /** SF Symbol name; mapped to an Android glyph via the registry above. */
+  /** SF Symbol name (mapped to an Android glyph) or cross-platform brand icon. */
   name: IconName;
   size?: number;
   /** Theme token for the icon color. Ignored when `color` is set. */
@@ -118,13 +151,20 @@ export function Icon({ name, size = 20, tone = 'foreground', color, weight }: Ic
   const themeColor = useThemeColor(tone);
   const tintColor = color ?? themeColor;
 
-  if (Platform.OS === 'ios') {
-    return <SymbolView name={name as any} size={size} tintColor={tintColor} weight={weight} />;
+  if (Platform.OS === 'ios' && !isBrandIcon(name)) {
+    return <SymbolView name={name} size={size} tintColor={tintColor} weight={weight} />;
   }
 
-  const glyph: AndroidGlyph = ANDROID_ICON_REGISTRY[name];
+  const glyph: VectorGlyph = isBrandIcon(name) ? BRAND_VECTOR_ICONS[name] : SF_SYMBOL_ICONS[name];
   if (glyph.set === 'material-community') {
-    return <MaterialCommunityIcons name={glyph.name} size={size} color={tintColor} />;
+    return (
+      <MaterialCommunityIcons
+        name={glyph.name}
+        size={size}
+        color={tintColor}
+        allowFontScaling={false}
+      />
+    );
   }
-  return <Ionicons name={glyph.name} size={size} color={tintColor} />;
+  return <Ionicons name={glyph.name} size={size} color={tintColor} allowFontScaling={false} />;
 }

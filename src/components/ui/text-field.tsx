@@ -1,15 +1,15 @@
-import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { TextInput } from 'react-native';
+import type { ReactNode } from 'react';
 
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { cn } from '@/lib/cn';
 
 import { AppText } from './app-text';
+import { AppTextInput, type AppTextInputProps } from './app-text-input';
 import { AppView } from './app-view';
 
 export type TextFieldVariant = 'outlined' | 'filled';
 
-export interface TextFieldProps extends Omit<ComponentPropsWithRef<typeof TextInput>, 'className'> {
+export interface TextFieldProps extends Omit<AppTextInputProps, 'className'> {
   /**
    * `outlined`: tall white bordered field (login, onboarding).
    * `filled`: compact grey field (address details, wallet).
@@ -27,19 +27,19 @@ export interface TextFieldProps extends Omit<ComponentPropsWithRef<typeof TextIn
 
 const VARIANTS = {
   outlined: {
-    label: 'mb-1.5 text-[13px] font-bold text-foreground-emphasis',
-    field: 'h-14 flex-row items-center rounded-2xl border bg-surface px-4',
+    label: 'mb-1.5 text-label-sm font-bold text-foreground-emphasis',
+    field: 'min-h-14 flex-row items-center rounded-2xl border bg-surface px-4 py-1',
     idleBorder: 'border-border',
-    // py-0: Android adds vertical padding to inputs by default, which shifts the text.
-    input: 'flex-1 py-0 text-[15px] font-semibold text-foreground',
-    error: 'mt-1 ml-1 text-xs font-medium text-error',
+    // py-1: keeps tall Indic scripts & 1.2x font scale centered without clipping.
+    input: 'flex-1 py-1 text-label-md font-semibold text-foreground',
+    error: 'mt-1 ml-1 text-label-xs font-medium text-error',
   },
   filled: {
-    label: 'mb-1.5 text-[12px] font-semibold text-muted',
-    field: 'rounded-xl border bg-surface-muted',
+    label: 'mb-1.5 text-label-xs font-semibold text-muted',
+    field: 'min-h-12 justify-center rounded-xl border bg-surface-muted',
     idleBorder: 'border-transparent',
-    input: 'px-4 py-3 text-[14px] font-medium text-foreground',
-    error: 'mt-1 text-[11px] font-medium text-error',
+    input: 'px-4 py-3 text-label-sm font-medium text-foreground',
+    error: 'mt-1 text-label-xs font-medium text-error',
   },
 } as const;
 
@@ -70,7 +70,7 @@ export function TextField({
 
       <AppView className={cn(styles.field, error ? 'border-error' : styles.idleBorder)}>
         {leading}
-        <TextInput
+        <AppTextInput
           placeholderTextColor={placeholderColor}
           accessibilityLabel={accessibilityLabel ?? label}
           accessibilityHint={error}
@@ -82,7 +82,7 @@ export function TextField({
       {error ? (
         <AppText className={styles.error}>{error}</AppText>
       ) : hint ? (
-        <AppText className="mt-1 ml-1 text-[11px] text-subtle">{hint}</AppText>
+        <AppText className="mt-1 ml-1 text-label-xs text-subtle">{hint}</AppText>
       ) : null}
     </AppView>
   );

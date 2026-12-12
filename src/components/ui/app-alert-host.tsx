@@ -60,13 +60,9 @@ export function AppAlertHost() {
               <Icon name="exclamationmark.triangle.fill" size={22} tone="danger" />
             </AppView>
           ) : null}
-          <AppText className="text-[19px] font-extrabold leading-[24px] text-foreground">
-            {alert.title}
-          </AppText>
+          <AppText className="text-heading-xs font-bold text-foreground">{alert.title}</AppText>
           {alert.message ? (
-            <AppText className="mt-2 text-[15px] leading-[22px] text-muted">
-              {alert.message}
-            </AppText>
+            <AppText className="mt-2 text-paragraph-md text-muted">{alert.message}</AppText>
           ) : null}
           <AppView className={cn('mt-6 gap-2.5', stacked ? '' : 'flex-row')}>
             {ordered.map((button, index) => (
@@ -80,13 +76,10 @@ export function AppAlertHost() {
                     : button === cancel
                       ? 'secondary'
                       : button === primary
-                        ? 'brand'
+                        ? 'primary'
                         : 'outline'
                 }
-                className={cn(
-                  stacked ? 'w-full' : 'flex-1',
-                  button.style !== 'destructive' && button === primary && 'rounded-2xl',
-                )}
+                className={stacked ? 'w-full' : 'flex-1'}
                 onPress={() => press(button)}
               />
             ))}

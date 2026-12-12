@@ -20,12 +20,17 @@ export async function fetchDriverDocuments({
     expiryDate: d.expiry_date ?? null,
     status: d.verification_status,
     rejectionReason: rejectionMessage(d.rejection_reason),
+    frontUrl: d.front_url ?? null,
+    backUrl: d.back_url ?? null,
+    verificationSource: d.verification_source ?? null,
   }));
 }
 
 export function useDriverDocuments() {
   return useQuery({ queryKey: queryKeys.driverDocuments, queryFn: fetchDriverDocuments });
 }
+
+const ELIGIBILITY_QUERY_KEY = ['driver', 'eligibility'] as const;
 
 /** Submits one driver document (create, upload front/back, verify), then refreshes the steps. */
 export function useSubmitDriverDocument() {
@@ -36,7 +41,62 @@ export function useSubmitDriverDocument() {
       queryClient.invalidateQueries({ queryKey: queryKeys.driverDocuments });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile });
       queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+      queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
     },
+  });
+}
+
+/** Starts or reuses an Easebuzz DigiLocker session for instant Aadhaar verification. */
+export function useStartAadhaarDigilocker() {
+  return useMutation({
+    mutationFn: () => onboardingApi.startAadhaarDigilocker(),
+  });
+}
+
+/** Fetches the DigiLocker outcome after the partner returns from the browser and refreshes queries. */
+export function useCompleteAadhaarDigilocker() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => onboardingApi.completeAadhaarDigilocker(sessionId),
+    onSuccess: (session) => {
+      if (session.status === 'VERIFIED' || session.status === 'MANUAL_REVIEW') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.driverDocuments });
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+        queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+        queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
+      }
+    },
+  });
+}
+
+/** Instant Driving Licence verification against transport records (`POST /partner/driving-licence/lookup`). */
+export function useLookupDrivingLicence() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { dl_number: string; dob: string; consent: true }) =>
+      onboardingApi.lookupDrivingLicence(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.driverDocuments });
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+      queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+      queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
+    },
+  });
+}
+
+/** Instant Vehicle RC lookup for drivers (`POST /partner/vehicles/rc-lookup`). */
+export function useLookupVehicleRc() {
+  return useMutation({
+    mutationFn: (data: { registration_number: string; consent: true }) =>
+      onboardingApi.lookupVehicleRc(data),
+  });
+}
+
+/** Instant Vehicle RC lookup for fleet owners (`POST /fleet/vehicles/rc-lookup`). */
+export function useLookupFleetVehicleRc() {
+  return useMutation({
+    mutationFn: (data: { registration_number: string; consent: true }) =>
+      onboardingApi.lookupFleetVehicleRc(data),
   });
 }
 
@@ -44,6 +104,15 @@ export function useOnboardingStatus() {
   return useQuery({
     queryKey: queryKeys.onboardingStatus,
     queryFn: ({ signal }) => onboardingApi.getStatus(signal),
+  });
+}
+
+/** Partner eligibility including non-blocking compliance warnings (`GET /partner/eligibility`). */
+export function usePartnerEligibility(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ELIGIBILITY_QUERY_KEY,
+    enabled: options.enabled ?? true,
+    queryFn: ({ signal }) => onboardingApi.getEligibility(signal),
   });
 }
 

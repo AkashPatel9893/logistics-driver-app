@@ -31,7 +31,7 @@ export function AgeConfirmationCheckbox({
       >
         {checked ? <Icon name="checkmark" size={12} tone="brand-foreground" /> : null}
       </AppView>
-      <AppText className="flex-1 text-[14px] font-medium text-foreground">
+      <AppText className="flex-1 text-label-sm font-medium text-foreground">
         I confirm I am 18 years or older
       </AppText>
     </AppPressable>

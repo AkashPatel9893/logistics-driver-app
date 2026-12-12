@@ -1,5 +1,4 @@
 import { useCanGoBack, useRouter } from 'expo-router';
-import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,12 +7,15 @@ import {
   AppScrollView,
   AppText,
   AppView,
+  Button,
   FocusAwareStatusBar,
-  Icon,
-  LiquidGlassBackButton,
+  RadioIndicator,
+  ScreenHeader,
 } from '@/components/ui';
+import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { goBack } from '@/lib/go-back';
+import { useTranslation } from '@/lib/i18n';
 
 export type RoleType = 'driver' | 'owner';
 
@@ -22,6 +24,7 @@ export function ChooseRoleScreen() {
   // This screen's own stack: no back button when it is the first screen (e.g. after a restart).
   const canGoBack = useCanGoBack();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const currentRole = useFleetStore((s) => s.dashboardRole);
 
   const [selectedRole, setSelectedRole] = useState<RoleType>(currentRole || 'driver');
@@ -44,42 +47,40 @@ export function ChooseRoleScreen() {
   return (
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
+      <ScreenHeader
+        title={t('auth.roleTitle')}
+        onBack={canGoBack ? () => goBack(router) : undefined}
+        variant="transparent"
+      />
+
       <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="flex-1 px-6 pb-8 justify-between"
+        style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+        className="flex-1 justify-between px-5"
       >
-        <AppScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-6">
-          {/* Header with back button */}
-          <AppView row className="items-center min-h-[48px] gap-3 mb-2">
-            {canGoBack ? <LiquidGlassBackButton onPress={() => goBack(router)} /> : null}
-            <AppText className="text-[22px] font-black text-foreground">Choose your role</AppText>
-          </AppView>
+        <AppScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-6 pt-1">
+          <AppText className="text-paragraph-md text-muted">{t('auth.roleSubtitle')}</AppText>
 
-          {/* Subtitle */}
-          <AppText className="mt-2 text-[15px] leading-5 text-muted">
-            {"Tell us how you'll use the app. We'll show options that fit your role."}
-          </AppText>
-
-          {/* Role Cards List */}
           <AppView className="mt-6 gap-4">
             {/* 1. Rider Card */}
             <AppPressable
               onPress={() => setSelectedRole('driver')}
               pressScale={0.98}
               accessibilityRole="radio"
-              accessibilityState={{ selected: isRider }}
-              className={`rounded-[18px] border-2 p-5 shadow-sm transition-colors ${
+              accessibilityState={{ selected: isRider, checked: isRider }}
+              className={`rounded-2xl border-2 p-5 ${
                 isRider
-                  ? 'border-[#FF5722] bg-card'
-                  : 'border-border/80 bg-card active:bg-neutral-100 dark:active:bg-neutral-800'
+                  ? 'border-brand bg-surface shadow-card'
+                  : 'border-divider bg-surface shadow-card-subtle active:bg-surface-muted'
               }`}
             >
-              <AppView row className="items-center justify-between">
-                <AppText className="text-[18px] font-black text-foreground">Rider</AppText>
-                {isRider ? <Icon name="check" size={18} tone="brand" /> : null}
+              <AppView row className="items-center justify-between gap-3">
+                <AppText className="flex-1 text-label-lg font-bold text-foreground">
+                  {t('auth.roleDriverTitle')}
+                </AppText>
+                <RadioIndicator selected={isRider} />
               </AppView>
-              <AppText className="mt-1.5 text-[13px] leading-5 text-muted">
-                Drive a vehicle and earn with delivery jobs.
+              <AppText className="mt-1.5 text-paragraph-sm text-muted">
+                {t('auth.roleDriverDesc')}
               </AppText>
             </AppPressable>
 
@@ -88,42 +89,34 @@ export function ChooseRoleScreen() {
               onPress={() => setSelectedRole('owner')}
               pressScale={0.98}
               accessibilityRole="radio"
-              accessibilityState={{ selected: isFleet }}
-              className={`rounded-[18px] border-2 p-5 shadow-sm transition-colors ${
+              accessibilityState={{ selected: isFleet, checked: isFleet }}
+              className={`rounded-2xl border-2 p-5 ${
                 isFleet
-                  ? 'border-[#FF5722] bg-card'
-                  : 'border-border/80 bg-card active:bg-neutral-100 dark:active:bg-neutral-800'
+                  ? 'border-brand bg-surface shadow-card'
+                  : 'border-divider bg-surface shadow-card-subtle active:bg-surface-muted'
               }`}
             >
-              <AppView row className="items-center justify-between">
-                <AppText className="text-[17px] font-black text-foreground">
-                  Owner of Multiple Vehicles (Fleet)
+              <AppView row className="items-center justify-between gap-3">
+                <AppText className="flex-1 text-label-lg font-bold text-foreground">
+                  {t('auth.roleFleetTitle')}
                 </AppText>
-                {isFleet ? <Icon name="check" size={18} tone="brand" /> : null}
+                <RadioIndicator selected={isFleet} />
               </AppView>
-              <AppText className="mt-1.5 text-[13px] leading-5 text-muted">
-                Add your vehicles and drivers, and manage your business.
+              <AppText className="mt-1.5 text-paragraph-sm text-muted">
+                {t('auth.roleFleetDesc')}
               </AppText>
             </AppPressable>
           </AppView>
-
-          {/* Centered guidance text */}
-          <AppText className="mt-8 text-center text-[13px] text-muted">
-            Select the role and continue
-          </AppText>
         </AppScrollView>
 
-        {/* Bottom Button & Hint */}
         <AppView className="pt-3">
-          <AppPressable
+          <Button
+            variant="primary"
+            shape="rounded"
+            size="lg"
+            label={t('common.continue')}
             onPress={handleContinue}
-            pressScale={0.97}
-            className="w-full items-center justify-center rounded-2xl bg-[#1A1A1A] dark:bg-white py-4 shadow-sm"
-          >
-            <AppText className="text-[16px] font-bold text-white dark:text-[#1A1A1A]">
-              Continue
-            </AppText>
-          </AppPressable>
+          />
         </AppView>
       </AppView>
     </AppView>

@@ -6,6 +6,7 @@ import { deviceInfo } from '@/lib/device';
 import { request } from './client';
 import { API_BASE_URL } from './config';
 import { ApiError } from './api-error';
+import { contentApi, DEFAULT_APP_RULES } from './content';
 import { setToken } from '../auth/utils';
 import type { AuthSession, LanguageOption, OtpChallenge, UpdateProfileInput, User } from './models';
 
@@ -45,6 +46,29 @@ async function marketFromLocation(): Promise<string> {
 
 export type PartnerRole = 'RIDER' | 'FLEET_OWNER';
 
+export interface ReferralOutcome {
+  applied: boolean;
+  errorCode: string | null;
+}
+
+export type UpdatedProfileResult = User & {
+  referral?: ReferralOutcome | null;
+};
+
+/** Translates backend `ReferralResult.error_code` into partner-friendly copy. */
+export function getReferralRejectionMessage(errorCode: string): string {
+  switch (errorCode.toUpperCase()) {
+    case 'REFERRAL_CODE_INVALID':
+      return 'That referral code is invalid or expired. Your profile has still been saved.';
+    case 'REFERRAL_SELF':
+      return 'You cannot use your own referral code. Your profile has still been saved.';
+    case 'REFERRAL_TOO_LATE':
+      return 'A referral code can only be applied when creating a new partner account. Your profile has still been saved.';
+    default:
+      return 'That referral code could not be applied. Your profile has still been saved.';
+  }
+}
+
 /** The partner app's two modes, as the backend names them. */
 export function toPartnerRole(role: 'driver' | 'owner'): PartnerRole {
   return role === 'owner' ? 'FLEET_OWNER' : 'RIDER';
@@ -56,14 +80,19 @@ export const authApi = {
    * the token given (the app has already forgotten it) and never retried or refreshed: signing out
    * must not wait on the network, and a failure only leaves a token the phone no longer has.
    */
-  endSession: async (accessToken: string): Promise<void> => {
+  endSession: async (accessToken: string, allSessions = false): Promise<void> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5_000);
     try {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ all_sessions: false }),
+        headers: {
+          Accept: 'application/json',
+          'X-Client-App': 'driver',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ all_sessions: allSessions }),
         signal: controller.signal,
       });
     } catch {
@@ -75,13 +104,17 @@ export const authApi = {
 
   sendOtp: async (identifier: string): Promise<OtpChallenge> => {
     const phone = toPhone(identifier);
-    const res = await request<any>({
-      method: 'POST',
-      url: '/auth/otp/request',
-      data: { phone, app_type: 'PARTNER' },
-    });
+    const [res, rules] = await Promise.all([
+      request<any>({
+        method: 'POST',
+        url: '/auth/otp/request',
+        data: { phone, app_type: 'PARTNER' },
+      }),
+      // The code length is a server setting; the default stands if it can't be read.
+      contentApi.getRules().catch(() => DEFAULT_APP_RULES),
+    ]);
     return {
-      otpLength: 6,
+      otpLength: rules.otpLength,
       resendInSeconds: 30,
       expiresInSeconds: res?.expires_in_seconds ?? 300,
     };
@@ -123,7 +156,7 @@ export const authApi = {
           : null,
       user: {
         id: profile?.id ?? authUser.id ?? '',
-        email: '',
+        email: typeof authUser.email === 'string' ? authUser.email : '',
         name:
           [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
           authUser.name ||
@@ -144,6 +177,9 @@ export const authApi = {
     isOnboarded: boolean;
     onboardingStatus: string | null;
     name: string | null;
+    email: string | null;
+    emailVerified: boolean;
+    driverAccountStatus: string | null;
     /** The mode the backend has on record (`active_role`), or null when none is set. */
     activeRole: PartnerRole | null;
   }> => {
@@ -154,6 +190,10 @@ export const authApi = {
       isOnboarded: me.profile_complete === true,
       onboardingStatus: me.onboarding_status ?? null,
       name: me.name ?? null,
+      email: typeof me.email === 'string' ? me.email : null,
+      emailVerified: Boolean(me.email_verified),
+      driverAccountStatus:
+        typeof me.driver_account_status === 'string' ? me.driver_account_status : null,
       activeRole: role === 'RIDER' || role === 'FLEET_OWNER' ? role : null,
     };
   },
@@ -170,7 +210,7 @@ export const authApi = {
     }
   },
 
-  updateProfile: async (input: UpdateProfileInput): Promise<User> => {
+  updateProfile: async (input: UpdateProfileInput): Promise<UpdatedProfileResult> => {
     const name = input.name?.trim();
     if (!name || !input.dob) throw new ApiError('Enter your name and date of birth.', 'unknown');
     const spaceIdx = name.indexOf(' ');
@@ -190,6 +230,7 @@ export const authApi = {
     }
 
     let res: any;
+    let referral: ReferralOutcome | null = null;
     try {
       res = await request<any>({
         method: 'PUT',
@@ -206,6 +247,7 @@ export const authApi = {
       if (err?.status === 404 || err?.code === 'DRIVER_PROFILE_NOT_FOUND') {
         // The city chosen on Select City; the phone's location only as a fallback.
         const marketCode = input.marketCode ?? (await marketFromLocation());
+        const referralCode = input.referralCode?.trim();
         res = await request<any>({
           method: 'POST',
           url: '/partner/onboarding/start',
@@ -215,8 +257,19 @@ export const authApi = {
             date_of_birth: dobFormatted,
             ...(input.gender ? { gender: input.gender } : {}),
             market_code: marketCode,
+            ...(referralCode ? { referral_code: referralCode } : {}),
           },
         });
+        // Capture referral outcome before PATCH /partner/profile overwrites `res`.
+        if (referralCode && res?.referral && typeof res.referral === 'object') {
+          referral = {
+            applied: Boolean(res.referral.applied),
+            errorCode:
+              typeof res.referral.error_code === 'string' && res.referral.error_code
+                ? res.referral.error_code
+                : null,
+          };
+        }
         // Onboarding start doesn't take the 18+ flag; the profile PATCH does.
         if (input.ageConfirmed) {
           res = await request<any>({
@@ -233,13 +286,15 @@ export const authApi = {
     const fullName = [res.first_name, res.last_name].filter(Boolean).join(' ') || name;
     return {
       id: res.id ?? res.driver_id,
-      email: res.email ?? '',
+      // The driver profile carries no phone or email; the store keeps the login phone.
+      email: '',
       name: fullName,
-      phone: res.phone_masked ?? null,
+      phone: null,
       dob: res.date_of_birth ? String(res.date_of_birth) : dobFormatted,
       city: res.city ?? null,
       isOnboarded: true,
       onboardingStatus: res.onboarding_status ?? null,
+      ...(referral ? { referral } : {}),
     };
   },
 
@@ -256,8 +311,10 @@ export const authApi = {
     } catch {}
     return [
       { code: 'en', label: 'English', nativeLabel: 'English' },
-      { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' },
       { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ' },
+      { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' },
+      { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
+      { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు' },
     ];
   },
 };

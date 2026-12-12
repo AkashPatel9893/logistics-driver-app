@@ -13,9 +13,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   backgroundColor: '#f9f8f5',
   ios: {
     bundleIdentifier: 'com.ryno.driver.app',
-    config: {
-      googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
-    },
+    deploymentTarget: '17.0',
     infoPlist: {
       // Lets the app check which navigation apps are installed (src/lib/navigation-apps.ts).
       LSApplicationQueriesSchemes: ['comgooglemaps', 'waze'],
@@ -25,15 +23,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: 'com.ryno.driver.app',
     googleServicesFile: './google-services.json',
     adaptiveIcon: {
-      backgroundColor: '#000000',
+      backgroundColor: '#FFFFFF',
       foregroundImage: './assets/images/android-icon-foreground.png',
     },
     predictiveBackGestureEnabled: false,
-    config: {
-      googleMaps: {
-        apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
-      },
-    },
     // expo-task-manager persists the background location job across reboots;
     // SYSTEM_ALERT_WINDOW powers the floating bubble overlay while driving.
     permissions: [
@@ -59,6 +52,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ['./plugins/with-dark-window-background', { color: '#0a0a0a' }],
+    './plugins/with-android-config-changes',
+    './plugins/with-security-hardening',
     'expo-secure-store',
     [
       'expo-location',
@@ -78,7 +73,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         cameraPermission:
           'Ryno Driver uses the camera to photograph parcels at pickup and drop, your vehicle and your documents.',
-        // Photos are always taken with the camera; the app never reads the photo library.
+        // Gallery uploads use the system photo picker, which needs no photo-library permission.
         photosPermission: false,
         microphonePermission: false,
       },
@@ -111,9 +106,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     public <init>();
 }`,
         },
-        ios: {
-          deploymentTarget: '17.0',
-        },
       },
     ],
     [
@@ -121,32 +113,37 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         ios: {
           fonts: [
-            'node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf',
-            'node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf',
-            'node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf',
-            'node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf',
+            'node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf',
+            'node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf',
+            'node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf',
+            'node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf',
+            'node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf',
           ],
         },
         android: {
           fonts: [
             {
-              fontFamily: 'Inter',
+              fontFamily: 'Plus Jakarta Sans',
               fontDefinitions: [
                 {
-                  path: 'node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf',
+                  path: 'node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf',
                   weight: 400,
                 },
                 {
-                  path: 'node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf',
+                  path: 'node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf',
                   weight: 500,
                 },
                 {
-                  path: 'node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf',
+                  path: 'node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf',
                   weight: 600,
                 },
                 {
-                  path: 'node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf',
+                  path: 'node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf',
                   weight: 700,
+                },
+                {
+                  path: 'node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf',
+                  weight: 800,
                 },
               ],
             },

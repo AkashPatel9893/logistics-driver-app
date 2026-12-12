@@ -7,8 +7,8 @@ import {
   AppMapPolyline,
   AppMapView,
 } from '@/components/ui/app-map-view';
-import type { GeoPoint } from '@/lib/api/models';
 import { useRoadRoute } from '@/hooks/use-road-route';
+import type { GeoPoint } from '@/lib/api/models';
 import {
   computeBounds,
   distanceKm,
@@ -16,6 +16,7 @@ import {
   remainingPath,
   type GeoBounds,
 } from '@/lib/geo';
+import { BRAND_COLORS } from '@/theme/colors';
 
 import { DropMarker, PickupMarker, SelfMarker } from './map-markers';
 
@@ -32,7 +33,6 @@ export interface RouteMapProps {
   className?: string;
 }
 
-const ROUTE_COLOR = '#FF5A1F';
 /** Closer than this to the stop counts as arrived. */
 const ARRIVED_KM = 0.05;
 
@@ -80,7 +80,11 @@ export function RouteMap({
       <AppMapView style={{ flex: 1 }}>
         {fitted.bounds ? <AppMapCamera bounds={fitted.bounds} padding={padding} /> : null}
         {line.length >= 2 ? (
-          <AppMapPolyline coordinates={line} strokeColor={ROUTE_COLOR} strokeWidth={4} />
+          <AppMapPolyline
+            coordinates={line}
+            strokeColor={BRAND_COLORS.routeStroke}
+            strokeWidth={4}
+          />
         ) : null}
         {pickup ? (
           <AppMapMarker coordinate={pickup} title="Pickup">
@@ -94,8 +98,11 @@ export function RouteMap({
         ) : null}
         {via.map((point, i) => (
           <AppMapMarker key={`via-${i}`} coordinate={point} title={`Stop ${i + 1}`}>
-            <AppView className="size-6 items-center justify-center rounded-full border-2 border-white bg-neutral-700">
-              <AppText className="text-[11px] font-bold text-white">{i + 1}</AppText>
+            <AppView
+              style={{ borderColor: BRAND_COLORS.mapMarkerOutline }}
+              className="size-6 items-center justify-center rounded-full border-2 bg-inverse"
+            >
+              <AppText className="text-label-xs font-bold text-inverse-foreground">{i + 1}</AppText>
             </AppView>
           </AppMapMarker>
         ))}

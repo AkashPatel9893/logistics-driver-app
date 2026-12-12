@@ -2,7 +2,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { AppPressable, AppScrollView, AppSpinner, AppText, AppView, Icon } from '@/components/ui';
+import {
+  AppPressable,
+  AppScrollView,
+  AppSpinner,
+  AppText,
+  AppView,
+  Icon,
+  RadioIndicator,
+} from '@/components/ui';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { VehicleImage } from '@/features/driver/components/vehicle-image';
 import { useDriverProfile, useVehicleTypes } from '@/hooks/use-driver';
@@ -49,8 +57,8 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
         showsVerticalScrollIndicator={false}
       >
         {registered ? (
-          <AppView className="rounded-2xl bg-amber-500/10 px-4 py-3">
-            <AppText className="text-[13px] font-semibold text-amber-700 dark:text-amber-400">
+          <AppView className="rounded-2xl border border-warning/25 bg-warning-soft px-4 py-3">
+            <AppText className="text-label-sm font-semibold text-warning">
               {`${registered.vehicleTypeName} (${registered.plateNumber}) is already registered. To change it, contact support.`}
             </AppText>
           </AppView>
@@ -68,8 +76,8 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
               pressScale={0.98}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
-              className={`flex-row items-center gap-4 rounded-2xl border-2 p-3 ${
-                selected ? 'border-brand bg-brand-soft' : 'border-border/80 bg-surface'
+              className={`flex-row items-center gap-4 rounded-2xl border-2 p-3 shadow-card-subtle ${
+                selected ? 'border-brand bg-brand-soft' : 'border-divider bg-surface'
               }`}
             >
               <AppView className="h-16 w-20 items-center justify-center overflow-hidden rounded-xl bg-surface-muted">
@@ -80,20 +88,14 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
                 />
               </AppView>
               <AppView className="flex-1">
-                <AppText className="text-[16px] font-bold text-foreground">{type.name}</AppText>
+                <AppText className="text-label-md font-bold text-foreground">{type.name}</AppText>
                 {type.capacityKg ? (
-                  <AppText className="mt-0.5 text-[12px] text-muted">
+                  <AppText className="mt-0.5 text-label-xs text-muted">
                     Carries up to {Number(type.capacityKg)} kg
                   </AppText>
                 ) : null}
               </AppView>
-              <AppView
-                className={`h-6 w-6 items-center justify-center rounded-full border-2 ${
-                  selected ? 'border-brand bg-brand' : 'border-border'
-                }`}
-              >
-                {selected ? <Icon name="checkmark" size={13} tone="brand-foreground" /> : null}
-              </AppView>
+              <RadioIndicator selected={selected} />
             </AppPressable>
           );
         })}
@@ -103,14 +105,14 @@ export function VehicleTypeScreen({ signUp = false }: VehicleTypeScreenProps) {
             onPress={handleFleetDriver}
             pressScale={0.98}
             accessibilityRole="button"
-            className="mt-2 flex-row items-center gap-3 rounded-2xl border border-dashed border-border bg-card p-4"
+            className="mt-2 flex-row items-center gap-3 rounded-2xl border border-dashed border-border-strong bg-surface p-4 shadow-card-subtle"
           >
             <Icon name="building.2" size={22} tone="brand" />
             <AppView className="flex-1">
-              <AppText className="text-[15px] font-bold text-foreground">
+              <AppText className="text-label-md font-bold text-foreground">
                 I drive for a fleet owner
               </AppText>
-              <AppText className="mt-0.5 text-[12px] text-muted">
+              <AppText className="mt-0.5 text-label-xs text-muted">
                 The owner gives you their vehicle. You will ask them to add you after your details.
               </AppText>
             </AppView>

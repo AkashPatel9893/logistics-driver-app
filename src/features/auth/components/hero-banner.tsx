@@ -6,9 +6,12 @@ const HERO_TRUCK_IMAGE = require('@/assets/images/HeroTruck.png');
 const HERO_BACKGROUND_IMAGE = require('@/assets/images/HeroBg.png');
 
 export function HeroBanner() {
-  const { height } = useWindowDimensions();
-  // Short phones (640 pt) keep the field and Continue on screen without scrolling.
-  const bannerHeight = Math.min(Math.max(height * 0.4, 230), 420);
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = width <= 375 || height < 700 || fontScale > 1.15;
+  // Short phones or large system font sizes shrink the banner so phone input & CTA stay above the fold.
+  const bannerHeight = compact
+    ? Math.min(Math.max(height * 0.3, 190), 270)
+    : Math.min(Math.max(height * 0.4, 230), 420);
 
   return (
     <AppView

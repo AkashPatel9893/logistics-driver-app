@@ -1,25 +1,34 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { Alert } from '@/lib/app-alert';
-
 import {
   AppPressable,
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
+  AppSheetModal,
   AppText,
   AppView,
+  Button,
+  ChoiceChip,
+  EmptyState,
   Icon,
+  SectionLabel,
+  SkeletonCardList,
+  StatusTag,
+  TextField,
+  type StatusTagTone,
 } from '@/components/ui';
 import { OptionSheet } from '@/components/ui/option-sheet';
+import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { useDriverProfile } from '@/hooks/use-driver';
 import { usePayoutLimits, usePayouts, useRequestPayout, useWallet } from '@/hooks/use-earnings';
+import { useFleetStats } from '@/hooks/use-fleet';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { getErrorMessage } from '@/lib/api/api-error';
 import type { DriverTransaction } from '@/lib/api/models';
+import { Alert } from '@/lib/app-alert';
 import { formatDayTime, formatRupees, formatShortDate } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
@@ -38,21 +47,51 @@ const FILTER_OPTIONS: { value: TxnFilter; label: string }[] = [
   { value: 'out', label: 'Money out' },
 ];
 
-const PAYOUT_STATUS: Record<string, string> = {
-  CREATED: 'Requested',
-  PROCESSING: 'Processing',
-  PAID: 'Paid',
-  FAILED: 'Failed',
-  NEEDS_ATTENTION: 'Needs attention',
-  REVERSED: 'Reversed',
+const PAYOUT_STATUS: Record<string, { label: string; tone: StatusTagTone }> = {
+  CREATED: { label: 'Requested', tone: 'brand' },
+  PROCESSING: { label: 'Processing', tone: 'brand' },
+  PAID: { label: 'Paid', tone: 'success' },
+  FAILED: { label: 'Failed', tone: 'danger' },
+  NEEDS_ATTENTION: { label: 'Needs attention', tone: 'warning' },
+  REVERSED: { label: 'Reversed', tone: 'danger' },
 };
+
+const TXN_KIND_LABEL: Record<string, string> = {
+  TRIP_EARNING: 'Trip earning',
+  CASH_COLLECTED: 'Cash collected',
+  INCENTIVE: 'Incentive reward',
+  REFERRAL: 'Referral reward',
+  PAYOUT: 'Bank payout',
+  PAYOUT_REVERSAL: 'Payout returned',
+  CANCELLATION_COMPENSATION: 'Cancellation compensation',
+  ADJUSTMENT: 'Wallet adjustment',
+};
+
+/** Sanitizes free-form rupee input to digits + at most one dot and 2 decimal places. */
+function sanitizeAmountInput(text: string): string {
+  const cleaned = text.replace(/[^0-9.]/g, '');
+  const dotIdx = cleaned.indexOf('.');
+  if (dotIdx === -1) return cleaned;
+  const whole = cleaned.slice(0, dotIdx);
+  const frac = cleaned
+    .slice(dotIdx + 1)
+    .replace(/\./g, '')
+    .slice(0, 2);
+  return `${whole}.${frac}`;
+}
+
+function formatInitialAmount(balance: number): string {
+  const rounded = Math.floor(balance * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
 
 function PayoutList({
   items,
   loading,
   error,
   onRetry,
-  emptyText,
+  emptyTitle,
+  emptyDescription,
 }: {
   items: {
     id: string;
@@ -65,97 +104,260 @@ function PayoutList({
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  emptyText: string;
+  emptyTitle: string;
+  emptyDescription: string;
 }) {
-  if (loading) return <AppSpinner />;
+  if (loading) return <SkeletonCardList count={3} />;
   if (error) {
     return (
-      <AppPressable onPress={onRetry} className="min-h-11 justify-center">
-        <AppText className="text-muted">Could not load transfers. Tap to retry.</AppText>
-      </AppPressable>
+      <EmptyState
+        icon="exclamationmark.circle.fill"
+        title="Could not load transfers"
+        description="Tap retry to fetch your payout history."
+        actionLabel="Retry"
+        onAction={onRetry}
+      />
     );
   }
   if (items.length === 0) {
-    return (
-      <AppView className="items-center gap-2 py-8">
-        <Icon name="banknote" size={30} tone="icon-subtle" />
-        <AppText className="text-center text-[13px] text-muted">{emptyText}</AppText>
-      </AppView>
-    );
+    return <EmptyState icon="banknote" title={emptyTitle} description={emptyDescription} />;
   }
   return (
-    <>
-      {items.map((item) => (
-        <AppView key={item.id} className="rounded-2xl border border-border bg-card p-4">
-          <AppView row className="justify-between">
-            <AppText className="font-bold text-foreground">
-              {formatRupees(Number(item.net_amount))}
-            </AppText>
-            <AppText className="font-semibold text-foreground">
-              {PAYOUT_STATUS[item.status] ?? item.status}
+    <AppView className="gap-3">
+      {items.map((item) => {
+        const badge = PAYOUT_STATUS[item.status] ?? {
+          label: item.status.replace(/_/g, ' '),
+          tone: 'neutral' as StatusTagTone,
+        };
+        return (
+          <AppView
+            key={item.id}
+            className="rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle"
+          >
+            <AppView row className="items-center justify-between gap-2">
+              <AppText className="text-label-lg font-extrabold tabular-nums text-foreground">
+                {formatRupees(Number(item.net_amount))}
+              </AppText>
+              <StatusTag label={badge.label} tone={badge.tone} />
+            </AppView>
+            <AppText className="mt-1.5 text-label-xs text-muted">
+              {item.payout_reference} · {item.paid_at ? 'Paid' : 'Period ending'}{' '}
+              {formatDayTime(item.paid_at ?? item.period_end)}
             </AppText>
           </AppView>
-          <AppText className="mt-1 text-[12px] text-muted">
-            {item.payout_reference} · {item.paid_at ? 'Paid' : 'Period ending'}{' '}
-            {formatDayTime(item.paid_at ?? item.period_end)}
-          </AppText>
-        </AppView>
-      ))}
-    </>
+        );
+      })}
+    </AppView>
   );
 }
 
-function TransactionRow({ txn }: { txn: DriverTransaction }) {
+function TransactionRow({
+  txn,
+  onPressOrder,
+}: {
+  txn: DriverTransaction;
+  onPressOrder?: (orderId: string) => void;
+}) {
   const isCredit = txn.amount >= 0;
-  return (
-    <AppView className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-3.5 shadow-sm">
-      <AppView row className="flex-1 items-center gap-3">
+  const title = txn.title?.trim() || TXN_KIND_LABEL[txn.kind] || txn.kind.replace(/_/g, ' ');
+  const tappable = Boolean(txn.orderId && onPressOrder);
+
+  const content = (
+    <AppView className="flex-row items-center justify-between rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle">
+      <AppView row className="min-w-0 flex-1 items-center gap-3">
         <AppView
-          className={`h-10 w-10 items-center justify-center rounded-xl ${isCredit ? 'bg-emerald-500/10' : 'bg-neutral-500/10'}`}
+          center
+          className={`size-10 rounded-xl ${isCredit ? 'bg-success-soft' : 'bg-surface-muted'}`}
         >
           <Icon
             name={isCredit ? 'arrow.down.left' : 'arrow.up.right'}
             size={16}
-            color={isCredit ? '#10b981' : '#6b7280'}
+            tone={isCredit ? 'success' : 'icon'}
           />
         </AppView>
-        <AppView className="flex-1 pr-2">
-          <AppText className="text-[14px] font-bold text-foreground" numberOfLines={1}>
-            {txn.title}
+        <AppView className="min-w-0 flex-1 pr-2">
+          <AppText className="text-label-sm font-bold text-foreground" numberOfLines={1}>
+            {title}
           </AppText>
-          <AppText className="text-[11px] text-muted">{formatDayTime(txn.createdAt)}</AppText>
+          <AppText className="mt-0.5 text-label-xs text-muted">
+            {formatDayTime(txn.createdAt)}
+          </AppText>
         </AppView>
       </AppView>
-      <AppText
-        className={`text-[15px] font-black ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}
-      >
-        {isCredit ? '+' : ''}
-        {formatRupees(txn.amount)}
-      </AppText>
+      <AppView row className="items-center gap-2">
+        <AppView className="items-end">
+          <AppText
+            className={`text-label-md font-extrabold tabular-nums ${isCredit ? 'text-success' : 'text-foreground'}`}
+          >
+            {isCredit ? '+' : ''}
+            {formatRupees(txn.amount)}
+          </AppText>
+          {txn.balanceAfter != null ? (
+            <AppText className="mt-0.5 text-label-xs tabular-nums text-muted">
+              Bal {formatRupees(txn.balanceAfter)}
+            </AppText>
+          ) : null}
+        </AppView>
+        {tappable ? <Icon name="chevron.right" size={14} tone="icon-subtle" /> : null}
+      </AppView>
     </AppView>
+  );
+
+  if (!tappable || !txn.orderId || !onPressOrder) return content;
+
+  return (
+    <AppPressable
+      onPress={() => onPressOrder(txn.orderId!)}
+      accessibilityRole="button"
+      accessibilityHint="Opens trip settlement details"
+      pressScale={0.98}
+    >
+      {content}
+    </AppPressable>
+  );
+}
+
+interface WithdrawSheetProps {
+  visible: boolean;
+  balance: number;
+  minimumAmount: number | null;
+  bankSummary: string;
+  submitting: boolean;
+  onConfirm: (amount: number) => void;
+  onClose: () => void;
+}
+
+function WithdrawAmountSheet({
+  visible,
+  balance,
+  minimumAmount,
+  bankSummary,
+  submitting,
+  onConfirm,
+  onClose,
+}: WithdrawSheetProps) {
+  const { t } = useTranslation();
+  const [amountText, setAmountText] = useState(() => formatInitialAmount(balance));
+
+  const parsed = Number(amountText);
+  const hasAmount = amountText.trim().length > 0 && Number.isFinite(parsed) && parsed > 0;
+  const maxRounded = Math.floor(balance * 100) / 100;
+  const fullText = formatInitialAmount(balance);
+  const halfAmount = Math.floor(maxRounded / 2);
+  const showHalfChip = maxRounded >= 400 && (minimumAmount == null || halfAmount >= minimumAmount);
+
+  let validationError: string | undefined;
+  if (amountText.trim().length > 0) {
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      validationError = 'Enter a valid amount greater than ₹0.';
+    } else if (parsed > maxRounded + 0.001) {
+      validationError = `Maximum withdrawable amount is ${formatRupees(maxRounded)}.`;
+    } else if (minimumAmount != null && parsed < minimumAmount) {
+      validationError = `Minimum withdrawal is ${formatRupees(minimumAmount)}.`;
+    }
+  }
+
+  const canSubmit = hasAmount && !validationError && !submitting;
+
+  return (
+    <AppSheetModal
+      visible={visible}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      title={t('wallet.withdraw')}
+      subtitle={bankSummary}
+      keyboardAware
+    >
+      <AppView className="gap-3">
+        <TextField
+          variant="outlined"
+          label={t('wallet.amountLabel')}
+          value={amountText}
+          onChangeText={(text) => setAmountText(sanitizeAmountInput(text))}
+          keyboardType="decimal-pad"
+          placeholder={fullText}
+          error={validationError}
+          hint={
+            minimumAmount != null
+              ? `Available ${formatRupees(maxRounded)} · Minimum ${formatRupees(minimumAmount)}`
+              : `Available ${formatRupees(maxRounded)}`
+          }
+          leading={
+            <AppText className="text-label-md font-extrabold text-foreground-secondary">₹</AppText>
+          }
+          inputClassName="ml-2 text-heading-xs font-bold"
+        />
+
+        <AppView row className="flex-wrap gap-2">
+          <ChoiceChip
+            size="sm"
+            label={`Full balance (${formatRupees(maxRounded)})`}
+            selected={amountText === fullText}
+            onPress={() => setAmountText(fullText)}
+          />
+          {showHalfChip ? (
+            <ChoiceChip
+              size="sm"
+              label={`Half (${formatRupees(halfAmount)})`}
+              selected={amountText === String(halfAmount)}
+              onPress={() => setAmountText(String(halfAmount))}
+            />
+          ) : null}
+        </AppView>
+      </AppView>
+
+      <Button
+        variant="primary"
+        label={
+          submitting
+            ? 'Processing…'
+            : canSubmit
+              ? `Withdraw ${formatRupees(parsed)}`
+              : t('wallet.withdraw')
+        }
+        size="lg"
+        className="mt-5"
+        disabled={!canSubmit}
+        loading={submitting}
+        onPress={() => onConfirm(Math.round(parsed * 100) / 100)}
+      />
+      <Button
+        variant="outline"
+        label={t('common.cancel')}
+        className="mt-2.5"
+        disabled={submitting}
+        onPress={onClose}
+      />
+    </AppSheetModal>
   );
 }
 
 /** The wallet body: balance, payout account, payouts and transactions. */
 export function WalletContent() {
   const router = useRouter();
+  const { t } = useTranslation();
   // An owner sees the fleet wallet: trips in the fleet's vehicles, the owner's own included, are
   // paid there. Withdrawals from either go to the partner's own verified bank account.
   const source = useFleetStore((s) => s.dashboardRole) === 'owner' ? 'fleet' : 'driver';
   const isFleet = source === 'fleet';
   const walletQuery = useWallet(source);
+  const fleetStatsQuery = useFleetStats({ enabled: isFleet });
   const { refreshing, refresh } = usePullToRefresh();
   const wallet = walletQuery.data;
   const { data: profile } = useDriverProfile();
   const payout = useRequestPayout(source);
   const payouts = usePayouts(source);
-  const { data: limits, refetch: refetchLimits } = usePayoutLimits();
+  // Weekly payout limits apply ONLY to driver wallets, NEVER to fleet owner wallets.
+  const limitsQuery = usePayoutLimits({ enabled: !isFleet });
+  const limits = isFleet ? undefined : limitsQuery.data;
   const bankVerified = profile?.bank?.status === 'verified';
   const [view, setView] = useState<WalletView>('all');
   const [filter, setFilter] = useState<TxnFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
 
-  const handleWithdraw = () => {
+  const handleOpenWithdraw = () => {
     if (!wallet) return;
     if (!bankVerified) {
       Alert.alert('Bank account needed', 'Add and verify a bank account to withdraw.', [
@@ -168,14 +370,14 @@ export function WalletContent() {
       Alert.alert('Balance too low', 'You need a positive balance to withdraw.');
       return;
     }
-    if (limits?.minimumAmount != null && wallet.balance < limits.minimumAmount) {
+    if (!isFleet && limits?.minimumAmount != null && wallet.balance < limits.minimumAmount) {
       Alert.alert(
         'Balance too low',
         `The smallest transfer is ${formatRupees(limits.minimumAmount)}. Your balance is ${formatRupees(wallet.balance)}.`,
       );
       return;
     }
-    if (limits?.transfersLeft === 0) {
+    if (!isFleet && limits?.transfersLeft === 0) {
       Alert.alert(
         'No transfers left',
         limits.renewsAt
@@ -184,46 +386,52 @@ export function WalletContent() {
       );
       return;
     }
-    Alert.alert(
-      'Withdraw to bank',
-      `Transfer ${formatRupees(wallet.balance)} to your verified bank account?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Withdraw',
-          onPress: () =>
-            payout.mutate(wallet.balance, {
-              onSuccess: () =>
-                Alert.alert('Withdrawal initiated', 'Your withdrawal request was submitted.'),
-              onError: (e) => {
-                // The rules may have changed since they were loaded.
-                void refetchLimits();
-                Alert.alert('Withdrawal failed', getErrorMessage(e));
-              },
-            }),
-        },
-      ],
-    );
+    setWithdrawOpen(true);
   };
 
-  // Only the rules that are set, e.g. "Minimum ₹100 · 2 of 3 transfers left this week".
-  const limitsText = limits
-    ? [
-        limits.minimumAmount != null ? `Minimum ${formatRupees(limits.minimumAmount)}` : null,
-        limits.transfersLeft != null && limits.transfersPerWeek != null
-          ? `${limits.transfersLeft} of ${limits.transfersPerWeek} transfers left this week`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
+  const handleConfirmWithdraw = (amount: number) => {
+    payout.mutate(amount, {
+      onSuccess: () => {
+        setWithdrawOpen(false);
+        Alert.alert(
+          'Withdrawal initiated',
+          `${formatRupees(amount)} withdrawal request was submitted.`,
+        );
+      },
+      onError: (e) => {
+        if (!isFleet) void limitsQuery.refetch();
+        Alert.alert('Withdrawal failed', getErrorMessage(e));
+      },
+    });
+  };
+
+  // Only driver rules are shown here; fleet wallets do not have weekly driver transfer caps.
+  const limitsText =
+    !isFleet && limits
+      ? [
+          limits.minimumAmount != null ? `Minimum ${formatRupees(limits.minimumAmount)}` : null,
+          limits.transfersLeft != null && limits.transfersPerWeek != null
+            ? `${limits.transfersLeft} of ${limits.transfersPerWeek} transfers left this week`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
 
   const pendingPayouts = (payouts.data ?? []).filter((p) =>
     ['CREATED', 'PROCESSING', 'NEEDS_ATTENTION'].includes(p.status),
   );
-  const transactions = (wallet?.transactions ?? []).filter((t) =>
-    filter === 'in' ? t.amount >= 0 : filter === 'out' ? t.amount < 0 : true,
+  const transactions = (wallet?.transactions ?? []).filter((txn) =>
+    filter === 'in' ? txn.amount >= 0 : filter === 'out' ? txn.amount < 0 : true,
   );
+
+  const bankSummary = profile?.bank
+    ? `To ${profile.bank.bankName} · ${profile.bank.accountLast4}`
+    : 'To your verified bank account';
+
+  const belowMinimum = wallet?.minimumBalance != null && wallet.balance <= wallet.minimumBalance;
+
+  const fleetEarnings = fleetStatsQuery.data?.earnings;
 
   return (
     <AppScrollView
@@ -232,115 +440,194 @@ export function WalletContent() {
       refreshControl={
         <AppRefreshControl
           refreshing={refreshing}
-          onRefresh={() => void refresh(() => walletQuery.refetch({ throwOnError: true }))}
+          onRefresh={() =>
+            void refresh(() =>
+              Promise.all([
+                walletQuery.refetch({ throwOnError: true }),
+                payouts.refetch({ throwOnError: true }),
+                ...(isFleet
+                  ? [fleetStatsQuery.refetch({ throwOnError: true })]
+                  : [limitsQuery.refetch({ throwOnError: true })]),
+              ]),
+            )
+          }
         />
       }
     >
-      <AppView className="items-center gap-2 rounded-2xl border border-border bg-card px-5 py-5">
-        <AppText className="text-[14px] font-medium text-foreground-secondary">
-          {isFleet ? 'Fleet wallet balance' : 'Your wallet balance'}
+      {isFleet && fleetEarnings ? (
+        <AppView row className="gap-2.5">
+          <AppView className="flex-1 rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle">
+            <AppText className="text-label-xs font-semibold text-muted">
+              {t('earnings.today')}
+            </AppText>
+            <AppText className="mt-1 text-label-lg font-extrabold tabular-nums text-foreground">
+              {formatRupees(Number(fleetEarnings.today))}
+            </AppText>
+          </AppView>
+          <AppView className="flex-1 rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle">
+            <AppText className="text-label-xs font-semibold text-muted">
+              {t('earnings.thisWeek')}
+            </AppText>
+            <AppText className="mt-1 text-label-lg font-extrabold tabular-nums text-foreground">
+              {formatRupees(Number(fleetEarnings.this_week))}
+            </AppText>
+          </AppView>
+          <AppView className="flex-1 rounded-2xl border border-divider bg-surface p-3.5 shadow-card-subtle">
+            <AppText className="text-label-xs font-semibold text-muted">All time</AppText>
+            <AppText className="mt-1 text-label-lg font-extrabold tabular-nums text-brand">
+              {formatRupees(Number(fleetEarnings.total_revenue))}
+            </AppText>
+          </AppView>
+        </AppView>
+      ) : null}
+
+      <AppView className="items-center gap-2.5 rounded-3xl border border-divider bg-surface px-5 py-6 shadow-card-subtle">
+        <AppText className="text-label-sm font-semibold text-muted">
+          {isFleet ? 'Fleet wallet balance' : t('wallet.availableBalance')}
         </AppText>
         <AppText
-          className={`text-[36px] font-black ${wallet && wallet.balance < 0 ? 'text-red-600' : 'text-foreground'}`}
+          className={`text-heading-xl font-black tabular-nums ${wallet && wallet.balance < 0 ? 'text-danger' : 'text-foreground'}`}
         >
           {wallet ? formatRupees(wallet.balance) : '—'}
         </AppText>
-        <AppPressable
-          onPress={handleWithdraw}
+
+        <Button
+          variant="primary"
+          size="md"
+          shape="pill"
+          label={payout.isPending ? 'Processing…' : t('wallet.withdraw')}
+          leftIcon={<Icon name="banknote" size={16} tone="brand-foreground" />}
           disabled={payout.isPending || !wallet}
-          accessibilityRole="button"
-          className="mt-1 flex-row items-center gap-2 rounded-full border border-foreground/60 px-6 py-2.5"
-        >
-          <Icon name="banknote" size={16} tone="icon-strong" />
-          <AppText className="text-[14px] font-bold text-foreground">
-            {payout.isPending ? 'Processing…' : 'Money transfer'}
-          </AppText>
-        </AppPressable>
+          loading={payout.isPending}
+          onPress={handleOpenWithdraw}
+          className="mt-1 min-w-[200px]"
+        />
+
         {limitsText ? (
-          <AppText className="text-center text-[12px] text-muted">{limitsText}</AppText>
+          <AppText className="text-center text-label-xs text-muted">{limitsText}</AppText>
         ) : null}
+
         <AppPressable
           onPress={() => router.push('/setup-bank')}
           accessibilityRole="button"
           className="py-1"
         >
-          <AppText className="text-[12px] text-muted">
+          <AppText className="text-center text-label-xs text-muted">
             {profile?.bank
               ? `To ${profile.bank.bankName} · ${profile.bank.accountLast4}${bankVerified ? '' : ' (in review)'}  ·  `
               : 'No bank account yet  ·  '}
-            <AppText className="text-[12px] font-bold text-brand">
+            <AppText className="text-label-xs font-bold text-brand-strong">
               {profile?.bank ? 'Change' : 'Add bank'}
             </AppText>
           </AppText>
         </AppPressable>
+
         {wallet && wallet.balance < 0 ? (
-          <AppText className="text-center text-[12px] text-amber-700">
-            {isFleet
-              ? 'Commission is due on cash your drivers collected. It is settled from the next online-paid trips.'
-              : 'Cash commission due. It is settled from your next online-paid trips.'}
-          </AppText>
+          <AppView
+            row
+            className="mt-1 w-full items-start gap-2 rounded-2xl bg-warning-soft px-3.5 py-2.5"
+          >
+            <Icon name="exclamationmark.triangle.fill" size={15} tone="warning" />
+            <AppText className="flex-1 text-label-xs font-medium text-warning">
+              {isFleet
+                ? `${t('wallet.cashDue')}. Settled automatically from your fleet's next online-paid trips.`
+                : `${t('wallet.cashDue')}. Settled automatically from your next online-paid trips.`}
+            </AppText>
+          </AppView>
         ) : null}
-        {wallet?.minimumBalance != null && wallet.balance <= wallet.minimumBalance ? (
-          <AppText className="text-center text-[12px] font-semibold text-red-600">
-            {`Your drivers get no new trips while the balance is ${formatRupees(wallet.minimumBalance)} or lower.`}
+
+        {belowMinimum && wallet?.minimumBalance != null ? (
+          <AppView
+            row
+            className="w-full items-start gap-2 rounded-2xl bg-danger-soft px-3.5 py-2.5"
+          >
+            <Icon name="exclamationmark.circle.fill" size={15} tone="danger" />
+            <AppText className="flex-1 text-label-xs font-semibold text-danger">
+              {isFleet
+                ? `Your drivers get no new trips while the balance is ${formatRupees(wallet.minimumBalance)} or lower.`
+                : `You won't receive new orders while your balance is ${formatRupees(wallet.minimumBalance)} or lower.`}
+            </AppText>
+          </AppView>
+        ) : wallet?.minimumBalance != null ? (
+          <AppText className="text-center text-label-xs text-muted">
+            {t('wallet.minBalanceNote', { amount: formatRupees(wallet.minimumBalance) })}
           </AppText>
         ) : null}
       </AppView>
 
-      <AppView className="gap-3">
-        <AppView row className="items-center justify-between px-1">
-          <AppText className="text-[16px] font-extrabold text-foreground">
-            Transaction history
+      <AppView className="flex-row items-start gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
+        <AppView center className="size-10 rounded-xl bg-brand-soft">
+          <Icon name="creditcard.fill" size={18} tone="brand" />
+        </AppView>
+        <AppView className="min-w-0 flex-1 gap-1">
+          <AppView row className="flex-wrap items-center gap-2">
+            <AppText className="text-label-md font-bold text-foreground">
+              Online wallet recharge
+            </AppText>
+            <StatusTag label={t('common.soon')} tone="brand" />
+          </AppView>
+          <AppText className="text-paragraph-sm text-muted">
+            Direct online top-up is not yet available. Cash settlement dues are adjusted
+            automatically from online-paid trips, or contact Support for manual settlement help.
           </AppText>
+        </AppView>
+      </AppView>
+
+      <AppView className="gap-3">
+        <AppView row className="items-center justify-between">
+          <SectionLabel className="mb-0">Transaction history</SectionLabel>
           {view === 'all' ? (
             <AppPressable
               onPress={() => setFilterOpen(true)}
               accessibilityRole="button"
               hitSlop={8}
             >
-              <AppText className="text-[14px] font-bold text-brand">
+              <AppText className="text-label-sm font-bold text-brand-strong">
                 Filter{filter === 'all' ? '' : ` · ${filter === 'in' ? 'Money in' : 'Money out'}`}
               </AppText>
             </AppPressable>
           ) : null}
         </AppView>
 
-        <AppView row className="gap-2">
-          {VIEWS.map((v) => {
-            const selected = view === v.value;
-            return (
-              <AppPressable
-                key={v.value}
-                onPress={() => setView(v.value)}
-                accessibilityState={{ selected }}
-                className={`rounded-full px-4 py-2 ${selected ? 'bg-brand' : 'bg-surface-muted'}`}
-              >
-                <AppText
-                  className={`text-[13px] font-bold ${selected ? 'text-white' : 'text-muted'}`}
-                >
-                  {v.label}
-                </AppText>
-              </AppPressable>
-            );
-          })}
+        <AppView row className="flex-wrap gap-2">
+          {VIEWS.map((v) => (
+            <ChoiceChip
+              key={v.value}
+              size="sm"
+              label={v.label}
+              selected={view === v.value}
+              onPress={() => setView(v.value)}
+            />
+          ))}
         </AppView>
 
         {view === 'all' ? (
           <>
-            {walletQuery.isLoading ? <AppSpinner /> : null}
+            {walletQuery.isLoading ? <SkeletonCardList count={4} /> : null}
             {walletQuery.isError ? (
-              <AppText className="text-muted">Could not load wallet. Pull to retry.</AppText>
+              <EmptyState
+                icon="exclamationmark.circle.fill"
+                title="Could not load wallet"
+                description="Pull down to refresh or tap retry."
+                actionLabel={t('common.retry')}
+                onAction={() => void walletQuery.refetch()}
+              />
             ) : null}
             {wallet && transactions.length === 0 ? (
-              <AppView className="items-center gap-2 py-8">
-                <Icon name="banknote" size={30} tone="icon-subtle" />
-                <AppText className="text-center text-[13px] text-muted">
-                  No transactions yet
-                </AppText>
-              </AppView>
+              <EmptyState
+                icon="banknote"
+                title="No transactions yet"
+                description="Trip earnings, cash adjustments, incentives and bank payouts will show up here."
+              />
             ) : null}
             {transactions.map((txn) => (
-              <TransactionRow key={txn.id} txn={txn} />
+              <TransactionRow
+                key={txn.id}
+                txn={txn}
+                onPressOrder={(orderId) =>
+                  router.push({ pathname: '/trip-details', params: { id: orderId } })
+                }
+              />
             ))}
           </>
         ) : (
@@ -349,7 +636,12 @@ export function WalletContent() {
             loading={payouts.isPending}
             error={payouts.isError}
             onRetry={() => void payouts.refetch()}
-            emptyText={view === 'pending' ? 'No pending transfers' : 'No payouts yet'}
+            emptyTitle={view === 'pending' ? 'No pending transfers' : 'No payouts yet'}
+            emptyDescription={
+              view === 'pending'
+                ? 'Active bank withdrawal requests will appear here until settled.'
+                : 'Completed bank transfers from your wallet will appear here.'
+            }
           />
         )}
       </AppView>
@@ -364,15 +656,28 @@ export function WalletContent() {
         }}
         onDismiss={() => setFilterOpen(false)}
       />
+
+      {withdrawOpen && wallet ? (
+        <WithdrawAmountSheet
+          visible
+          balance={wallet.balance}
+          minimumAmount={!isFleet ? (limits?.minimumAmount ?? null) : null}
+          bankSummary={bankSummary}
+          submitting={payout.isPending}
+          onConfirm={handleConfirmWithdraw}
+          onClose={() => setWithdrawOpen(false)}
+        />
+      ) : null}
     </AppScrollView>
   );
 }
 
 export function DriverWalletScreen() {
+  const { t } = useTranslation();
   const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
   return (
     <SetupScreenLayout
-      title="Wallet"
+      title={t('wallet.title')}
       subtitle={isOwner ? "Your fleet's earnings and payouts" : 'Earnings, incentives and payouts'}
     >
       <WalletContent />

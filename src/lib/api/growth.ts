@@ -11,14 +11,14 @@ export interface RewardOffer {
 }
 
 export interface ReferralReward {
-  /** What the friend signs up as, e.g. "Bike captain". */
+  /** What the friend signs up as, e.g. "Per friend". */
   label: string;
   amount: number;
 }
 
 export interface Referral {
   name: string;
-  /** e.g. SIGNED_UP, ONBOARDED, REWARDED. */
+  /** e.g. SIGNED_UP, ONBOARDED, REWARDED, EXPIRED. */
   status: string;
   rewardAmount: number;
   createdAt: string;
@@ -26,17 +26,21 @@ export interface Referral {
 
 export interface ReferralInfo {
   code: string;
+  shareLink: string | null;
   shareMessage: string;
   totalEarned: number;
   rewards: ReferralReward[];
   referrals: Referral[];
 }
 
-/** `available: false` while the backend has no such endpoint yet. */
+/** `available: false` while the backend has the feature switched off or not yet enabled. */
 export type Maybe<T> = { available: true; data: T } | { available: false };
 
-function isMissingEndpoint(error: unknown): boolean {
-  return error instanceof ApiError && [404, 405, 501].includes(error.status ?? 0);
+function isUnavailableEndpoint(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    ([404, 405, 501].includes(error.status ?? 0) || error.code === 'REFERRAL_NOT_AVAILABLE')
+  );
 }
 
 export const growthApi = {
@@ -55,12 +59,12 @@ export const growthApi = {
         })),
       };
     } catch (error) {
-      if (isMissingEndpoint(error)) return { available: false };
+      if (isUnavailableEndpoint(error)) return { available: false };
       throw error;
     }
   },
 
-  /** GET /partner/referral: answers 501 REFERRAL_NOT_AVAILABLE while referrals are switched off. */
+  /** GET /partner/referral: answers 501 REFERRAL_NOT_AVAILABLE while driver referrals are switched off. */
   getReferral: async (signal?: AbortSignal): Promise<Maybe<ReferralInfo>> => {
     try {
       const res = await request<any>({ url: '/partner/referral', signal });
@@ -68,6 +72,10 @@ export const growthApi = {
         available: true,
         data: {
           code: res.code,
+          shareLink:
+            typeof res.share_link === 'string' && res.share_link.trim().length > 0
+              ? res.share_link.trim()
+              : null,
           shareMessage: res.share_message ?? '',
           totalEarned: Number(res.total_earned) || 0,
           rewards: (res.rewards ?? []).map((r: any) => ({
@@ -83,7 +91,7 @@ export const growthApi = {
         },
       };
     } catch (error) {
-      if (isMissingEndpoint(error)) return { available: false };
+      if (isUnavailableEndpoint(error)) return { available: false };
       throw error;
     }
   },

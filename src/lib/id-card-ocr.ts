@@ -30,7 +30,7 @@ const lettersOnly = (text: string) => text.replace(/[012586]/g, (c) => AS_LETTER
 export function parsePanText(lines: readonly string[]): string | null {
   const text = lines.join('\n').toUpperCase();
   const found: string[] = [];
-  for (const match of text.matchAll(/\b([A-Z0-9]{5})([A-Z0-9]{4})([A-Z0-9])\b/g)) {
+  for (const match of text.matchAll(/\b([A-Z0-9]{5})\s?([A-Z0-9]{4})\s?([A-Z0-9])\b/g)) {
     const pan = lettersOnly(match[1]) + digitsOnly(match[2]) + lettersOnly(match[3]);
     if (/^[A-Z]{3}[ABCFGHLJPT][A-Z][0-9]{4}[A-Z]$/.test(pan)) found.push(pan);
   }
@@ -60,6 +60,7 @@ const P = [
   [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
   [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
 ];
+
 export function isValidAadhaar(digits: string): boolean {
   if (!/^[2-9]\d{11}$/.test(digits)) return false;
   let c = 0;
@@ -77,21 +78,32 @@ export interface AadhaarRead {
   number: string | null;
   /** The card shows only the last four digits (a masked Aadhaar): the driver types the rest. */
   masked: boolean;
+  /** Last 4 digits when a masked Aadhaar (`XXXX XXXX 1234`) is clearly readable. */
+  maskedLast4: string | null;
 }
 
 /**
- * Aadhaar: 12 digits printed in groups of four. A 16-digit Virtual ID (4 groups) is skipped, and so
- * is anything that fails the check digit.
+ * Aadhaar: 12 digits printed in groups of four, or masked `XXXX XXXX 1234`.
+ * A 16-digit Virtual ID (4 groups) is skipped, and so is anything that fails the Verhoeff checksum.
  */
 export function parseAadhaarText(lines: readonly string[]): AadhaarRead {
   const text = lines.join('\n').toUpperCase();
   for (const match of text.matchAll(
-    /(?<![0-9A-Z])([0-9ODQILZSBG]{4})[ \t]?([0-9ODQILZSBG]{4})[ \t]?([0-9ODQILZSBG]{4})(?![ \t]?[0-9])/g,
+    /(?<![0-9A-Z])([0-9ODQILZSBG]{4})[ \t-]?([0-9ODQILZSBG]{4})[ \t-]?([0-9ODQILZSBG]{4})(?![ \t-]?[0-9])/g,
   )) {
     const digits = digitsOnly(match[1] + match[2] + match[3]);
-    if (isValidAadhaar(digits)) return { number: digits, masked: false };
+    if (isValidAadhaar(digits)) return { number: digits, masked: false, maskedLast4: null };
   }
-  return { number: null, masked: /X{4}[ \t]?X{4}[ \t]?\d{4}/.test(text) };
+  const maskedMatch = /[X*×]{4}[ \t-]?[X*×]{4}[ \t-]?([0-9ODQILZSBG]{4})(?![ \t-]?[0-9])/.exec(
+    text,
+  );
+  if (maskedMatch) {
+    const last4 = digitsOnly(maskedMatch[1]);
+    if (/^\d{4}$/.test(last4)) {
+      return { number: null, masked: true, maskedLast4: last4 };
+    }
+  }
+  return { number: null, masked: false, maskedLast4: null };
 }
 
 export async function readPanPhoto(uri: string): Promise<string | null | undefined> {

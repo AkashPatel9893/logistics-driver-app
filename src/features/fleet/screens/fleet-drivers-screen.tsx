@@ -11,8 +11,10 @@ import {
   AppText,
   AppView,
   Button,
+  EmptyState,
   FocusAwareStatusBar,
-  LiquidGlassBackButton,
+  ScreenHeader,
+  SectionLabel,
 } from '@/components/ui';
 import {
   useApproveLinkRequest,
@@ -29,6 +31,7 @@ import { getErrorMessage } from '@/lib/api/api-error';
 import type { FleetMemberResponse, LinkRequestResponse } from '@/lib/api/fleet';
 import { goBack } from '@/lib/go-back';
 
+import { AddFleetVehicleSheet } from '../components/add-fleet-vehicle-sheet';
 import { DriverOptionsSheet, type DriverOption } from '../components/driver-options-sheet';
 import { FleetMemberCard } from '../components/fleet-member-card';
 import { shareFleetInvite } from '../share-invite';
@@ -50,6 +53,7 @@ export function FleetDriversScreen() {
   const remove = useRemoveFleetDriver();
   const { refreshing, refresh } = usePullToRefresh();
   const [assigning, setAssigning] = useState<AssignTarget | null>(null);
+  const [addVehicleOpen, setAddVehicleOpen] = useState(false);
 
   // The owner appears on the vehicle they drive, not in this list.
   const members = (drivers.data ?? []).filter((member) => !member.is_owner_self);
@@ -70,7 +74,7 @@ export function FleetDriversScreen() {
     }
     Alert.alert('Add a vehicle first', `Your fleet has no vehicle for ${driver.name} yet.`, [
       { text: 'Not now', style: 'cancel' },
-      { text: 'Add vehicle', onPress: () => router.push('/setup-vehicle') },
+      { text: 'Add vehicle', onPress: () => setAddVehicleOpen(true) },
     ]);
   };
 
@@ -149,25 +153,20 @@ export function FleetDriversScreen() {
   return (
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
+      <ScreenHeader title="Drivers" variant="surface" onBack={() => goBack(router)} />
       <AppScrollView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        contentContainerClassName="gap-4 px-5 pb-20"
+        contentContainerClassName="gap-4 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 20 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh(reload)} />
         }
       >
-        <AppView row className="min-h-[44px] items-center justify-between">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-          <AppText className="text-[20px] font-black text-foreground">Drivers</AppText>
-          <AppView className="w-10" />
-        </AppView>
-
         {drivers.isLoading || requests.isLoading ? <AppSpinner /> : null}
 
         {failure ? (
-          <AppView className="items-center gap-3 rounded-3xl border border-border bg-card p-5">
-            <AppText className="text-center text-[13px] text-muted">
+          <AppView className="items-center gap-3 rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
+            <AppText className="text-center text-label-sm text-muted">
               {getErrorMessage(failure)}
             </AppText>
             <Button variant="outline" size="sm" label="Try again" onPress={() => void reload()} />
@@ -176,9 +175,7 @@ export function FleetDriversScreen() {
 
         {pending.length > 0 ? (
           <AppView className="gap-3">
-            <AppText className="px-1 text-[18px] font-extrabold text-foreground">
-              Requests to join
-            </AppText>
+            <SectionLabel className="mb-0 px-1">Requests to join</SectionLabel>
             {pending.map((request) => (
               <JoinRequestCard
                 key={request.request_id}
@@ -210,15 +207,11 @@ export function FleetDriversScreen() {
         ))}
 
         {drivers.isSuccess && members.length === 0 && pending.length === 0 ? (
-          <AppView className="rounded-3xl border border-dashed border-border bg-card p-6">
-            <AppText className="text-center text-[15px] font-bold text-foreground">
-              No drivers yet
-            </AppText>
-            <AppText className="mt-1 text-center text-[13px] leading-5 text-muted">
-              Add a driver from one of your vehicles. A driver who already uses Ryno asks to join
-              from their own app, and the request shows here.
-            </AppText>
-          </AppView>
+          <EmptyState
+            icon="person.2.fill"
+            title="No drivers yet"
+            description="Add a driver from one of your vehicles. A driver who already uses Ryno asks to join from their own app, and the request shows here."
+          />
         ) : null}
 
         <DriverOptionsSheet
@@ -227,6 +220,13 @@ export function FleetDriversScreen() {
           options={vehicleOptions}
           busy={assign.isPending}
           onClose={() => setAssigning(null)}
+        />
+        <AddFleetVehicleSheet
+          visible={addVehicleOpen}
+          onClose={() => setAddVehicleOpen(false)}
+          onAdded={(created) =>
+            router.push({ pathname: '/vehicle-details' as any, params: { vehicleId: created.id } })
+          }
         />
       </AppScrollView>
     </AppView>

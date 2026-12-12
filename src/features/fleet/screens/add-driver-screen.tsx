@@ -11,7 +11,7 @@ import {
   Button,
   FocusAwareStatusBar,
   Icon,
-  LiquidGlassBackButton,
+  ScreenHeader,
   TextField,
 } from '@/components/ui';
 import {
@@ -158,25 +158,16 @@ export function AddDriverScreen() {
   return (
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
+      <ScreenHeader
+        title="Add driver"
+        subtitle="Pick someone in your fleet or invite a new driver"
+        variant="surface"
+        onBack={() => goBack(router)}
+      />
       <AppKeyboardAwareScrollView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        contentContainerClassName="px-6 pb-16"
+        contentContainerClassName="px-6 pt-5"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 28 }}
       >
-        {/* Back button */}
-        <AppView className="mb-3 min-h-[44px] justify-center">
-          <LiquidGlassBackButton onPress={() => goBack(router)} />
-        </AppView>
-
-        {/* Header */}
-        <AppView className="mb-6">
-          <AppText className="text-[28px] font-black leading-tight tracking-tight text-foreground">
-            Add driver
-          </AppText>
-          <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
-            Pick someone already in your fleet, or invite a new driver by name and mobile number.
-          </AppText>
-        </AppView>
-
         <FleetDriverPicker
           drivers={joinedDrivers(members).filter((m) => m.vehicle?.id !== vehicleId)}
           disabled={assignDriverMutation.isPending}
@@ -205,7 +196,7 @@ export function AddDriverScreen() {
             placeholder="Enter driver's full name"
             autoCapitalize="words"
             leading={<Icon name="person" size={20} tone="icon-subtle" />}
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
           {/* Phone number */}
@@ -218,12 +209,12 @@ export function AddDriverScreen() {
             placeholder="Enter 10-digit mobile number"
             keyboardType="phone-pad"
             leading={
-              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+              <AppText className="text-label-md font-bold text-foreground-secondary">+91</AppText>
             }
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-label-md"
           />
 
-          <AppText className="text-[13px] leading-5 text-muted">
+          <AppText className="text-paragraph-sm text-muted">
             The driver signs in to the Ryno Partner app with this number and adds their own licence,
             date of birth and Aadhaar. They can start once the Ryno team approves them.
           </AppText>
@@ -244,7 +235,7 @@ export function AddDriverScreen() {
             disabled={!isValid || assignDriverMutation.isPending}
             loading={assignDriverMutation.isPending}
             size="lg"
-            textClassName="font-extrabold text-base"
+            textClassName="font-extrabold text-label-md"
           />
         </AppView>
       </AppKeyboardAwareScrollView>

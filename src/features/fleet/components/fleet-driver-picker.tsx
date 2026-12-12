@@ -13,7 +13,7 @@ export function FleetDriverPicker({ drivers, disabled, onPick }: FleetDriverPick
 
   return (
     <AppView className="mb-6 gap-2.5">
-      <AppText className="text-[15px] font-bold text-foreground">Already in your fleet</AppText>
+      <AppText className="text-label-md font-bold text-foreground">Already in your fleet</AppText>
       {drivers.map((driver) => (
         <AppPressable
           key={driver.id}
@@ -21,18 +21,18 @@ export function FleetDriverPicker({ drivers, disabled, onPick }: FleetDriverPick
           disabled={disabled}
           pressScale={0.98}
           accessibilityRole="button"
-          className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-4"
+          className="flex-row items-center justify-between rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
         >
           <AppView className="flex-1">
-            <AppText className="text-[14px] font-bold text-foreground">{driver.name}</AppText>
-            <AppText className="text-[12px] text-muted">
+            <AppText className="text-label-sm font-bold text-foreground">{driver.name}</AppText>
+            <AppText className="text-label-xs text-muted">
               {driver.vehicle ? `On ${driver.vehicle.registration_number}` : 'No vehicle'}
             </AppText>
           </AppView>
-          <AppText className="text-[13px] font-bold text-brand">Assign</AppText>
+          <AppText className="text-label-sm font-bold text-brand">Assign</AppText>
         </AppPressable>
       ))}
-      <AppText className="mt-2 text-[15px] font-bold text-foreground">Or add someone new</AppText>
+      <AppText className="mt-2 text-label-md font-bold text-foreground">Or add someone new</AppText>
     </AppView>
   );
 }

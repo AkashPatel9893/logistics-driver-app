@@ -42,19 +42,11 @@ export function normalizePhoneInput(text: string): string {
 
 /** "₹1,250" / "₹126.70" / "−₹120" — whole rupees plain, otherwise always two decimals. */
 export function formatRupees(amount: number): string {
-  const sign = amount < 0 ? '−' : '';
+  // Word joiner (U+2060) keeps "−" and "₹" on one line when the text wraps.
+  const sign = amount < 0 ? '−\u2060' : '';
   const value = Math.abs(amount);
   const formatter = Number.isInteger(Math.round(value * 100) / 100) ? RUPEES : RUPEES_WITH_PAISE;
   return `${sign}₹${formatter.format(value)}`;
-}
-
-/**
- * The driver's take when the backend has computed it; otherwise the trip fare,
- * labelled as the fare so it is never mistaken for earnings.
- */
-/** One figure: what the driver earns with any customer tip added in, or the fare until it is known. */
-export function formatEarning(earning: number | null, fare: number, tip = 0): string {
-  return earning !== null ? formatRupees(earning + tip) : `Fare ${formatRupees(fare)}`;
 }
 
 /** "1h 25m" / "12 min". */

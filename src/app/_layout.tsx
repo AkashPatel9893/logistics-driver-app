@@ -2,6 +2,14 @@ import '@/global.css';
 // Registers the background location task before anything else runs.
 import '@/lib/background-location';
 
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { Stack, ThemeProvider } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -9,17 +17,21 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ResponsiveColumn } from '@/components/layout/responsive';
 import { LocationPermissionGate } from '@/components/location-permission-gate';
 import { AppAlertHost, useThemeConfig } from '@/components/ui';
 import { hydrateAuth, refreshOnboardingStatus } from '@/features/auth/use-auth-store';
 import { loadSelectedTheme } from '@/hooks/use-selected-theme';
 import { useStackAnimation } from '@/hooks/use-stack-animation';
+import { useThemeColor } from '@/hooks/use-theme-color';
 import { APIProvider } from '@/lib/api';
+import { loadSelectedLanguage } from '@/lib/i18n';
 import { hideSplashUnlessHeld } from '@/lib/splash';
 
 export { ErrorBoundary } from 'expo-router';
 
 loadSelectedTheme();
+loadSelectedLanguage();
 hydrateAuth();
 
 /** Re-reads the onboarding status (one light request) on launch and on return to the app. */
@@ -50,25 +62,53 @@ function Providers({ children }: { children: ReactNode }) {
   );
 }
 
+/** Map screens keep the map edge to edge on tablets and open foldables; every other route is centred. */
+const FULL_WIDTH_ROUTES: ReadonlySet<string> = new Set(['active-delivery']);
+
 export default function RootLayout() {
   const animation = useStackAnimation();
+  const backgroundColor = useThemeColor('background');
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+  });
 
   // Tab screens mount a commit after this layout, so wait a moment: Home can then ask to keep the
   // splash up while its profile loads (holdSplash) before this hides it.
   useEffect(() => {
+    if (!fontsLoaded) return;
     const timer = setTimeout(hideSplashUnlessHeld, 400);
     return () => clearTimeout(timer);
-  }, []);
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) return null;
 
   return (
     <Providers>
-      <Stack screenOptions={{ headerShown: false, animation }}>
+      <Stack
+        screenOptions={{ headerShown: false, animation }}
+        screenLayout={({ route, children }) =>
+          FULL_WIDTH_ROUTES.has(route.name) ? (
+            <>{children}</>
+          ) : (
+            <ResponsiveColumn backgroundColor={backgroundColor}>{children}</ResponsiveColumn>
+          )
+        }
+      >
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="support" />
+        <Stack.Screen name="support-chat" />
         <Stack.Screen name="support-tickets" />
         <Stack.Screen name="earnings" />
+        <Stack.Screen name="rate-card" />
+        <Stack.Screen name="daily-check" />
+        <Stack.Screen name="delete-account" />
+        <Stack.Screen name="partner-agreement" />
         <Stack.Screen name="incentives" />
         <Stack.Screen name="rewards" />
         <Stack.Screen name="refer" />

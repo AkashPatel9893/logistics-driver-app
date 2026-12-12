@@ -1,8 +1,7 @@
 import { useCanGoBack, useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, AppView, FocusAwareStatusBar, LiquidGlassBackButton } from '@/components/ui';
+import { AppView, FocusAwareStatusBar, ScreenHeader } from '@/components/ui';
 import { goBack } from '@/lib/go-back';
 
 export interface SetupScreenLayoutProps {
@@ -13,29 +12,22 @@ export interface SetupScreenLayoutProps {
   right?: ReactNode;
 }
 
-/** Header + body shell shared by the driver's form screens. */
+/** Header + body shell shared by all Driver & Fleet form/detail screens (delegates to ScreenHeader). */
 export function SetupScreenLayout({ title, subtitle, children, right }: SetupScreenLayoutProps) {
   const router = useRouter();
   // No back button when this is the first screen (e.g. Documents for a driver awaiting approval).
   const canGoBack = useCanGoBack();
-  const insets = useSafeAreaInsets();
 
   return (
     <AppView className="flex-1 bg-background">
       <FocusAwareStatusBar />
-      <AppView
-        style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-        className="border-b border-border/80 bg-surface px-5 pb-3.5 shadow-sm"
-      >
-        <AppView row className="min-h-[44px] items-center gap-3">
-          {canGoBack ? <LiquidGlassBackButton onPress={() => goBack(router)} /> : null}
-          <AppView className="flex-1">
-            <AppText className="text-[20px] font-black text-foreground">{title}</AppText>
-            <AppText className="text-[12px] text-muted">{subtitle}</AppText>
-          </AppView>
-          {right}
-        </AppView>
-      </AppView>
+      <ScreenHeader
+        title={title}
+        subtitle={subtitle}
+        variant="surface"
+        onBack={canGoBack ? () => goBack(router) : undefined}
+        right={right}
+      />
       {children}
     </AppView>
   );

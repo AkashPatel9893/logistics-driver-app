@@ -37,6 +37,8 @@ export interface UpdateProfileInput {
   ageConfirmed?: boolean;
   /** MALE / FEMALE / OTHER. The backend clears it on a save without it, so always send it. */
   gender?: 'MALE' | 'FEMALE' | 'OTHER';
+  /** Optional partner referral code sent during POST /partner/onboarding/start. */
+  referralCode?: string;
 }
 
 export interface LanguageOption {
@@ -139,7 +141,7 @@ export interface VehicleDetails {
   submittedAt: string;
 }
 
-export type FuelType = 'PETROL' | 'DIESEL' | 'CNG' | 'ELECTRIC';
+export type FuelType = 'PETROL' | 'DIESEL' | 'CNG' | 'ELECTRIC' | 'LPG' | 'HYBRID';
 
 /** Who owns a vehicle the driver does not own. */
 export interface VehicleOwnerInput {
@@ -167,6 +169,8 @@ export interface VehicleInput {
   pucExpiry: string | null;
   /** Someone else owns the vehicle; they confirm with a NOC and an OTP afterwards. */
   owner?: VehicleOwnerInput;
+  /** Verified Easebuzz RC lookup ID (POST /partner/vehicles/rc-lookup). */
+  rcLookupId?: string | null;
 }
 
 export interface KycDetails {
@@ -210,6 +214,10 @@ export interface OnboardingState {
 export type SetupStep = 'vehicle' | 'kyc' | 'bank';
 
 export interface DocumentAlert {
+  documentId?: string | null;
+  scope?: 'DRIVER' | 'VEHICLE' | null;
+  vehicleId?: string | null;
+  vehicleRegistration?: string | null;
   documentType: string;
   /** Message from the backend when it sends one. */
   message: string | null;
@@ -218,13 +226,37 @@ export interface DocumentAlert {
   expired: boolean;
 }
 
+export interface FleetMembership {
+  fleetCompanyId: string;
+  companyName: string;
+  status: string;
+  joinedAt: string | null;
+}
+
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
+
+export interface DriverPerformance {
+  window: number;
+  recentResults: string[];
+  completedCount: number;
+  cancelledCount: number;
+  missedOfferCount: number;
+  acceptanceRate: number | null;
+  cancellationRate: number | null;
+  offerWindowDays: number | null;
+}
 
 export interface DriverProfile {
   id: string;
+  /** Backend partner number (e.g. DRV-...), shown on ID card & profile. */
+  driverNumber?: string | null;
   name: string;
   phone: string | null;
   email: string;
+  emailVerified?: boolean;
+  accountStatus?: string | null;
+  complianceStatus?: string | null;
+  performance?: DriverPerformance | null;
   city: string | null;
   dob: string | null;
   gender: Gender | null;
@@ -232,6 +264,10 @@ export interface DriverProfile {
   lockedFields: string[];
   /** When they joined Ryno; null while the profile response has no date. */
   joinedAt: string | null;
+  /** Remote signed URL of the driver's profile selfie when available. */
+  selfieUrl?: string | null;
+  /** Active fleet company membership returned by /partner/profile, if any. */
+  fleetMembership?: FleetMembership | null;
   /** Null until the first customer rating. */
   rating: number | null;
   ratingCount: number;
@@ -283,25 +319,14 @@ export interface JobOffer {
   isPriority: boolean;
   /** Tip the customer has added so far (can grow while the offer is open); 0 when none. */
   tipAmount: number;
-}
-
-/** What the final amount is made of; sent once, when the final drop's code is verified. */
-export interface CollectionBreakdown {
-  fare: number;
-  waitingCharge: number;
-  otherCharges: number;
-  discount: number;
-  tax: number;
-  /** Customer tip included in the total (0 when none). */
-  tip: number;
-  total: number;
-  /** Every final component in order (night charge, surge, tip, ...); empty without a quote. */
-  lines: { type: string; description: string; amount: number }[];
+  /** Cash/UPI amount to collect if COD; null when not sent on the offer. */
+  amountToCollect?: number | null;
+  /** Pre-acceptance privacy area labels (locality/neighbourhood only). */
+  pickupAreaLabel?: string | null;
+  dropAreaLabel?: string | null;
 }
 
 export interface JobPayment {
-  /** Present after verify-code on the final drop; absent on a fresh app start (the backend sends it once). */
-  breakdown?: CollectionBreakdown;
   mode: PaymentMode;
   timing: PaymentTiming;
   amount: number;
@@ -311,13 +336,21 @@ export interface JobPayment {
   collectedAt: string | null;
   /** How the customer said they'd pay at booking. A preference: cash and the UPI QR both work. */
   chosenMethod: ChosenPaymentMethod;
+  /** Pending payment channel when status is pending, e.g. 'upi_qr' | 'cash'. */
+  pendingVia?: string | null;
+  /** ISO expiry timestamp for the active UPI QR, if present. */
+  qrExpiresAt?: string | null;
+  /** True once backend finalized `order.final_amount` (which already includes tips). */
+  hasFinalAmount?: boolean;
 }
 
-export type ChosenPaymentMethod = 'CASH' | 'UPI';
+export type ChosenPaymentMethod = 'CASH' | 'UPI' | 'NONE';
 
 /** An order this driver accepted — the driver-side view of the customer's Order. */
 export interface DriverJob {
   id: string;
+  /** Backend trip UUID (`trip_id`), required for POST /payments/cash-collections and WS /ws/trips/{tripId}. */
+  tripId?: string | null;
   number: string;
   status: OrderStatus;
   acceptedAt: string | null;
@@ -347,13 +380,20 @@ export interface DriverJob {
   tipTotal: number;
   stops?: JobStop[];
   currentStopId?: string | null;
+  /** Goods / items summary declared by the customer, if any. */
+  items?: {
+    goodsTypeName?: string | null;
+    declaredWeightKg?: number | null;
+    description?: string | null;
+    notes?: string | null;
+  } | null;
 }
 
 export interface JobStop {
   stopId: string;
   sequenceNumber: number;
-  stopType: 'PICKUP' | 'DROP';
-  status: 'PENDING' | 'ARRIVED' | 'COMPLETED' | 'FAILED';
+  stopType: 'PICKUP' | 'WAYPOINT' | 'DROP';
+  status: 'PENDING' | 'ARRIVED' | 'IN_SERVICE' | 'CODE_VERIFIED' | 'COMPLETED' | 'FAILED';
   label: string;
   addressLine1?: string | null;
   addressLine2?: string | null;
@@ -365,6 +405,9 @@ export interface JobStop {
   arrivedAt?: string | null;
   /** When free waiting ends at this stop (from the order's plan). */
   freeWaitingUntil?: string | null;
+  /** Shared loading/unloading pool totals when provided by the backend. */
+  freeWaitingMinutesTotal?: number | null;
+  freeWaitingMinutesUsed?: number | null;
   /** Charge per minute once free waiting is over, in rupees. */
   waitingRatePerMinute?: number | null;
   completedAt?: string | null;
@@ -382,11 +425,11 @@ export interface ChatMessage {
   sender: 'driver' | 'customer';
   text: string;
   createdAt: string | null;
-  readAt: string | null;
 }
 
 /** A UPI collect QR for one order. `upiUri` is what the QR encodes. */
 export interface PaymentQr {
+  paymentId?: string | null;
   upiUri: string;
   payeeVpa: string;
   payeeName: string;
@@ -405,6 +448,8 @@ export interface DriverTransaction {
   title: string;
   /** Positive = credited to the wallet, negative = debited. */
   amount: number;
+  /** Running wallet balance right after this ledger entry, if returned by backend. */
+  balanceAfter?: number | null;
   createdAt: string;
   orderNumber: string | null;
   orderId: string | null;
@@ -431,6 +476,8 @@ export interface EarningsSummary {
   totalEarnings: number;
   tripEarnings: number;
   incentives: number;
+  /** Referral bonus credits included in `totalEarnings` (0 when none). */
+  referralEarnings?: number;
   cashCollected: number;
   paidToFleet: number;
   /** Part of the total from priority bookings, and from customer tips (no commission on tips). */
@@ -493,5 +540,110 @@ export interface TripOutcome {
 export interface SupportInfo {
   phone: string;
   email: string;
-  faqs: { id: string; question: string; answer: string }[];
+  /** WhatsApp number for partner care, or '' when not set. */
+  whatsapp: string;
+  /** Help articles page, or '' when not set. */
+  faqUrl: string;
+}
+
+export interface ContentPage {
+  key: string;
+  title: string;
+  body: string;
+  version: string | null;
+  updatedAt: string | null;
+}
+
+// ─── Account Deletion ───────────────────────────────────────────────────────
+
+export type DeletionBlockerCode =
+  | 'DRIVER_ON_TRIP'
+  | 'DRIVER_ONLINE'
+  | 'PAYOUT_IN_FLIGHT'
+  | 'RIDER_WALLET_NEGATIVE'
+  | 'RIDER_WALLET_WITHDRAW_FIRST'
+  | 'LINKED_DRIVERS_EXIST'
+  | 'FLEET_HAS_DRIVERS'
+  | 'FLEET_HAS_VEHICLES'
+  | 'FLEET_WALLET_NOT_ZERO'
+  | string;
+
+export interface DeletionBlocker {
+  code: DeletionBlockerCode;
+  message: string;
+  details: Record<string, unknown> | null;
+}
+
+export interface DeletionStatus {
+  canDelete: boolean;
+  blockers: DeletionBlocker[];
+  walletBalance: number | null;
+  walletAckRequired: boolean;
+  gracePeriodDays: number | null;
+}
+
+// ─── Rate Card & Daily Check ────────────────────────────────────────────────
+
+export interface RateCardVehicleRate {
+  vehicleTypeCode: string;
+  vehicleTypeName: string;
+  baseFare: number;
+  baseDistanceKm: number;
+  perKmRate: number;
+  perMinuteRate?: number | null;
+  minimumFare: number;
+  freeWaitingMinutes: number;
+  waitingRatePerMinute: number;
+  commissionPercent: number | null;
+  nightMultiplier: number | null;
+  priorityFee: number | null;
+  gstPercent?: number | null;
+  handlingFee?: number | null;
+}
+
+export interface RateCard {
+  marketCode: string | null;
+  cityName: string | null;
+  currency: string;
+  rates: RateCardVehicleRate[];
+}
+
+export interface DailyCheckInput {
+  vehicleClean: boolean;
+  lightsWorking: boolean;
+  tyresOk: boolean;
+  documentsCarried: boolean;
+  photoUrl?: string | null;
+  notes?: string | null;
+}
+
+export interface DailyCheckResult {
+  id: string;
+  passed: boolean;
+  checkedAt: string;
+  validUntil: string | null;
+}
+
+// ─── Fleet Setup Status ─────────────────────────────────────────────────────
+
+export interface FleetSetupStatus {
+  companyComplete: boolean;
+  hasVehicle: boolean;
+  hasApprovedVehicle: boolean;
+  hasDriver: boolean;
+  bankComplete: boolean;
+  bankVerified: boolean;
+  ready: boolean;
+  missingSteps: string[];
+}
+
+// ─── Safety Incident ────────────────────────────────────────────────────────
+
+export interface SafetyIncident {
+  id: string;
+  status: string;
+  orderId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  note: string | null;
 }

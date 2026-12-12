@@ -6,29 +6,23 @@ import type { FleetVehicle } from '../types';
 export interface FleetVehicleCardProps {
   vehicle: FleetVehicle;
   onPress?: () => void;
-  onEdit?: () => void;
   className?: string;
 }
 
-export function FleetVehicleCard({
-  vehicle,
-  onPress,
-  onEdit,
-  className = '',
-}: FleetVehicleCardProps) {
+export function FleetVehicleCard({ vehicle, onPress, className = '' }: FleetVehicleCardProps) {
   const driverName = vehicle.driver
     ? `${vehicle.driver.name}${vehicle.driver.isInvited ? ' (invited)' : ''}`
     : 'Unassigned';
 
   return (
     <AppPressable
-      onPress={onPress ?? onEdit}
+      onPress={onPress}
       pressScale={0.98}
-      className={`rounded-[24px] border border-border/80 bg-card p-3.5 shadow-sm active:bg-neutral-100 dark:active:bg-neutral-800 ${className}`}
+      className={`rounded-[24px] border border-divider bg-surface p-3.5 shadow-card-subtle active:bg-surface-muted ${className}`}
     >
       <AppView row className="items-center gap-3">
         {/* Vehicle Thumbnail */}
-        <AppView className="h-20 w-24 items-center justify-center rounded-2xl bg-surface-muted overflow-hidden border border-border/40">
+        <AppView className="h-20 w-24 items-center justify-center overflow-hidden rounded-2xl border border-divider bg-surface-muted">
           <VehicleImage
             imageUrl={vehicle.imageUrl}
             type={vehicle.vehicleTypeCode || vehicle.vehicleTypeName}
@@ -38,36 +32,26 @@ export function FleetVehicleCard({
 
         {/* Vehicle Info */}
         <AppView className="flex-1 justify-center">
-          <AppView row className="items-center justify-between">
-            <AppText className="text-[12px] font-semibold text-muted">
-              {vehicle.vehicleTypeName || 'Mini truck'}
-            </AppText>
-            {onEdit ? (
-              <AppPressable
-                onPress={onEdit}
-                accessibilityRole="button"
-                accessibilityLabel="Edit vehicle"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <AppText className="text-[13px] font-bold text-[#FF5722]">Edit</AppText>
-              </AppPressable>
-            ) : null}
-          </AppView>
+          <AppText className="text-label-xs font-semibold text-muted">
+            {vehicle.vehicleTypeName || 'Mini truck'}
+          </AppText>
 
-          <AppText className="text-[16px] font-black text-foreground">
+          <AppText className="text-label-md font-black text-foreground">
             {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
           </AppText>
 
-          <AppText className="mt-0.5 text-[13px] font-bold text-foreground-secondary">
+          <AppText className="mt-0.5 text-label-sm font-bold text-foreground-secondary">
             Driver: {driverName}
             {vehicle.driver?.isOwnerSelf ? ' (You)' : ''}
           </AppText>
 
           <AppView row className="mt-1 items-center gap-2">
-            <AppText className="text-[12px] font-medium text-muted">{vehicle.plateNumber}</AppText>
-            <AppText className="text-[12px] text-muted">•</AppText>
+            <AppText className="text-label-xs font-medium text-muted">
+              {vehicle.plateNumber}
+            </AppText>
+            <AppText className="text-label-xs text-muted">•</AppText>
             <AppView className="rounded-md bg-surface-muted px-2 py-0.5">
-              <AppText className="text-[11px] font-bold text-foreground">
+              <AppText className="text-label-xs font-bold text-foreground">
                 {vehicle.capacityKg} kg
               </AppText>
             </AppView>

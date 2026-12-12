@@ -1,6 +1,4 @@
-import { Modal } from 'react-native';
-
-import { AppPressable, AppText, AppView, Button, Icon } from '@/components/ui';
+import { AppPressable, AppSheetModal, AppText, AppView, Button, Icon } from '@/components/ui';
 
 export interface DriverChoiceSheetProps {
   visible: boolean;
@@ -22,55 +20,49 @@ export function DriverChoiceSheet({
   onLater,
 }: DriverChoiceSheetProps) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onLater}>
-      <AppView className="flex-1 justify-end bg-black/40">
-        <AppView className="rounded-t-3xl bg-background px-5 pb-8 pt-5">
-          <AppText className="text-[18px] font-extrabold text-foreground">
-            Who will drive this vehicle?
-          </AppText>
-          <AppText className="mb-4 mt-1 text-[13px] text-muted">
-            {vehicleLabel} is saved. A vehicle has one driver at a time.
-          </AppText>
-
-          <AppView className="gap-2.5">
-            <AppPressable
-              onPress={onDriveMyself}
-              disabled={busy}
-              pressScale={0.98}
-              className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-3.5 active:bg-neutral-100 dark:active:bg-neutral-800"
-            >
-              <AppView row className="items-center gap-3">
-                <Icon name="steeringwheel" size={20} tone="brand" />
-                <AppView>
-                  <AppText className="text-[14px] font-bold text-foreground">
-                    {busy ? 'Assigning…' : 'I will drive myself'}
-                  </AppText>
-                  <AppText className="text-[11px] text-muted">Owner self-drive mode</AppText>
-                </AppView>
-              </AppView>
-              <Icon name="chevron.right" size={16} tone="icon-subtle" />
-            </AppPressable>
-
-            <AppPressable
-              onPress={onAddDriver}
-              disabled={busy}
-              pressScale={0.98}
-              className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-3.5 active:bg-neutral-100 dark:active:bg-neutral-800"
-            >
-              <AppView row className="items-center gap-3">
-                <Icon name="person.badge.plus" size={20} tone="foreground" />
-                <AppView>
-                  <AppText className="text-[14px] font-bold text-foreground">Add a driver</AppText>
-                  <AppText className="text-[11px] text-muted">By name and mobile number</AppText>
-                </AppView>
-              </AppView>
-              <Icon name="chevron.right" size={16} tone="icon-subtle" />
-            </AppPressable>
+    <AppSheetModal
+      visible={visible}
+      onClose={onLater}
+      title="Who will drive this vehicle?"
+      subtitle={`${vehicleLabel} is saved. A vehicle has one driver at a time.`}
+    >
+      <AppView className="gap-2.5">
+        <AppPressable
+          onPress={onDriveMyself}
+          disabled={busy}
+          pressScale={0.98}
+          className="flex-row items-center justify-between rounded-2xl border border-divider bg-background p-3.5 active:bg-surface-muted"
+        >
+          <AppView row className="items-center gap-3">
+            <Icon name="steeringwheel" size={20} tone="brand" />
+            <AppView>
+              <AppText className="text-label-sm font-bold text-foreground">
+                {busy ? 'Assigning…' : 'I will drive myself'}
+              </AppText>
+              <AppText className="text-label-xs text-muted">Owner self-drive mode</AppText>
+            </AppView>
           </AppView>
+          <Icon name="chevron.right" size={16} tone="icon-subtle" />
+        </AppPressable>
 
-          <Button variant="outline" label="Later" className="mt-4" onPress={onLater} />
-        </AppView>
+        <AppPressable
+          onPress={onAddDriver}
+          disabled={busy}
+          pressScale={0.98}
+          className="flex-row items-center justify-between rounded-2xl border border-divider bg-background p-3.5 active:bg-surface-muted"
+        >
+          <AppView row className="items-center gap-3">
+            <Icon name="person.badge.plus" size={20} tone="foreground" />
+            <AppView>
+              <AppText className="text-label-sm font-bold text-foreground">Add a driver</AppText>
+              <AppText className="text-label-xs text-muted">By name and mobile number</AppText>
+            </AppView>
+          </AppView>
+          <Icon name="chevron.right" size={16} tone="icon-subtle" />
+        </AppPressable>
       </AppView>
-    </Modal>
+
+      <Button variant="outline" label="Later" className="mt-4" onPress={onLater} />
+    </AppSheetModal>
   );
 }

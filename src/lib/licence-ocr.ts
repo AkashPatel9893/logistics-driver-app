@@ -15,7 +15,7 @@ export interface LicenceDetails {
   validTill: string | null;
 }
 
-const STATE_CODES = new Set(
+export const INDIAN_STATE_CODES = new Set(
   (
     'AN AP AR AS BR CG CH DD DL DN GA GJ HP HR JH JK KA KL LA LD MH ML MN MP MZ NL OD OR PB PY RJ ' +
     'SK TN TR TS UK UA UP WB'
@@ -36,54 +36,106 @@ const DIGIT_LOOKALIKES: Record<string, string> = {
 };
 const toDigits = (text: string) => text.replace(/[ODQILZSBG]/g, (c) => DIGIT_LOOKALIKES[c]);
 
-/** State (2 letters) + RTO (2) + year of issue (4) + serial (7), with any spaces or dashes. */
+const MONTHS: Record<string, string> = {
+  JAN: '01',
+  FEB: '02',
+  MAR: '03',
+  APR: '04',
+  MAY: '05',
+  JUN: '06',
+  JUL: '07',
+  AUG: '08',
+  SEP: '09',
+  OCT: '10',
+  NOV: '11',
+  DEC: '12',
+};
+
+/**
+ * State (2 letters) + RTO (2 digits) + year/series + serial, with any spaces or dashes.
+ * Matches standard 15-char Parivahan DL numbers first, then falls back to valid backend DL formats
+ * (`^[A-Z]{2}[0-9]{2}[A-Z0-9]{7,16}$`) with a realistic issue year.
+ */
 function findNumber(text: string): string | null {
-  // Letters and digits only, one licence-shaped run at a time: lets "KA05 2019 0012345" and
-  // "KA-0520190012345" both match, and tolerates O for 0 in the digit part.
-  const pattern =
+  const maxYear = new Date().getFullYear();
+  const standard =
     /\b([A-Z]{2})[\s-]*([0-9ODQILZSBG]{2})[\s-]*([0-9ODQILZSBG]{4})[\s-]*([0-9ODQILZSBG]{7})\b/g;
-  for (const match of text.matchAll(pattern)) {
+  for (const match of text.matchAll(standard)) {
     const [, state, rto, year, serial] = match;
-    if (!STATE_CODES.has(state)) continue;
+    if (!INDIAN_STATE_CODES.has(state)) continue;
     const issueYear = Number(toDigits(year));
-    if (issueYear < 1950 || issueYear > new Date().getFullYear()) continue;
+    if (issueYear < 1950 || issueYear > maxYear) continue;
     return `${state}${toDigits(rto)}${toDigits(year)}${toDigits(serial)}`;
   }
+
+  // Fallback for state formats with a letter before year (e.g. TN01Z20190012345) or 6-8 digit serial.
+  const broader =
+    /\b([A-Z]{2})[\s-]*([0-9ODQILZSBG]{2})[\s-]*([A-Z]?)[\s-]*((?:19|20)[0-9ODQILZSBG]{2})[\s-]*([0-9ODQILZSBG]{5,9})\b/g;
+  for (const match of text.matchAll(broader)) {
+    const [, state, rto, series, year, serial] = match;
+    if (!INDIAN_STATE_CODES.has(state)) continue;
+    const yr = Number(toDigits(year));
+    if (yr < 1950 || yr > maxYear) continue;
+    const candidate = `${state}${toDigits(rto)}${series}${toDigits(year)}${toDigits(serial)}`;
+    if (/^[A-Z]{2}[0-9]{2}[A-Z0-9]{7,16}$/.test(candidate)) return candidate;
+  }
+
   return null;
 }
 
-interface FoundDate {
+export interface ParsedDate {
   /** DD/MM/YYYY */
   text: string;
   time: number;
   index: number;
 }
 
-function findDates(text: string): FoundDate[] {
-  const dates: FoundDate[] = [];
-  for (const match of text.matchAll(/\b(\d{2})[/.-](\d{2})[/.-]((?:19|20)\d{2})\b/g)) {
-    const [, day, month, year] = match;
-    const time = Date.UTC(Number(year), Number(month) - 1, Number(day));
+export function findDatesInText(text: string): ParsedDate[] {
+  const dates: ParsedDate[] = [];
+  const seen = new Set<string>();
+  const add = (dayStr: string, monthStr: string, yearStr: string, index: number) => {
+    const day = Number(dayStr);
+    const month = Number(monthStr);
+    const year = Number(yearStr);
+    const time = Date.UTC(year, month - 1, day);
     const check = new Date(time);
-    if (check.getUTCDate() !== Number(day) || check.getUTCMonth() !== Number(month) - 1) continue;
-    dates.push({ text: `${day}/${month}/${year}`, time, index: match.index ?? 0 });
+    if (check.getUTCDate() !== day || check.getUTCMonth() !== month - 1) return;
+    const formatted = `${dayStr.padStart(2, '0')}/${monthStr.padStart(2, '0')}/${yearStr}`;
+    const key = `${index}:${formatted}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    dates.push({ text: formatted, time, index });
+  };
+
+  for (const match of text.matchAll(/\b(\d{2})[/.-](\d{2})[/.-]((?:19|20)\d{2})\b/g)) {
+    add(match[1], match[2], match[3], match.index ?? 0);
   }
-  return dates;
+  for (const match of text.matchAll(
+    /\b(\d{1,2})[\s/-]+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s,/-]+((?:19|20)\d{2})\b/g,
+  )) {
+    const month = MONTHS[match[2]];
+    if (month) add(match[1], month, match[3], match.index ?? 0);
+  }
+  for (const match of text.matchAll(/\b((?:19|20)\d{2})[/.-](\d{2})[/.-](\d{2})\b/g)) {
+    add(match[3], match[2], match[1], match.index ?? 0);
+  }
+
+  return dates.sort((a, b) => a.index - b.index);
 }
 
 /** The first date printed within a short distance after a label, if the label is there. */
-function dateAfter(text: string, dates: FoundDate[], label: RegExp): FoundDate | null {
+function dateAfter(text: string, dates: ParsedDate[], label: RegExp): ParsedDate | null {
   const at = label.exec(text);
   if (!at) return null;
   const from = at.index + at[0].length;
-  return dates.find((d) => d.index >= from && d.index - from <= 40) ?? null;
+  return dates.find((d) => d.index >= from && d.index - from <= 45) ?? null;
 }
 
 const YEAR_MS = 365.25 * 24 * 3600 * 1000;
 
 export function parseLicenceText(lines: readonly string[], now = Date.now()): LicenceDetails {
   const text = lines.join('\n').toUpperCase();
-  const dates = findDates(text);
+  const dates = findDatesInText(text);
 
   const labelledDob = dateAfter(
     text,
@@ -101,7 +153,7 @@ export function parseLicenceText(lines: readonly string[], now = Date.now()): Li
   const labelledValid = dateAfter(
     text,
     dates,
-    /\b(?:VALID(?:ITY)?\s*(?:TILL|UPTO|UP\s+TO|UNTIL)?\s*\(?\s*NT\s*\)?|VALID\s*(?:TILL|UPTO|UP\s+TO|UNTIL)|VALIDITY)\b/,
+    /\b(?:VALID(?:ITY)?\s*(?:TILL|UPTO|UP\s+TO|UNTIL)?\s*\(?\s*(?:TR|NT)\s*\)?|VALID\s*(?:TILL|UPTO|UP\s+TO|UNTIL)|VALIDITY)\b/,
   );
   // Otherwise the latest date that isn't the birth date: on a licence that's the validity.
   const validTill =

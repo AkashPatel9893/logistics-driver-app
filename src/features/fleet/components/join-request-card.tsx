@@ -1,6 +1,6 @@
 import { AppText, AppView, Button } from '@/components/ui';
-import { formatPhone } from '@/lib/format';
 import type { LinkRequestResponse } from '@/lib/api/fleet';
+import { formatDayTime, formatPhone } from '@/lib/format';
 
 export interface JoinRequestCardProps {
   request: LinkRequestResponse;
@@ -11,14 +11,23 @@ export interface JoinRequestCardProps {
 
 export function JoinRequestCard({ request, busy, onApprove, onDecline }: JoinRequestCardProps) {
   return (
-    <AppView className="gap-3 rounded-3xl border border-brand/40 bg-card p-4">
+    <AppView className="gap-3 rounded-3xl border border-brand-border bg-surface p-4 shadow-card-subtle">
       <AppView>
-        <AppText className="text-[16px] font-black text-foreground">{request.driver.name}</AppText>
-        <AppText className="mt-0.5 text-[13px] text-muted">
+        <AppView row className="items-start justify-between gap-2">
+          <AppText className="flex-1 text-label-md font-black text-foreground">
+            {request.driver.name}
+          </AppText>
+          {request.created_at ? (
+            <AppText className="text-label-xs font-medium text-muted">
+              {formatDayTime(request.created_at)}
+            </AppText>
+          ) : null}
+        </AppView>
+        <AppText className="mt-0.5 text-label-sm text-muted">
           {formatPhone(request.driver.phone)}
         </AppText>
         {request.note ? (
-          <AppText className="mt-1 text-[13px] text-foreground-secondary">{request.note}</AppText>
+          <AppText className="mt-1 text-label-sm text-foreground-secondary">{request.note}</AppText>
         ) : null}
       </AppView>
       <AppView row className="gap-3">

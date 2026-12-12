@@ -1,42 +1,52 @@
-import { uploadMultipart } from './client';
-import { filePart } from './file-part';
+import { request, uploadMultipart } from './client';
+import { validateLocalUploadFile } from './file-part';
 
-/** What a photo is for — the backend stores and retains each kind differently. */
+/** What a photo is for — aligned with the backend `UploadKind` enum. */
 export type UploadKind =
-  | 'pickup_photo'
-  | 'drop_photo'
-  | 'daily_check'
-  | 'vehicle_rc'
-  | 'vehicle_front'
-  | 'kyc_dl'
-  | 'kyc_aadhaar'
-  | 'bank_cheque';
+  'pickup_photo' | 'drop_photo' | 'pod' | 'daily_check' | 'vehicle_rc' | 'kyc_dl' | 'claim_photo';
 
-/** The backend's names for each kind (POST /uploads takes the upper-case enum). */
-const BACKEND_KIND: Partial<Record<UploadKind, string>> = {
+/** The backend's exact names for `POST /uploads` (`UploadKind` enum). */
+const BACKEND_KIND: Record<UploadKind, string> = {
   pickup_photo: 'PICKUP_PHOTO',
   drop_photo: 'DROP_PHOTO',
+  pod: 'POD',
   daily_check: 'DAILY_CHECK',
   vehicle_rc: 'RC',
   kyc_dl: 'DL',
+  claim_photo: 'CLAIM_PHOTO',
 };
 
 export interface UploadedFile {
   id: string;
+  uploadId: string;
   url: string;
-  kind: UploadKind;
-  createdAt: string;
+  kind: string;
+  sizeBytes: number | null;
 }
 
 export const uploadsApi = {
-  /** Uploads a photo from a local file URI and returns its hosted URL. */
+  /** Uploads a photo from a local file URI and returns its upload_id and hosted URL. */
   uploadPhoto: async (localUri: string, kind: UploadKind): Promise<UploadedFile> => {
-    // Errors propagate: a photo that didn't reach the server is never shown as saved.
-    return await uploadMultipart<UploadedFile>({
+    const { mimeType } = await validateLocalUploadFile(localUri);
+    const res = await uploadMultipart<any>({
       url: '/uploads',
       fileUri: localUri,
-      mimeType: filePart(localUri, kind).type,
-      fields: { kind: BACKEND_KIND[kind] ?? kind },
+      mimeType,
+      fields: { kind: BACKEND_KIND[kind] },
     });
+    const uploadId = String(res?.upload_id ?? res?.id ?? '');
+    return {
+      id: uploadId,
+      uploadId,
+      url: String(res?.url ?? ''),
+      kind: String(res?.kind ?? BACKEND_KIND[kind]),
+      sizeBytes: typeof res?.size_bytes === 'number' ? res.size_bytes : null,
+    };
+  },
+
+  /** Refreshes a signed read URL for a previously uploaded file (`GET /uploads/{upload_id}`). */
+  getSignedUrl: async (uploadId: string, signal?: AbortSignal): Promise<string> => {
+    const res = await request<any>({ url: `/uploads/${uploadId}`, signal });
+    return String(res?.url ?? '');
   },
 };

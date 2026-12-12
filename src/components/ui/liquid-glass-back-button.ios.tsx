@@ -3,6 +3,7 @@ import {
   buttonBorderShape,
   buttonStyle,
   controlSize,
+  frame,
   labelStyle,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
@@ -12,20 +13,18 @@ import type { LiquidGlassBackButtonProps } from './liquid-glass-back-button.type
 
 export type { LiquidGlassBackButtonProps };
 
-// Native SwiftUI tint; zinc-100 / zinc-900 to sit on Liquid Glass in either theme.
-const TINT = { dark: '#F4F4F5', light: '#18181B' } as const;
+const TINT = { dark: '#F4F4F5', light: '#141210' } as const;
 
-/** iOS: native SwiftUI Liquid Glass back button. */
 export function LiquidGlassBackButton({
   onPress,
   accessibilityLabel = 'Back',
-  size = 54,
-  controlSize: controlSizeProp = 'extraLarge',
+  size = 44,
+  controlSize: controlSizeProp = 'large',
 }: LiquidGlassBackButtonProps) {
   const { theme } = useUniwind();
 
   return (
-    <Host matchContents style={{ width: size, height: size }}>
+    <Host alignment="center" style={{ width: size, height: size }}>
       <Button
         label={accessibilityLabel}
         systemImage="chevron.left"
@@ -35,6 +34,7 @@ export function LiquidGlassBackButton({
           labelStyle('iconOnly'),
           buttonBorderShape('circle'),
           tint(theme === 'dark' ? TINT.dark : TINT.light),
+          frame({ width: size, height: size, alignment: 'center' }),
         ]}
         onPress={onPress}
       />

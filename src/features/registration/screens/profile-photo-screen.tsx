@@ -9,6 +9,7 @@ import {
   AppText,
   AppView,
   Icon,
+  RadioIndicator,
   TextField,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/use-auth-store';
@@ -47,7 +48,8 @@ export function ProfilePhotoScreen() {
   // Taken on the selfie screen (round camera frame) and handed back through this store.
   // Fresh from the selfie screen, or the one kept on the phone if the app was closed in between.
   const [draftPhoto] = useState(() => readDraftPhoto('profile.photo'));
-  const photo = useSelfieStore((state) => state.uri) ?? draftPhoto;
+  const localPhoto = useSelfieStore((state) => state.uri) ?? draftPhoto;
+  const displayPhoto = localPhoto ?? current?.frontUrl ?? profile?.selfieUrl ?? null;
   // Null until the driver taps Edit: then the name shown is the one on the profile.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   // The signed-in user already has the name and DOB from Driver details: shown at once, without
@@ -82,8 +84,8 @@ export function ProfilePhotoScreen() {
   const nameLocked = onboardingStatus === 'submitted' || onboardingStatus === 'approved';
   const nameChanged = nameDraft !== null && nameDraft.trim() !== (profile?.name ?? '');
   const genderChanged = Boolean(gender) && genderDraft !== initialGender;
-  const hasChanges = nameChanged || genderChanged || Boolean(photo);
-  const canSave = hasSelfie ? hasChanges : Boolean(photo) && Boolean(gender);
+  const hasChanges = nameChanged || genderChanged || Boolean(localPhoto);
+  const canSave = hasSelfie ? hasChanges : Boolean(localPhoto) && Boolean(gender);
   const LOCKED_MESSAGE =
     "Your name and date of birth can't be changed after your application is submitted. Contact support if they are wrong.";
 
@@ -111,13 +113,13 @@ export function ProfilePhotoScreen() {
         } catch (e) {
           if (!(e instanceof ApiError && e.code === 'PROFILE_LOCKED')) throw e;
           // Locked: only a new photo can still go through; say so instead of failing silently.
-          if (!photo) {
+          if (!localPhoto) {
             setError(LOCKED_MESSAGE);
             return;
           }
         }
       }
-      if (photo) await submit.mutateAsync({ type: 'SELFIE', fileUri: photo });
+      if (localPhoto) await submit.mutateAsync({ type: 'SELFIE', fileUri: localPhoto });
       markSubmitted('profile.');
       // First time: on to the next registration step. An edit goes back to where it came from.
       if (hasSelfie) goBack(router);
@@ -140,7 +142,7 @@ export function ProfilePhotoScreen() {
       }
     >
       <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-10 pt-6">
-        {error ? <AppText className="text-[13px] font-medium text-error">{error}</AppText> : null}
+        {error ? <AppText className="text-label-sm font-medium text-error">{error}</AppText> : null}
 
         <DocumentStatusNote
           state={documentState(current?.status)}
@@ -152,11 +154,15 @@ export function ProfilePhotoScreen() {
             onPress={takeSelfie}
             disabled={saving}
             pressScale={0.96}
-            accessibilityLabel={photo ? 'Retake selfie' : 'Take a selfie'}
+            accessibilityLabel={displayPhoto ? 'Retake selfie' : 'Take a selfie'}
             className="h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-brand-soft bg-surface-muted"
           >
-            {photo ? (
-              <AppImage source={{ uri: photo }} contentFit="cover" className="h-full w-full" />
+            {displayPhoto ? (
+              <AppImage
+                source={{ uri: displayPhoto }}
+                contentFit="cover"
+                className="h-full w-full"
+              />
             ) : (
               <Icon name="person.crop.circle" size={72} tone="icon-faint" />
             )}
@@ -166,21 +172,21 @@ export function ProfilePhotoScreen() {
             disabled={saving}
             className="flex-row items-center gap-1.5"
           >
-            <Icon name="camera" size={15} color="#2563eb" />
-            <AppText className="text-[14px] font-bold text-[#2563eb]">
-              {photo ? 'Edit profile photo' : 'Take profile photo'}
+            <Icon name="camera" size={15} tone="brand" />
+            <AppText className="text-label-sm font-bold text-brand">
+              {displayPhoto ? 'Edit profile photo' : 'Take profile photo'}
             </AppText>
           </AppPressable>
         </AppView>
 
         <AppView>
           <AppView row className="mb-1.5 justify-between">
-            <AppText className="text-[13px] font-bold text-foreground-emphasis">
+            <AppText className="text-label-sm font-bold text-foreground-emphasis">
               Full name <AppText className="text-brand">*</AppText>
             </AppText>
             {nameDraft === null && !nameLocked ? (
               <AppPressable onPress={() => setNameDraft(name)} hitSlop={8}>
-                <AppText className="text-[13px] font-bold text-[#2563eb]">Edit</AppText>
+                <AppText className="text-label-sm font-bold text-brand">Edit</AppText>
               </AppPressable>
             ) : null}
           </AppView>
@@ -219,7 +225,7 @@ export function ProfilePhotoScreen() {
         ) : null}
 
         <AppView className="gap-2">
-          <AppText className="text-[13px] font-bold text-foreground-emphasis">
+          <AppText className="text-label-sm font-bold text-foreground-emphasis">
             Gender {hasSelfie ? null : <AppText className="text-brand">*</AppText>}
           </AppText>
           <AppView row className="gap-3">
@@ -235,10 +241,10 @@ export function ProfilePhotoScreen() {
                     selected ? 'border-brand bg-brand-soft' : 'border-border bg-surface'
                   }`}
                 >
-                  <AppView
-                    className={`h-4 w-4 rounded-full ${selected ? 'border-[5px] border-brand' : 'border-2 border-border'}`}
-                  />
-                  <AppText className="text-[14px] font-semibold text-foreground">{g.label}</AppText>
+                  <RadioIndicator selected={selected} className="size-5" />
+                  <AppText className="text-label-sm font-semibold text-foreground">
+                    {g.label}
+                  </AppText>
                 </AppPressable>
               );
             })}

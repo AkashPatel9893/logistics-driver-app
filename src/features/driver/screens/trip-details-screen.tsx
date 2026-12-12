@@ -1,122 +1,207 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
-import { Alert } from '@/lib/app-alert';
-
 import {
   AppRefreshControl,
   AppScrollView,
-  AppSpinner,
   AppText,
   AppView,
   Button,
+  EmptyState,
+  SkeletonCardList,
+  StatusTag,
+  type StatusTagTone,
 } from '@/components/ui';
-import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { useTrips } from '@/hooks/use-earnings';
+import { useFleetOrderWallet } from '@/hooks/use-fleet';
+import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { Alert } from '@/lib/app-alert';
 import { formatDayTime, formatDistance, formatRupees } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 import { ReportProblemSheet } from '../components/report-problem-sheet';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
-/** Plain words for the earning statuses the backend sends. */
-const STATUS_LABEL: Record<string, string> = {
-  WALLET_SETTLED: 'Added to your wallet',
-  FLEET_SETTLED: 'Paid to your fleet owner',
-  PENDING: 'Being processed',
-};
+const signed = (amount: number) =>
+  amount === 0
+    ? formatRupees(0)
+    : `${amount < 0 ? '−' : '+'}\u2060${formatRupees(Math.abs(amount))}`;
 
-function Line({
-  label,
-  value,
-  strong = false,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-}) {
+function Line({ label, value }: { label: string; value: string }) {
   return (
-    <AppView row className="mt-2 justify-between">
-      <AppText
-        className={strong ? 'text-[15px] font-bold text-foreground' : 'text-[14px] text-muted'}
-      >
-        {label}
-      </AppText>
-      <AppText
-        className={
-          strong ? 'text-[15px] font-black text-foreground' : 'text-[14px] text-foreground'
-        }
-      >
-        {value}
-      </AppText>
+    <AppView row className="mt-2.5 items-start justify-between gap-3">
+      <AppView className="min-w-0 flex-1">
+        <AppText className="text-label-md font-bold text-foreground">{label}</AppText>
+      </AppView>
+      <AppText className="text-label-lg font-black tabular-nums text-foreground">{value}</AppText>
     </AppView>
   );
 }
 
-/** One past trip: where it went and how its earning was worked out. */
+/** One past trip: route and net earning (Driver mode) or net fleet settlement (Fleet Owner mode). */
 export function TripDetailsScreen() {
-  const { tripId } = useLocalSearchParams<{ tripId?: string }>();
-  const tripsQuery = useTrips();
+  const { t } = useTranslation();
+  const { tripId, id, orderId } = useLocalSearchParams<{
+    tripId?: string;
+    id?: string;
+    orderId?: string;
+  }>();
+  const paramOrderId = id ?? orderId;
+  const isOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
+  const tripsQuery = useTrips({ enabled: !isOwner });
+
+  const trip = !isOwner
+    ? tripsQuery.data?.find(
+        (entry) =>
+          (tripId != null && entry.id === tripId) ||
+          (paramOrderId != null && (entry.orderId === paramOrderId || entry.id === paramOrderId)),
+      )
+    : undefined;
+  const resolvedOrderId = trip?.orderId ?? paramOrderId;
+
+  const fleetWalletQuery = useFleetOrderWallet(resolvedOrderId, {
+    enabled: isOwner && Boolean(resolvedOrderId),
+  });
+  const fleetWallet = isOwner ? fleetWalletQuery.data : undefined;
 
   const { refreshing, refresh } = usePullToRefresh();
   const onRefresh = () =>
-    void refresh(() => Promise.all([tripsQuery.refetch({ throwOnError: true })]));
-  const trip = tripsQuery.data?.find((t) => t.id === tripId);
+    void refresh(() =>
+      Promise.all([
+        ...(!isOwner ? [tripsQuery.refetch({ throwOnError: true })] : []),
+        ...(isOwner && resolvedOrderId ? [fleetWalletQuery.refetch({ throwOnError: true })] : []),
+      ]),
+    );
+
   const [reportOpen, setReportOpen] = useState(false);
 
+  const settlementStatus = (
+    status: string,
+    paidTo: 'DRIVER' | 'FLEET',
+    fleetName: string | null,
+  ): { label: string; tone: StatusTagTone } => {
+    if (paidTo === 'FLEET' || status === 'FLEET_SETTLED') {
+      return {
+        label: fleetName ? `${t('wallet.fleetSettled')} (${fleetName})` : t('wallet.fleetSettled'),
+        tone: 'brand',
+      };
+    }
+    if (status === 'WALLET_SETTLED' || status === 'PAID') {
+      return { label: t('wallet.walletSettled'), tone: 'success' };
+    }
+    if (status === 'PENDING' || status === 'PAYABLE' || status === 'IN_PAYOUT') {
+      return { label: 'Being processed', tone: 'warning' };
+    }
+    const clean = status.replace(/_/g, ' ').toLowerCase();
+    return {
+      label: clean ? `${clean[0].toUpperCase()}${clean.slice(1)}` : 'Completed',
+      tone: 'neutral',
+    };
+  };
+
+  const loading = isOwner ? fleetWalletQuery.isLoading : tripsQuery.isLoading;
+  const hasContent = isOwner ? Boolean(fleetWallet) : Boolean(trip);
+
+  const subtitle = trip
+    ? `#${trip.orderNumber ?? trip.number}`
+    : resolvedOrderId
+      ? `Order #${resolvedOrderId.slice(0, 8).toUpperCase()}`
+      : 'Past trip';
+
   return (
-    <SetupScreenLayout
-      title="Trip details"
-      subtitle={trip ? `#${trip.orderNumber ?? trip.number}` : 'Past trip'}
-    >
-      {!trip ? (
-        <AppView className="flex-1 items-center justify-center p-8">
-          {tripsQuery.isLoading ? (
-            <AppSpinner />
+    <SetupScreenLayout title="Trip details" subtitle={subtitle}>
+      {!hasContent ? (
+        <AppView className="flex-1 p-5">
+          {loading ? (
+            <SkeletonCardList count={2} withBody />
           ) : (
-            <AppText className="text-center text-muted">This trip could not be loaded.</AppText>
+            <EmptyState
+              icon="box.truck"
+              title="Trip details unavailable"
+              description="This trip could not be loaded right now. Try refreshing."
+              actionLabel={t('common.retry')}
+              onAction={() => {
+                if (isOwner) {
+                  if (resolvedOrderId) void fleetWalletQuery.refetch();
+                } else {
+                  void tripsQuery.refetch();
+                }
+              }}
+            />
           )}
         </AppView>
       ) : (
         <AppScrollView
           refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           contentContainerClassName="gap-4 p-5 pb-12"
+          showsVerticalScrollIndicator={false}
         >
-          <AppView className="rounded-2xl border border-border bg-card p-4">
-            <AppText className="text-[12px] font-semibold text-muted">
-              {formatDayTime(trip.endedAt)}
-              {trip.distanceKm != null ? ` · ${formatDistance(trip.distanceKm)}` : ''}
-            </AppText>
-            <AppView row className="mt-3 items-start gap-2.5">
-              <AppView className="mt-1 h-2.5 w-2.5 rounded-full border border-emerald-500 bg-white" />
-              <AppText className="flex-1 text-[14px] font-semibold text-foreground">
-                {trip.pickupLabel ?? 'Pickup'}
-              </AppText>
-            </AppView>
-            <AppView row className="mt-2 items-start gap-2.5">
-              <AppView className="mt-1 h-2.5 w-2.5 rounded-full bg-brand" />
-              <AppText className="flex-1 text-[14px] font-semibold text-foreground">
-                {trip.dropLabel ?? 'Drop'}
-              </AppText>
-            </AppView>
-          </AppView>
+          {trip ? (
+            <>
+              <AppView className="rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
+                <AppText className="text-label-xs font-semibold text-muted">
+                  {formatDayTime(trip.endedAt)}
+                  {trip.distanceKm != null ? ` · ${formatDistance(trip.distanceKm)}` : ''}
+                </AppText>
+                <AppView row className="mt-3 items-start gap-2.5">
+                  <AppView className="mt-1.5 size-2.5 rounded-full border-2 border-pickup bg-surface" />
+                  <AppText className="flex-1 text-paragraph-sm font-semibold text-foreground">
+                    {trip.pickupLabel ?? 'Pickup'}
+                  </AppText>
+                </AppView>
+                <AppView row className="mt-2.5 items-start gap-2.5">
+                  <AppView className="mt-1.5 size-2.5 rounded-full bg-brand" />
+                  <AppText className="flex-1 text-paragraph-sm font-semibold text-foreground">
+                    {trip.dropLabel ?? 'Drop'}
+                  </AppText>
+                </AppView>
+              </AppView>
 
-          <AppView className="rounded-2xl border border-border bg-card p-4">
-            <AppText className="text-[15px] font-bold text-foreground">Your earning</AppText>
-            {/* One total, tip included; the app does not split a trip's money into parts. */}
-            <Line label="You earned" value={formatRupees(trip.driverEarning)} strong />
-            <AppText className="mt-3 text-[12px] text-muted">
-              {trip.paidTo === 'FLEET'
-                ? `Paid to ${trip.fleetName || 'your fleet owner'}`
-                : (STATUS_LABEL[trip.status] ?? trip.status.replace(/_/g, ' ').toLowerCase())}
-            </AppText>
-          </AppView>
+              <AppView className="rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
+                <AppView row className="items-center justify-between gap-2">
+                  <AppText className="text-label-md font-bold text-foreground">
+                    Trip earning
+                  </AppText>
+                  <StatusTag
+                    label={settlementStatus(trip.status, trip.paidTo, trip.fleetName).label}
+                    tone={settlementStatus(trip.status, trip.paidTo, trip.fleetName).tone}
+                  />
+                </AppView>
 
-          <Button variant="outline" label="Report a problem" onPress={() => setReportOpen(true)} />
+                <Line label="Net earning" value={formatRupees(trip.driverEarning)} />
+              </AppView>
+            </>
+          ) : null}
+
+          {isOwner && fleetWallet ? (
+            <AppView className="rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
+              <AppView row className="items-center justify-between gap-2">
+                <AppText className="text-label-md font-bold text-foreground">
+                  Fleet wallet settlement
+                </AppText>
+                <StatusTag
+                  label={fleetWallet.complete ? 'Settled' : 'In progress'}
+                  tone={fleetWallet.complete ? 'success' : 'warning'}
+                />
+              </AppView>
+
+              <Line label="Net to fleet wallet" value={signed(fleetWallet.netAmount)} />
+            </AppView>
+          ) : null}
+
+          {resolvedOrderId ? (
+            <Button
+              variant="outline"
+              label="Report a problem"
+              onPress={() => setReportOpen(true)}
+            />
+          ) : null}
         </AppScrollView>
       )}
-      {reportOpen && trip ? (
+      {reportOpen && resolvedOrderId ? (
         <ReportProblemSheet
-          orderId={trip.orderId}
+          orderId={resolvedOrderId}
           onClose={() => setReportOpen(false)}
           onSent={(incident) => {
             setReportOpen(false);

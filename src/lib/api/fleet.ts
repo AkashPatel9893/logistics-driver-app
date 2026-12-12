@@ -1,5 +1,10 @@
+import { getUser } from '@/lib/auth/utils';
+import { storage } from '@/lib/storage';
+
+import { ApiError } from './api-error';
 import { request } from './client';
-import type { FuelType } from './models';
+import { shouldClearPendingPayoutKey, type OrderWallet } from './earnings';
+import type { FleetSetupStatus, FuelType } from './models';
 import { submitDocument, type DocumentInput } from './onboarding';
 
 export interface CompanyCreateRequest {
@@ -9,8 +14,8 @@ export interface CompanyCreateRequest {
   email: string;
   company_type: string;
   registered_address: string;
-  /** Optional: a small fleet may not be GST registered. */
-  gstin?: string;
+  /** Optional: a small fleet may not be GST registered. Send null on PATCH to clear. */
+  gstin?: string | null;
 }
 
 /** Any subset of the company fields, for editing one thing at a time. */
@@ -37,18 +42,69 @@ export interface AssignDriverRequest {
   dl_number?: string;
 }
 
+export interface RcLookupProblem {
+  code: string;
+  message: string;
+  date?: string | null;
+}
+
+export interface FleetRcLookupResponse {
+  lookup_id: string;
+  reused: boolean;
+  registration_number: string;
+  owner_name: string | null;
+  make: string | null;
+  model: string | null;
+  fuel_type: FuelType | null;
+  fuel_raw: string | null;
+  emission_norms: string | null;
+  vehicle_class: string | null;
+  vehicle_category: string | null;
+  is_commercial: boolean | null;
+  registration_date: string | null;
+  rc_status: string | null;
+  rc_expiry_date: string | null;
+  insurance: {
+    company: string | null;
+    policy_number_masked: string | null;
+    valid_till: string | null;
+  };
+  puc: {
+    number_masked: string | null;
+    valid_till: string | null;
+  };
+  permit: {
+    type: string | null;
+    number_masked: string | null;
+    valid_till: string | null;
+    national_valid_till: string | null;
+  };
+  decision: 'OK' | 'MANUAL_REVIEW' | 'REFUSED';
+  problems: RcLookupProblem[];
+  usable_until: string;
+}
+
 export interface FleetVehicleCreateRequest {
   registration_number: string;
   vehicle_type_code: string;
+  /** Verified Easebuzz RC lookup ID (POST /fleet/vehicles/rc-lookup). */
+  rc_lookup_id?: string | null;
+  /** Kept optional for backwards compatibility; backend reads vehicle specs from rc_lookup_id. */
+  make?: string;
+  model?: string;
+  fuel_type?: FuelType;
   capacity_kg?: number;
   assign_driver?: AssignDriverRequest;
 }
 
-/** PATCH /fleet/vehicles/{id}: only the fields sent change. */
-export interface FleetVehicleUpdateRequest {
-  make?: string;
-  model?: string;
-  fuel_type?: FuelType;
+export interface FleetSetupStatusDetail extends FleetSetupStatus {
+  selfie: string;
+  pan: string;
+  aadhaar: string;
+  bank: string;
+  vehicleCount: number;
+  canAddVehicle: boolean;
+  canOperate: boolean;
 }
 
 export interface FleetVehicleDriver {
@@ -85,7 +141,7 @@ export interface FleetVehicleResponse {
   model: string | null;
   capacity_kg: number;
   fuel_type: string | null;
-  /** make / model / fuel_type not known yet; Ryno fills them before the vehicle can be used. */
+  /** make / model / fuel_type not known yet; information only, never blocks approval. */
   missing_details?: string[];
   status: string;
   driver: FleetVehicleDriver | null;
@@ -171,6 +227,24 @@ export interface FleetWalletTransactionResponse {
   created_at: string;
 }
 
+export interface FleetVehicleDocumentResponse {
+  id: string;
+  vehicle_id: string;
+  document_type: string;
+  identifier_masked: string | null;
+  name_on_document: string | null;
+  has_front: boolean;
+  has_back: boolean;
+  front_url: string | null;
+  back_url: string | null;
+  urls_expire_at: string | null;
+  issue_date: string | null;
+  expiry_date: string | null;
+  verification_status: string;
+  verification_source: string | null;
+  rejection_reason: string | null;
+}
+
 export interface FleetPayoutResponse {
   id: string;
   payout_reference: string;
@@ -190,12 +264,33 @@ export const fleetApi = {
   submitVehicleDocument: (vehicleId: string, input: DocumentInput) =>
     submitDocument(`/fleet/vehicles/${vehicleId}/documents`, input),
 
-  /** Every current paper of a fleet vehicle (RC, insurance, PUC, fitness, permits). */
-  listVehicleDocuments: (vehicleId: string, signal?: AbortSignal) =>
-    request<{ document_type: string; verification_status: string; expiry_date: string | null }[]>({
+  /** Every current paper of a fleet vehicle (RC, insurance, PUC, fitness, permits) with signed URLs and review metadata. */
+  listVehicleDocuments: async (
+    vehicleId: string,
+    signal?: AbortSignal,
+  ): Promise<FleetVehicleDocumentResponse[]> => {
+    const list = await request<any[]>({
       url: `/fleet/vehicles/${vehicleId}/documents`,
       signal,
-    }),
+    });
+    return (list ?? []).map((d) => ({
+      id: String(d.id ?? ''),
+      vehicle_id: String(d.vehicle_id ?? vehicleId),
+      document_type: String(d.document_type ?? ''),
+      identifier_masked: d.identifier_masked ?? null,
+      name_on_document: d.name_on_document ?? null,
+      has_front: Boolean(d.has_front),
+      has_back: Boolean(d.has_back),
+      front_url: d.front_url ?? null,
+      back_url: d.back_url ?? null,
+      urls_expire_at: d.urls_expire_at ?? null,
+      issue_date: d.issue_date ?? null,
+      expiry_date: d.expiry_date ?? null,
+      verification_status: String(d.verification_status ?? 'PENDING'),
+      verification_source: d.verification_source ?? null,
+      rejection_reason: d.rejection_reason ?? null,
+    }));
+  },
 
   getCompany: (signal?: AbortSignal) =>
     request<CompanyResponse>({
@@ -210,13 +305,79 @@ export const fleetApi = {
       data: body,
     }),
 
-  /** PATCH /fleet/company: change only the fields sent. */
+  /** PATCH /fleet/company: change only the fields sent. Send `gstin: null` to clear GSTIN. */
   updateCompany: (body: CompanyUpdateRequest) =>
     request<CompanyResponse>({
       url: '/fleet/company',
       method: 'PATCH',
       data: body,
     }),
+
+  /** GET /fleet/setup-status: authoritative fleet owner checklist in one call. */
+  getSetupStatus: async (signal?: AbortSignal): Promise<FleetSetupStatusDetail> => {
+    const res = await request<{
+      company_registered: boolean;
+      selfie: string;
+      pan: string;
+      aadhaar: string;
+      bank: string;
+      vehicle_count: number;
+      approved_vehicle_count?: number;
+      can_add_vehicle: boolean;
+      can_operate: boolean;
+      blocking_reasons: string[];
+    }>({
+      url: '/fleet/setup-status',
+      signal,
+    });
+    const vehicleCount = Number(res.vehicle_count) || 0;
+    const blockingReasons = Array.isArray(res.blocking_reasons) ? res.blocking_reasons : [];
+
+    // GET /fleet/setup-status counts any non-INACTIVE vehicle in `vehicle_count` (including
+    // PENDING_VERIFICATION), so absence of NO_VEHICLE does NOT mean a vehicle is approved.
+    let hasApprovedVehicle = false;
+    let hasDriver = false;
+    if (typeof res.approved_vehicle_count === 'number') {
+      hasApprovedVehicle = res.approved_vehicle_count > 0;
+    } else if (
+      vehicleCount > 0 &&
+      res.company_registered &&
+      !blockingReasons.includes('NO_VEHICLE') &&
+      !blockingReasons.includes('VEHICLE_NOT_ACTIVE')
+    ) {
+      const vehicles = await fleetApi.listVehicles(signal).catch(() => null);
+      if (Array.isArray(vehicles)) {
+        hasApprovedVehicle = vehicles.some((v) => {
+          if (v.status === 'ACTIVE') return true;
+          if (v.status !== 'UNASSIGNED') return false;
+          const rcOk = v.documents?.rc?.verified === true;
+          const insOk = v.documents?.insurance?.verified === true;
+          const pucOk =
+            v.fuel_type?.toUpperCase() === 'ELECTRIC' || v.documents?.pollution?.verified === true;
+          return rcOk && insOk && pucOk;
+        });
+        hasDriver = vehicles.some((v) => v.driver != null);
+      }
+    }
+
+    return {
+      companyComplete: Boolean(res.company_registered),
+      hasVehicle: vehicleCount > 0,
+      hasApprovedVehicle,
+      hasDriver,
+      bankComplete: Boolean(res.bank) && res.bank !== 'NOT_ADDED',
+      bankVerified: res.bank === 'VERIFIED',
+      ready: Boolean(res.can_operate),
+      missingSteps: blockingReasons,
+      selfie: res.selfie ?? 'NOT_UPLOADED',
+      pan: res.pan ?? 'NOT_UPLOADED',
+      aadhaar: res.aadhaar ?? 'NOT_UPLOADED',
+      bank: res.bank ?? 'NOT_ADDED',
+      vehicleCount,
+      canAddVehicle: Boolean(res.can_add_vehicle),
+      canOperate: Boolean(res.can_operate),
+    };
+  },
 
   getStats: (signal?: AbortSignal) =>
     request<FleetStatsResponse>({
@@ -228,6 +389,17 @@ export const fleetApi = {
     request<FleetVehicleResponse[]>({
       url: '/fleet/vehicles',
       signal,
+    }),
+
+  /** POST /fleet/vehicles/rc-lookup: Easebuzz RC record lookup before adding a fleet vehicle. */
+  rcLookup: (registrationNumber: string, consent: boolean) =>
+    request<FleetRcLookupResponse>({
+      url: '/fleet/vehicles/rc-lookup',
+      method: 'POST',
+      data: {
+        registration_number: registrationNumber,
+        consent,
+      },
     }),
 
   addVehicle: (body: FleetVehicleCreateRequest) =>
@@ -262,14 +434,6 @@ export const fleetApi = {
    */
   removeDriver: (driverId: string) =>
     request<void>({ url: `/fleet/drivers/${driverId}`, method: 'DELETE' }),
-
-  /** Make, model and fuel type only; refused with VEHICLE_DETAILS_LOCKED once the RC is verified. */
-  updateVehicle: (vehicleId: string, body: FleetVehicleUpdateRequest) =>
-    request<FleetVehicleResponse>({
-      url: `/fleet/vehicles/${vehicleId}`,
-      method: 'PATCH',
-      data: body,
-    }),
 
   removeVehicle: (vehicleId: string) =>
     request<void>({
@@ -315,13 +479,24 @@ export const fleetApi = {
       signal,
     }),
 
-  topupWallet: (amount: number, idempotencyKey?: string) =>
-    request<FleetWalletResponse>({
-      url: '/fleet/wallet/topups',
-      method: 'POST',
-      data: { amount },
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-    }),
+  /** GET /fleet/wallet/orders/{orderId}: exact fleet wallet postings for one order. */
+  getOrderWalletBreakdown: async (orderId: string, signal?: AbortSignal): Promise<OrderWallet> => {
+    const res = await request<any>({
+      url: `/fleet/wallet/orders/${orderId}`,
+      signal,
+    });
+    return {
+      ownerType: res.wallet_owner_type ?? 'FLEET',
+      netAmount: Number(res.net_amount) || 0,
+      complete: Boolean(res.complete),
+      entries: ((res.entries ?? []) as any[]).map((entry, index) => ({
+        id: `${entry.kind}-${index}`,
+        kind: String(entry.kind),
+        amount: Number(entry.amount) || 0,
+        createdAt: String(entry.created_at),
+      })),
+    };
+  },
 
   listPayouts: (signal?: AbortSignal) =>
     request<FleetPayoutResponse[]>({
@@ -329,11 +504,38 @@ export const fleetApi = {
       signal,
     }),
 
-  withdraw: (amount: number, idempotencyKey?: string) =>
-    request<FleetPayoutResponse>({
-      url: '/fleet/payouts',
-      method: 'POST',
-      data: { amount },
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-    }),
+  withdraw: async (amount: number, idempotencyKey?: string): Promise<FleetPayoutResponse> => {
+    const user = getUser();
+    const storageKey = user ? `pending_fleet_payout:${user.id}` : null;
+    const saved = storageKey ? storage.getString(storageKey) : null;
+    const pending = saved ? (JSON.parse(saved) as { amount: number; key: string }) : null;
+    if (!idempotencyKey && pending && pending.amount !== amount) {
+      throw new ApiError(
+        'A previous withdrawal has an unknown status. Contact support before trying again.',
+        'unknown',
+      );
+    }
+    const key =
+      idempotencyKey ??
+      pending?.key ??
+      `fleet-payout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if (!idempotencyKey && storageKey && !pending) {
+      storage.set(storageKey, JSON.stringify({ amount, key }));
+    }
+    try {
+      const res = await request<FleetPayoutResponse>({
+        url: '/fleet/payouts',
+        method: 'POST',
+        data: { amount },
+        headers: { 'Idempotency-Key': key },
+      });
+      if (!idempotencyKey && storageKey) storage.remove(storageKey);
+      return res;
+    } catch (error) {
+      if (!idempotencyKey && storageKey && shouldClearPendingPayoutKey(error)) {
+        storage.remove(storageKey);
+      }
+      throw error;
+    }
+  },
 };

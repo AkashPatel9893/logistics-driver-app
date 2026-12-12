@@ -1,6 +1,7 @@
 import { AppText, AppView, Button, Icon, TextField } from '@/components/ui';
 import { CompanyTypePicker } from '@/features/fleet/components/company-type-picker';
 import { normalizePhoneInput } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
 
 import { useFleetSignupForm } from '../hooks/use-fleet-signup-form';
 import { AgeConfirmationCheckbox } from './age-confirmation-checkbox';
@@ -8,6 +9,7 @@ import { useCityStore } from '../use-city-store';
 
 /** Sign-up form for a fleet owner: their own details and the company's. */
 export function FleetSignupForm() {
+  const { t } = useTranslation();
   const cityName = useCityStore((state) => state.city?.name);
   const {
     isAdultConfirmed,
@@ -28,6 +30,8 @@ export function FleetSignupForm() {
     setRegisteredAddress,
     gstin,
     setGstin,
+    referralCode,
+    setReferralCode,
     gstinError,
     emailError,
     phoneError,
@@ -40,10 +44,10 @@ export function FleetSignupForm() {
   return (
     <>
       <AppView className="mb-8 mt-2">
-        <AppText className="text-[28px] font-extrabold leading-8 tracking-tight text-foreground">
+        <AppText className="text-heading-md font-extrabold tracking-tight text-foreground">
           Company details
         </AppText>
-        <AppText className="mt-1.5 text-[15px] leading-5 text-muted">
+        <AppText className="mt-1.5 text-paragraph-sm text-muted">
           {"Tell us a little about your company to set up your owner's profile."}
         </AppText>
       </AppView>
@@ -59,7 +63,7 @@ export function FleetSignupForm() {
           placeholder="Enter your company name"
           autoCapitalize="words"
           leading={<Icon name="building.2" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         {/* Owner's name */}
@@ -73,7 +77,7 @@ export function FleetSignupForm() {
           hint="Used for your partner profile and as the company owner"
           autoCapitalize="words"
           leading={<Icon name="person" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         <TextField
@@ -87,11 +91,11 @@ export function FleetSignupForm() {
           keyboardType="number-pad"
           maxLength={14}
           leading={<Icon name="calendar" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
           error={dobField.error}
         />
         {cityName ? (
-          <AppText className="text-[13px] text-muted">
+          <AppText className="text-label-sm text-muted">
             Operating city: <AppText className="font-bold text-foreground">{cityName}</AppText>
           </AppText>
         ) : null}
@@ -110,9 +114,9 @@ export function FleetSignupForm() {
             hint={loginPhone ? 'Your login number, verified by OTP.' : undefined}
             keyboardType="phone-pad"
             leading={
-              <AppText className="text-[15px] font-bold text-foreground-secondary">+91</AppText>
+              <AppText className="text-label-md font-bold text-foreground-secondary">+91</AppText>
             }
-            inputClassName="ml-2 text-[15px]"
+            inputClassName="ml-2 text-paragraph-md"
           />
         </AppView>
 
@@ -128,7 +132,7 @@ export function FleetSignupForm() {
           keyboardType="email-address"
           autoCapitalize="none"
           leading={<Icon name="envelope" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         {/* GSTIN */}
@@ -149,50 +153,61 @@ export function FleetSignupForm() {
           hint="Add it if your business is GST registered. 15 characters."
           autoCapitalize="characters"
           autoCorrect={false}
-          leading={<Icon name="document" size={20} tone="icon-subtle" />}
-          inputClassName="ml-2 text-[15px]"
+          leading={<Icon name="doc.text" size={20} tone="icon-subtle" />}
+          inputClassName="ml-2 text-paragraph-md"
         />
 
         <CompanyTypePicker value={companyType} onChange={setCompanyType} />
 
         {/* Registered address */}
-        <AppView>
-          <AppText className="mb-2 text-[12px] font-bold uppercase tracking-wider text-muted">
-            ADDRESS <AppText className="text-brand">*</AppText>
-          </AppText>
-          <TextField
-            variant="outlined"
-            value={registeredAddress}
-            onChangeText={setRegisteredAddress}
-            placeholder="Enter your registered address"
-            multiline
-            numberOfLines={3}
-            inputClassName="text-[15px] min-h-[70px] pt-2"
-          />
-        </AppView>
+        <TextField
+          variant="outlined"
+          label="Registered address"
+          required
+          value={registeredAddress}
+          onChangeText={setRegisteredAddress}
+          placeholder="Enter your registered address"
+          multiline
+          numberOfLines={3}
+          textAlignVertical="top"
+          inputClassName="min-h-[76px] pt-2 text-paragraph-md"
+        />
+
+        {/* Optional Referral Code */}
+        <TextField
+          variant="outlined"
+          label={t('auth.referralLabel')}
+          value={referralCode}
+          onChangeText={setReferralCode}
+          placeholder={t('auth.referralPlaceholder')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={16}
+          leading={<Icon name="gift.fill" size={18} tone="icon-subtle" />}
+          inputClassName="ml-2 text-paragraph-md"
+        />
 
         <AgeConfirmationCheckbox checked={isAdultConfirmed} onToggle={toggleAdultConfirmed} />
       </AppView>
 
       <AppView className="mt-10">
         {missing.length > 0 ? (
-          <AppText className="mb-3 text-center text-[13px] text-muted">
+          <AppText className="mb-3 text-center text-paragraph-xs text-muted">
             Still needed: {missing.join(', ')}
           </AppText>
         ) : null}
         <Button
-          variant="brand"
-          label={companySubmitting ? 'Saving...' : 'Continue'}
+          variant="primary"
+          label={companySubmitting ? t('common.loading') : t('common.continue')}
           onPress={handleCompanySubmit}
           disabled={!isCompanyValid || companySubmitting}
           loading={companySubmitting}
           size="lg"
-          textClassName="font-extrabold text-base"
         />
 
         <AppView row className="mt-5 items-center justify-center gap-1.5">
           <Icon name="shield" size={14} tone="icon-subtle" />
-          <AppText className="text-center text-[12px] text-muted">
+          <AppText className="text-center text-label-xs text-muted">
             Your details are kept private and secure.
           </AppText>
         </AppView>

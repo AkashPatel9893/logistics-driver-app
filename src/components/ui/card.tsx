@@ -9,9 +9,9 @@ export interface CardProps extends AppViewProps {
 }
 
 const VARIANTS: Record<CardVariant, string> = {
-  default: 'bg-surface border border-border shadow-xs',
-  elevated: 'bg-surface border border-divider shadow-md',
-  brand: 'bg-brand shadow-lg shadow-brand/25',
+  default: 'bg-surface border border-divider shadow-card-subtle',
+  elevated: 'bg-surface border border-divider shadow-card-elevated',
+  brand: 'bg-brand shadow-hero-card',
   muted: 'bg-surface-muted border border-border',
   outline: 'bg-transparent border border-border',
 };

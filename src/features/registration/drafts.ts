@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useState } from 'react';
 
+import { detectLocalFileInfo } from '@/lib/api/file-part';
 import { kvStorage, storage } from '@/lib/storage';
 
 /**
@@ -79,11 +80,16 @@ export function readDraftPhoto(key: string): string | null {
   return null;
 }
 
-/** Copies a camera photo into the drafts folder and remembers it; returns the kept URI. */
+/** Copies a camera/gallery photo into the drafts folder preserving its true magic-byte extension. */
 export async function saveDraftPhoto(key: string, sourceUri: string): Promise<string> {
   try {
     const previous = kvStorage.getString(DRAFT + key);
-    const target = new File(draftDir(), `${key.replace(/[^a-z0-9.-]/gi, '_')}-${Date.now()}.jpg`);
+    const { extension } = await detectLocalFileInfo(sourceUri);
+    const safeExt = /^[a-z0-9]{2,5}$/i.test(extension) ? extension.toLowerCase() : 'jpg';
+    const target = new File(
+      draftDir(),
+      `${key.replace(/[^a-z0-9.-]/gi, '_')}-${Date.now()}.${safeExt}`,
+    );
     await new File(sourceUri).copy(target);
     kvStorage.setString(DRAFT + key, target.uri);
     // Never delete the submitted copy here: the driver may still back out of the update.

@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { Alert } from '@/lib/app-alert';
 
@@ -8,7 +9,7 @@ import { switchDashboardRole } from '@/features/fleet/switch-role';
 import { requestAutoStart } from '@/features/registration/next-step';
 import { useRegisterCompany } from '@/hooks/use-fleet';
 import { getErrorMessage } from '@/lib/api/api-error';
-import { authApi } from '@/lib/api/auth';
+import { authApi, getReferralRejectionMessage } from '@/lib/api/auth';
 import { fleetApi } from '@/lib/api/fleet';
 import { getDobError } from '@/lib/dob';
 
@@ -35,6 +36,7 @@ export function useFleetSignupForm() {
   const [companyType, setCompanyType] = useState(DEFAULT_COMPANY_TYPE);
   const [registeredAddress, setRegisteredAddress] = useState('');
   const [gstin, setGstin] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   // Required consent: the account holder confirms they are 18 or older.
   const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
 
@@ -85,16 +87,24 @@ export function useFleetSignupForm() {
     }
 
     if (companySubmitting) return;
+    void KeyboardController.dismiss();
     setCompanySubmitting(true);
     try {
+      const cleanReferral = referralCode.trim();
       // The company endpoint requires a partner profile. Keep the form open until both
       // steps succeed, so the user can retry if the second request fails.
-      const profile = await authApi.updateProfile({
+      const updatedProfile = await authApi.updateProfile({
         name: ownerName,
         dob: dobField.dob,
         marketCode: useCityStore.getState().city?.marketCode,
         ageConfirmed: true,
+        ...(cleanReferral ? { referralCode: cleanReferral } : {}),
       });
+      const { referral, ...profileUser } = updatedProfile;
+      const mergedProfile = {
+        ...profileUser,
+        email: profileUser.email || useAuthStore.getState().user?.email || '',
+      };
       const company = await fleetApi.getCompany();
       if (
         company.is_registered &&
@@ -118,8 +128,11 @@ export function useFleetSignupForm() {
       // Straight into the first Fleet setup step. Requested before setUser, which makes the
       // sign-up layout redirect on its own.
       requestAutoStart();
-      useAuthStore.getState().setUser(profile);
+      useAuthStore.getState().setUser(mergedProfile);
       router.replace('/home');
+      if (referral?.applied === false && referral.errorCode) {
+        Alert.alert('Referral code not applied', getReferralRejectionMessage(referral.errorCode));
+      }
     } catch (error) {
       const message =
         error instanceof Error &&
@@ -151,6 +164,14 @@ export function useFleetSignupForm() {
     setRegisteredAddress,
     gstin,
     setGstin,
+    referralCode,
+    setReferralCode: (text: string) =>
+      setReferralCode(
+        text
+          .replace(/[^A-Za-z0-9_-]/g, '')
+          .toUpperCase()
+          .slice(0, 16),
+      ),
     gstinError,
     emailError,
     phoneError,

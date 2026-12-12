@@ -1,23 +1,23 @@
 import { Redirect, Tabs, usePathname, useRouter, useSegments } from 'expo-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { FloatingTabBar, FloatingTabBarSpacer, type TabName } from '@/components/floating-tab-bar';
 import { AppSpinner, AppView } from '@/components/ui';
+import { useAuthStore } from '@/features/auth/use-auth-store';
 import { useFleetSetup } from '@/features/fleet/use-fleet-setup';
 import { useFleetStore } from '@/features/fleet/use-fleet-store';
-import { isAwaitingApproval, useAuthStore } from '@/features/auth/use-auth-store';
-import { useEffect, useState, type ReactNode } from 'react';
-
 import { useDriverProfile } from '@/hooks/use-driver';
+import { useDriverRealtime } from '@/hooks/use-driver-realtime';
 import { useActiveJob, useOffers } from '@/hooks/use-jobs';
-import { hideSplash, holdSplash } from '@/lib/splash';
+import { useLocationReporter } from '@/hooks/use-location-reporter';
 import {
   setBubbleJob,
   setBubbleOffers,
   setBubbleOnline,
   startBubbleTracking,
 } from '@/lib/driver-bubble';
-import { useDriverRealtime } from '@/hooks/use-driver-realtime';
-import { useLocationReporter } from '@/hooks/use-location-reporter';
+import { playRideAlert, stopRideAlert } from '@/lib/ride-alert-sound';
+import { hideSplash, holdSplash } from '@/lib/splash';
 
 /**
  * Offers already opened, shared app-wide: the tabs can be mounted more than once in the stack, and
@@ -46,20 +46,25 @@ function activeJobRoute(
   }
 }
 
-/** Background work for a signed-in driver: server pushes and GPS reporting. */
+/** Background work for a signed-in driver: server pushes (SSE + Trip WS) and adaptive GPS reporting. */
 function DriverSession({ userId }: { userId: string }) {
   const { data: profile } = useDriverProfile();
   const isOnline = profile?.isOnline ?? false;
   // The only place that polls these two; every other screen reads the cache.
   const { data: activeJob = null, isFetched: activeJobLoaded } = useActiveJob({ poll: true });
   const { data: offers } = useOffers(isOnline && !activeJob, { poll: true });
-  useDriverRealtime(userId);
+
+  useDriverRealtime(userId, { tripId: activeJob?.tripId, orderId: activeJob?.id });
   // GPS keeps running through a trip even if the driver shows offline: pickup and drop need a fix.
   useLocationReporter(isOnline || activeJob != null);
 
   const router = useRouter();
   const pathname = usePathname();
   const dashboardRole = useFleetStore((s) => s.dashboardRole);
+  const wasRingingRef = useRef(false);
+
+  // Silence any active incoming-ride chime if the session unmounts (e.g. sign-out).
+  useEffect(() => () => stopRideAlert(), []);
 
   // Cold-launch resume: if the driver already has an active trip, jump straight to its current
   // screen once on launch (keeping Home in the back stack so Back still works).
@@ -71,14 +76,28 @@ function DriverSession({ userId }: { userId: string }) {
     if (route) router.push(route);
   }, [activeJob, activeJobLoaded, dashboardRole, pathname, router, userId]);
 
-  // A new offer takes over the screen like a ringing call, from any tab or screen (not only
-  // Home), so it is never missed. Up to two offers can be open (priority first): each rings once.
+  // A new offer rings with the native Ryno chime and opens the incoming offers queue from any tab.
   useEffect(() => {
-    if (activeJob || dashboardRole !== 'driver' || pathname === '/incoming-job') return;
-    const next = offers?.find((o) => !ringedOfferIds.has(o.id));
-    if (!next) return;
-    ringedOfferIds.add(next.id);
-    router.push({ pathname: '/incoming-job', params: { offerId: next.id } });
+    const liveOffers = offers ?? [];
+    if (activeJob || dashboardRole !== 'driver' || liveOffers.length === 0) {
+      if (wasRingingRef.current) {
+        wasRingingRef.current = false;
+        stopRideAlert();
+      }
+      return;
+    }
+
+    const unseen = liveOffers.filter((o) => !ringedOfferIds.has(o.id));
+    if (unseen.length === 0) return;
+
+    for (const offer of unseen) ringedOfferIds.add(offer.id);
+    const hasPriority = unseen.some((o) => o.isPriority);
+    wasRingingRef.current = true;
+    playRideAlert({ priority: hasPriority, repeat: true });
+
+    if (pathname !== '/incoming-job') {
+      router.push({ pathname: '/incoming-job', params: { offerId: unseen[0].id } });
+    }
   }, [activeJob, offers, pathname, router, dashboardRole]);
 
   // Floating bubble (Android): follows online state, the trip and new requests.
@@ -128,21 +147,16 @@ export default function TabsLayout() {
   const isOnboarded = useAuthStore((state) => state.user?.isOnboarded === true);
   const userId = useAuthStore((state) => state.user?.id);
   const lastSegment = segments.at(-1);
-  const awaitingApproval = useAuthStore((state) => isAwaitingApproval(state.user));
   const dashboardRole = useFleetStore((s) => s.dashboardRole);
   const activeTab: TabName = isTabName(lastSegment) ? lastSegment : 'home';
 
   if (!isSignedIn) return <Redirect href="/" />;
   // Unfinished sign-up restarts at its first step, so every later screen has a real back stack.
   if (!isOnboarded) return <Redirect href={'/(auth)/select-city' as any} />;
-  // A driver awaiting approval opens on Documents. Decided from the backend status saved with the
-  // session (login, /auth/me), so Home never flashes while the profile loads.
-  if (awaitingApproval && dashboardRole === 'driver') {
-    return <Redirect href={'/registration' as any} />;
-  }
 
+  // Pre-KYC drivers stay on Home with an in-place verification status card (no double redirect loop).
   const dashboard = (
-    <AppView className="flex-1">
+    <AppView className="flex-1 bg-background">
       {userId ? <DriverSession userId={userId} /> : null}
       <Tabs screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
         <Tabs.Screen name="home" />

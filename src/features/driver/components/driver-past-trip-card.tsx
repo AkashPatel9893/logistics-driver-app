@@ -1,29 +1,72 @@
 import { useRouter } from 'expo-router';
 
-import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
+import {
+  AppPressable,
+  AppText,
+  AppView,
+  Icon,
+  StatusTag,
+  type StatusTagTone,
+} from '@/components/ui';
 import type { TripSummary } from '@/lib/api/models';
 import { formatDayTime, formatDistance, formatRupees } from '@/lib/format';
+import { useTranslation } from '@/lib/i18n';
+
+function formatSettlementBadge(
+  status: string,
+  t: ReturnType<typeof useTranslation>['t'],
+): { label: string; tone: StatusTagTone } {
+  switch (status) {
+    case 'FLEET_SETTLED':
+      return { label: t('wallet.fleetSettled'), tone: 'brand' };
+    case 'WALLET_SETTLED':
+      return { label: t('wallet.walletSettled'), tone: 'success' };
+    case 'PAID':
+      return { label: 'Paid', tone: 'success' };
+    case 'PENDING':
+    case 'PAYABLE':
+    case 'IN_PAYOUT':
+      return { label: 'Processing', tone: 'warning' };
+    case 'ON_HOLD':
+      return { label: 'On hold', tone: 'warning' };
+    default: {
+      const clean = status.replace(/_/g, ' ').toLowerCase();
+      return {
+        label: clean ? `${clean[0].toUpperCase()}${clean.slice(1)}` : 'Completed',
+        tone: 'neutral',
+      };
+    }
+  }
+}
 
 export function DriverPastTripCard({ trip }: { trip: TripSummary }) {
   const router = useRouter();
+  const { t } = useTranslation();
+  const badge = formatSettlementBadge(trip.status, t);
+
   return (
     <AppPressable
-      onPress={() => router.push({ pathname: '/trip-details', params: { tripId: trip.id } })}
+      onPress={() =>
+        router.push({ pathname: '/trip-details', params: { tripId: trip.id, id: trip.orderId } })
+      }
       accessibilityRole="button"
       accessibilityHint="Opens trip details"
       pressScale={0.98}
-      className="overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle"
     >
-      <AppView row className="items-center justify-between border-b border-border/60 pb-3">
-        <AppView row className="flex-1 items-center gap-2">
-          <AppView className="h-8 w-8 items-center justify-center rounded-xl bg-brand/10">
+      <AppView row className="items-center justify-between gap-3 border-b border-divider pb-3">
+        <AppView row className="min-w-0 flex-1 items-center gap-2.5">
+          <AppView center className="size-9 rounded-xl bg-brand-soft">
             <Icon name="box.truck.fill" size={16} tone="brand" />
           </AppView>
-          <AppView className="flex-1">
-            <AppText className="text-[12px] font-semibold text-muted">
+          <AppView className="min-w-0 flex-1">
+            <AppText className="text-label-xs font-semibold text-muted" numberOfLines={1}>
               {formatDayTime(trip.endedAt)}
             </AppText>
-            <AppText className="text-[11px] font-medium text-foreground-secondary">
+            <AppText
+              className="mt-0.5 text-label-xs font-medium text-foreground-secondary"
+              numberOfLines={1}
+            >
               {[
                 `#${trip.orderNumber ?? trip.number}`,
                 trip.distanceKm != null ? formatDistance(trip.distanceKm) : null,
@@ -32,33 +75,36 @@ export function DriverPastTripCard({ trip }: { trip: TripSummary }) {
                 .join(' · ')}
             </AppText>
             {trip.paidTo === 'FLEET' ? (
-              <AppText className="text-[11px] text-muted">
+              <AppText className="mt-0.5 text-label-xs text-muted" numberOfLines={1}>
                 Paid to {trip.fleetName || 'fleet'}
               </AppText>
             ) : null}
           </AppView>
         </AppView>
-        <AppView className="items-end">
-          <AppText className="text-[17px] font-black text-foreground">
+        <AppView className="items-end gap-1.5">
+          <AppText className="text-label-lg font-extrabold tabular-nums text-foreground">
             {formatRupees(trip.driverEarning)}
           </AppText>
-          <AppView className="rounded-full bg-surface-muted px-2 py-0.5">
-            <AppText className="text-[10px] font-bold text-muted">
-              {trip.status.replace(/_/g, ' ')}
-            </AppText>
-          </AppView>
+          <StatusTag label={badge.label} tone={badge.tone} />
         </AppView>
       </AppView>
+
       <AppView className="mt-3 gap-2">
         <AppView row className="items-start gap-2.5">
-          <AppView className="mt-1 h-2.5 w-2.5 rounded-full border border-emerald-500 bg-white" />
-          <AppText className="flex-1 text-[13px] font-medium text-foreground" numberOfLines={1}>
+          <AppView className="mt-1.5 size-2.5 rounded-full border-2 border-pickup bg-surface" />
+          <AppText
+            className="flex-1 text-paragraph-sm font-medium text-foreground"
+            numberOfLines={1}
+          >
             {trip.pickupLabel ?? '—'}
           </AppText>
         </AppView>
         <AppView row className="items-start gap-2.5">
-          <AppView className="mt-1 h-2.5 w-2.5 rounded-full bg-brand" />
-          <AppText className="flex-1 text-[13px] font-medium text-foreground" numberOfLines={1}>
+          <AppView className="mt-1.5 size-2.5 rounded-full bg-brand" />
+          <AppText
+            className="flex-1 text-paragraph-sm font-medium text-foreground"
+            numberOfLines={1}
+          >
             {trip.dropLabel ?? '—'}
           </AppText>
         </AppView>

@@ -87,15 +87,15 @@ export function LocationPermissionGate() {
       onRequestClose={() => {}}
     >
       <AppView className="flex-1 items-center justify-center bg-black/60 px-8">
-        <AppView className="w-full gap-4 rounded-3xl bg-surface p-6">
+        <AppView className="w-full max-w-[400px] gap-4 rounded-3xl bg-surface p-6">
           <AppView className="h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft">
             <Icon name="location" size={24} tone="brand" />
           </AppView>
           <AppView className="gap-1.5">
-            <AppText className="text-[20px] font-extrabold text-foreground">
+            <AppText className="text-heading-xs font-extrabold text-foreground">
               Mandatory permissions required
             </AppText>
-            <AppText className="text-[14px] leading-5 text-muted">
+            <AppText className="text-paragraph-sm text-muted">
               {canAskNext
                 ? 'RYNO Partner needs these permissions to find your city, take document photos and send you delivery requests.'
                 : `Please allow ${next ? LABELS[next] : 'these permissions'} from App settings to continue.`}
@@ -114,7 +114,7 @@ export function LocationPermissionGate() {
                       <AppView className="mx-[5px] h-2 w-2 rounded-full bg-foreground" />
                     )}
                     <AppText
-                      className={`text-[15px] font-bold ${granted ? 'text-muted' : 'text-foreground'}`}
+                      className={`text-label-md font-bold ${granted ? 'text-muted' : 'text-foreground'}`}
                     >
                       {LABELS[id]}
                     </AppText>
@@ -128,7 +128,7 @@ export function LocationPermissionGate() {
             accessibilityRole="button"
             className="mt-1 items-center rounded-2xl bg-brand py-3.5"
           >
-            <AppText className="text-[15px] font-extrabold text-brand-foreground">
+            <AppText className="text-label-md font-extrabold text-brand-foreground">
               {canAskNext ? `Allow ${next ? LABELS[next].toLowerCase() : ''}` : 'Open settings'}
             </AppText>
           </AppPressable>

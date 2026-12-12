@@ -83,6 +83,21 @@ document with status, the photos this phone sent, and its own Update button. Upd
 onboarding screen with `?update=1`, which unlocks a verified document (after a warning) and
 returns to the list on save.
 
+## Screen sizes (phones, foldables, tablets)
+
+The app follows the window width, so it also adapts live when a foldable opens or closes. Rules
+live in `src/components/layout/responsive.tsx` (same values as the customer app).
+
+- **Under 600 dp** (phones, a closed foldable): full width, as designed.
+- **600 dp and wider** (an open foldable, tablets):
+  - Every route sits in a centred column at most 640 dp wide (`screenLayout` in
+    `src/app/_layout.tsx`), tab bar included.
+  - `active-delivery` keeps the map full width; its top bar and bottom panel line up in a centred
+    560 dp column (`useMapOverlayInset`).
+  - `AppSheetModal` becomes a centred card at most 560 dp wide; `OptionSheet` content stays within
+    Android's 640 dp sheet; the location-permission card stops at 400 dp.
+- Size content with `useContentWidth()`, not the window width.
+
 ## API rules the app relies on
 
 - `Authorization: Bearer <token>`. A 401 refreshes the token, then signs out
@@ -162,8 +177,10 @@ The checklist shows only when nothing is left, on back, or after an app restart.
   (`fleet/service.py::_require_owner_kyc`): owner's selfie and PAN `VERIFIED`, else 403
   `FLEET_OWNER_KYC_INCOMPLETE`. No exception for the first vehicle.
 - A rider adding their own vehicle has no document check.
-- PAN, driving licence and RC go to a verification provider; selfie and Aadhaar go to manual review
-  in the CMS.
+- Checked automatically: Aadhaar through DigiLocker, driving licence and RC through Easebuzz lookups
+  (when the server runs `KYC_DIGILOCKER_PROVIDER` / `KYC_PROVIDER=easebuzz`). Still checked by a person in
+  the CMS: PAN (Easebuzz has no PAN check), selfie, and any lookup that comes back `MANUAL_REVIEW`. Bank
+  accounts use the mock check until a real penny-drop exists (`BACKEND_TODO.md`).
 - After submission the backend lists `locked_fields` (name, birth date). Gender stays editable only
   through `PATCH /partner/profile`; `PUT` is refused.
 
@@ -288,16 +305,24 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   It is only a preference: cash and the drop QR both stay available.
 - Phones show as "+91 90000 45872" everywhere (`formatPhone` in `lib/format.ts`).
 - A negative wallet balance shows in red as "You owe ₹…" on Account.
-- Help hides Emergency SOS for a fleet owner who is not on a trip.
+- Help hides Emergency SOS for a fleet owner who is not on a trip. Partner care shows Call, Email
+  and (when `GET /support` has one) WhatsApp (`wa.me`), plus a "Help articles" row for `faq_url`.
+- **Customer chat:** `POST /orders/{id}/chat/read` takes `{message_id}`; the chat screen sends the
+  customer's newest message once and sets the job's unread count from the answer (messages carry
+  `is_mine`, no read time).
+- The driver profile API has no phone or email: `getProfile` reads them from `GET /auth/me`.
+- Login and owner-permission codes use `otp_length` from `GET /config` (6 if it can't be read).
 - Photos are camera-only, except a fleet owner's vehicle papers, which also offer the gallery
   (`useLocalPhoto(key, { allowLibrary: true })`). PDF would need `expo-document-picker`.
-- **Vehicle form (rider and owner):** asks only the type, the registration number (and capacity
-  for an owner), plus the papers. Make, model and fuel type are not asked: Ryno fills them from the
-  RC in the CMS (`PATCH /admin/vehicles/{id}`). Until then the vehicle has `missing_details`, the
-  type name stands in for the model, My vehicle says Ryno is filling the details, and go-online
-  shows `VEHICLE_DETAILS_MISSING`. PUC is asked for unless the vehicle is already known to be
-  electric. The checklist's `VEHICLE_DETAILS: MISSING` line is not counted as a paper
-  (`vehicleDocumentStatuses`). The owner's Edit sheet can still fill them before the RC is verified.
+- **Vehicle form (rider and owner):** asks the type, the registration number (and capacity for an
+  owner), make, model and fuel as on the RC, plus the papers (rider only; an owner adds them on
+  Vehicle details). The owner's form sends `make`, `model` and `fuel_type` with
+  `POST /fleet/vehicles` (9 December). A vehicle saved without them has `missing_details`: the type
+  name stands in for the model, My vehicle says Ryno is filling the details (CMS
+  `PATCH /admin/vehicles/{id}`), and go-online shows `VEHICLE_DETAILS_MISSING`. PUC is asked for
+  unless the vehicle is electric. The checklist's `VEHICLE_DETAILS: MISSING` line is not counted as
+  a paper (`vehicleDocumentStatuses`). The owner's Edit sheet can still fill them before the RC is
+  verified.
 - Add vehicle marks each empty field in red.
 - Add driver opens after the "Drive myself / Add a driver" choice, so it does not offer Drive
   myself again. Its button says "Send invite" for a new number, "Assign <name>" for a fleet member.
@@ -334,7 +359,8 @@ permission needed".
   vehicles, the owner's own driving included, are paid there; money goes to the owner's verified
   bank. At or below `minimum_balance` none of the fleet's drivers get offers, and the screen says
   so. Top-up is not built (the server's instant top-up is dev only).
-- **Trips:** Completed reads `GET /partner/earnings`; Cancelled and Missed read
+- **Trips:** Completed reads `GET /partner/earnings` for the money and `GET /partner/trips?status=COMPLETED`
+  (up to 2 pages of 100, matched by `trip_id`) for order number, route and distance; Cancelled and Missed read
   `GET /partner/trips?status=CANCELLED|MISSED&from=&to=` (up to 3 pages of 100) for the selected
   day, week or month. Cancelled also lists failed deliveries; Missed rows are declined or expired
   offers. These cards open no details screen.
@@ -472,6 +498,22 @@ Temporary vehicles were removed after each run.
   orange header with the "Ns TO ACCEPT" box. The header is plain (title, vehicle, order number).
   The countdown ("Accept within", seconds, progress bar, red when urgent) is the top band of the
   request card, so the whole request is one box.
+- **Ride request list (12 December):** the incoming request page lists every live request as a
+  card, one or many: big total fare, vehicle · order · time, then the route as "N km away" + pickup
+  area and "N km trip" + drop area (area names only before accepting), the cash-to-collect line, a
+  round X whose ring is the countdown (tap = skip, sent as reason "Ignored"), a big Accept, and a
+  small "Decline with a reason" link. A sound ON/OFF switch in the header is the same setting as
+  on Account. Accepting one locks the others; the page closes itself when the last request goes.
+- **Text sizes (12 December):** `src/lib/cn.ts` now registers the type scale (`text-heading-*`,
+  `text-label-*`, `text-paragraph-*`) with the class merger, like the customer app. Before this,
+  a size class followed by a colour class (`text-label-md text-muted`) lost its size, so most
+  text fell back to the default size.
+- **Design system (12 December):** text uses only the type scale (`text-heading-*`, `text-label-*`
+  for one-line UI text, `text-paragraph-*` for text that wraps) and theme colours (`text-danger`,
+  `bg-warning-soft`, `bg-location` for the map dot…). Pixel sizes (`text-[13px]`), Tailwind sizes
+  (`text-sm`), `leading-*` and palette colours (`bg-amber-500`) fail `pnpm run arch:check`, the
+  same rule as the customer app. Text follows the phone's text-size setting within 85%–120%
+  (`AppText`), and the font is Plus Jakarta Sans in both apps.
 - **Collect only what the customer chose (4 December):** when the customer picked cash at booking,
   the collect step shows only "Cash received", with a small "Show QR" link in case they ask to pay
   by UPI. When they picked UPI, the QR shows first with cash below it. (The 20% commission line is
@@ -482,3 +524,10 @@ Temporary vehicles were removed after each run.
   Verified, In review, Fix needed); the next step is outlined with a Start pill instead of a full
   orange row. The vehicle type shows as "Vehicle type" with the chosen type under it. Fleet setup
   uses the same row.
+- **Full backend parity, Easebuzz KYC, strict OCR gate, 5-language i18n & live WebSockets (12 December):**
+  - **Auth, uploads & config:** Auth refresh distinguishes transient network/5xx errors from real 401/403 revocations; `logOut(allSessions)` always uses the latest rotated JWT and cleans up `pending_payout:*` / job collect caches; `api-error.ts` extracts Pydantic 422 `details.errors`; `uploads.ts` maps `upload_id` and exposes `GET /uploads/{id}`; `file-part.ts` sniffs magic bytes (JPG/PNG/WebP/PDF) with a 10 MB guard (fixing the `.jpg` draft copy bug); `plugins/with-android-config-changes.js` adds `fontScale|density|layoutDirection|locale`; drop pins use Ryno orange (`#FF5A1F`); app icons use white backgrounds with white arrow & dark `"DRIVER"` text.
+  - **5-language i18n (`src/lib/i18n/`):** English, Kannada, Hindi, Tamil, and Telugu with `LanguagePill` + `LanguageSheet` on Login and Account, MMKV persistence (`STORAGE_KEYS.LANGUAGE_CODE`), and `Accept-Language` header on every request/upload.
+  - **PR #31 Easebuzz KYC & strict OCR gate:** Wired Aadhaar DigiLocker (`POST /partner/kyc/aadhaar/digilocker*`), Instant DL Lookup (`POST /partner/driving-licence/lookup`), Instant RC Lookup (`POST /partner/vehicles/rc-lookup` & `/fleet/vehicles/rc-lookup` with `rc_lookup_id` solving the Electric PUC deadlock), front+back (`?side=back`) fallback, backend signed `front_url`/`back_url` previews, PR #31 comma-joined rejection/eligibility reasons, capture quality `0.85`, and `src/lib/document-ocr.ts` hard-blocking submit until PAN, Aadhaar, DL, RC, Insurance, PUC, Fitness, and Permit numbers are readable and match typed entries.
+  - **Offers, Active Trip, UPI QR & GPS:** Fixed Decimal string-concatenation on earnings/tips; offers & Android floating bubble display a single **"Total fare"** (removing `"You earn"` and duplicate fare lines); compact multi-offer queue with priority pinning, haptics, and `area_label` privacy; fixed UPI QR settlement via `WS /ws/trips/{tripId}`, 4s `GET /partner/jobs/{id}` polling, manual `"Check payment status"`, and `collectedVia === 'online'`; persisted `tripId`/`amountToCollect`/`collectionBreakdown` in MMKV; included `WAYPOINT` stops, `toDeviceTime()` waiting timers, adaptive GPS cadence (`heading`, `accuracy_meters`, `recorded_at`, `trip_id`), Emergency SOS on Active Delivery, Pre-KYC Home status card, and Android 3-button nav insets.
+  - **Earnings, Wallet, Rate Card & Fleet:** Fixed negative `tripEarnings`, `pending_payout:*` 409 lockout, Fleet withdrawal gating by driver limits, partial withdrawal amounts, tappable wallet rows with `balanceAfter`, Fleet Owner routing + `GET /fleet/wallet/orders/{id}` + `GET /fleet/setup-status`, `/rate-card` (`GET /partner/rate-card`), Coming Soon referrals (no wasted 501 calls), and removed dead `EditFleetVehicleSheet` / dev `topupWallet` / `'ONLINE_MINUTES'`.
+  - **Live Support Bot, Order Chat & Account:** Wired `WS /ws/orders/{id}/chat` + pagination + `client_message_id` in `CustomerChatScreen`; built `/support-chat` (all 6 `/support/chats*` routes + `WS /ws/support/chats/{id}`) and upgraded ticket threads to live WS (fixing `BOT` sender misclassification & reopening `RESOLVED` tickets); added `/delete-account` (all 9 partner/fleet blockers), `/daily-check` (`POST /partner/daily-check`), `/partner-agreement` (`GET /content/partner_agreement`), `GET /partner/safety/incidents/{id}`, email OTP verification, `"Sign out of all devices"`, and `"Proudly made in India"` footers.

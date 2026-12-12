@@ -20,10 +20,10 @@ export function DocumentStatusNote({
   if (state === 'todo' || state === 'selected') return null;
   const tone =
     state === 'verified'
-      ? { box: 'bg-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-400' }
+      ? { box: 'border border-success/25 bg-success-soft', text: 'text-success' }
       : state === 'rejected'
-        ? { box: 'bg-red-500/10', text: 'text-red-600 dark:text-red-400' }
-        : { box: 'bg-amber-500/10', text: 'text-amber-700 dark:text-amber-400' };
+        ? { box: 'border border-danger-border bg-danger-soft', text: 'text-danger' }
+        : { box: 'border border-warning/25 bg-warning-soft', text: 'text-warning' };
   const message =
     state === 'verified'
       ? replacing
@@ -38,7 +38,7 @@ export function DocumentStatusNote({
   ].filter(Boolean);
   return (
     <AppView className={`rounded-2xl px-4 py-3 ${tone.box}`}>
-      <AppText className={`text-[13px] font-semibold ${tone.text}`}>
+      <AppText className={`text-label-sm font-semibold ${tone.text}`}>
         {onFile.length > 0 ? `On file: ${onFile.join(' · ')}\n` : ''}
         {message}
       </AppText>

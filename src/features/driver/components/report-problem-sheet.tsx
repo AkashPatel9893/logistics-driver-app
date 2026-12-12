@@ -1,14 +1,6 @@
 import { useState } from 'react';
-import { Modal } from 'react-native';
 
-import {
-  AppKeyboardAvoidingView,
-  AppPressable,
-  AppText,
-  AppView,
-  Button,
-  TextField,
-} from '@/components/ui';
+import { AppSheetModal, AppText, AppView, Button, ChoiceChip, TextField } from '@/components/ui';
 import { useReportIncident } from '@/hooks/use-support';
 import { ApiError, getErrorMessage } from '@/lib/api/api-error';
 import type { Incident, IncidentType } from '@/lib/api/safety';
@@ -31,12 +23,18 @@ function errorText(error: unknown) {
 
 export interface ReportProblemSheetProps {
   orderId: string;
+  visible?: boolean;
   onClose: () => void;
   onSent: (incident: Incident) => void;
 }
 
 /** Report something that happened on a trip. Mount it only while open, so it starts empty. */
-export function ReportProblemSheet({ orderId, onClose, onSent }: ReportProblemSheetProps) {
+export function ReportProblemSheet({
+  orderId,
+  visible = true,
+  onClose,
+  onSent,
+}: ReportProblemSheetProps) {
   const report = useReportIncident();
   const [type, setType] = useState<IncidentType>();
   const [description, setDescription] = useState('');
@@ -54,67 +52,65 @@ export function ReportProblemSheet({ orderId, onClose, onSent }: ReportProblemSh
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <AppKeyboardAvoidingView className="justify-end bg-black/40">
-        <AppView className="rounded-t-3xl bg-background px-5 pb-8 pt-5">
-          <AppText className="text-[18px] font-extrabold text-foreground">Report a problem</AppText>
-          <AppText className="mb-4 mt-1 text-[13px] text-muted">
-            Our safety team will look into it. In an emergency, call 112.
-          </AppText>
-
-          <AppView className="gap-4">
-            <AppView row className="flex-wrap gap-2">
-              {TYPES.map((option) => (
-                <AppPressable
-                  key={option.value}
-                  onPress={() => setType(option.value)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: type === option.value }}
-                  className={`rounded-xl border px-3 py-2 ${type === option.value ? 'border-brand bg-brand' : 'border-border bg-card'}`}
-                >
-                  <AppText
-                    className={
-                      type === option.value ? 'font-bold text-brand-foreground' : 'text-foreground'
-                    }
-                  >
-                    {option.label}
-                  </AppText>
-                </AppPressable>
-              ))}
-            </AppView>
-            <TextField
-              variant="outlined"
-              label="What happened?"
-              placeholder="Tell us what happened"
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              maxLength={2000}
-              inputClassName="min-h-24 text-top"
+    <AppSheetModal
+      visible={visible}
+      onClose={onClose}
+      title="Report a problem"
+      subtitle="Our safety team will look into it. In an emergency, call 112."
+      keyboardAware
+    >
+      <AppView className="gap-4">
+        <AppView row className="flex-wrap gap-2">
+          {TYPES.map((option) => (
+            <ChoiceChip
+              key={option.value}
+              label={option.label}
+              selected={type === option.value}
+              accessibilityRole="radio"
+              onPress={() => {
+                setType(option.value);
+                setError(undefined);
+              }}
             />
-            {error ? (
-              <AppText className="text-[13px] font-medium text-error">{error}</AppText>
-            ) : null}
-          </AppView>
-
-          <Button
-            variant="brand"
-            label={report.isPending ? 'Sending…' : 'Send report'}
-            className="mt-4"
-            size="lg"
-            disabled={report.isPending}
-            loading={report.isPending}
-            onPress={handleSend}
-          />
-          <Button
-            variant="outline"
-            label="Cancel"
-            className="mt-2"
-            disabled={report.isPending}
-            onPress={onClose}
-          />
+          ))}
         </AppView>
-      </AppKeyboardAvoidingView>
-    </Modal>
+        <TextField
+          variant="outlined"
+          label="What happened?"
+          placeholder="Tell us what happened"
+          value={description}
+          onChangeText={(value) => {
+            setDescription(value);
+            if (error) setError(undefined);
+          }}
+          multiline
+          maxLength={2000}
+          inputClassName="min-h-24 text-top"
+        />
+        {error ? (
+          <AppText className="text-paragraph-sm font-medium text-danger">{error}</AppText>
+        ) : null}
+      </AppView>
+
+      <Button
+        variant="primary"
+        shape="rounded"
+        label={report.isPending ? 'Sending…' : 'Send report'}
+        className="mt-4"
+        size="lg"
+        disabled={report.isPending}
+        loading={report.isPending}
+        onPress={handleSend}
+      />
+      <Button
+        variant="outline"
+        shape="rounded"
+        label="Cancel"
+        className="mt-2"
+        size="md"
+        disabled={report.isPending}
+        onPress={onClose}
+      />
+    </AppSheetModal>
   );
 }

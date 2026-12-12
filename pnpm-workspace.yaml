@@ -1,2 +1,7 @@
 allowBuilds:
   unrs-resolver: true
+minimumReleaseAgeExclude:
+  - 'expo'
+  - 'expo-*'
+  - '@expo/*'
+  - babel-preset-expo@58.0.30
