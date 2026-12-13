@@ -40,7 +40,7 @@ import { fleetApi, type FleetVehicleDocumentResponse } from '@/lib/api/fleet';
 import { documentSentMessage } from '@/lib/api/onboarding';
 import { rejectionMessage } from '@/lib/api/rejection-reason';
 import { Alert } from '@/lib/app-alert';
-import { formatPhone } from '@/lib/format';
+import { formatPhone, vehicleName } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 import { useTranslation } from '@/lib/i18n';
 import { queryKeys } from '@/lib/queries/keys';
@@ -453,7 +453,7 @@ export function VehicleDetailsScreen() {
               </AppText>
 
               <AppText className="text-label-lg font-black text-foreground">
-                {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
+                {vehicleName(vehicle.make, vehicle.model)}
               </AppText>
 
               <AppText className="mt-0.5 text-label-sm font-semibold text-muted">

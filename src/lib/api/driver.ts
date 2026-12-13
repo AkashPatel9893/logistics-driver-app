@@ -1,4 +1,5 @@
 import { Location, LocationProfile } from 'expo-location/next';
+import { bankNameFor } from '@/lib/bank-name';
 import { Platform } from 'react-native';
 
 import { useLocationStore } from '@/stores/location-store';
@@ -180,7 +181,7 @@ function toBank(accounts: any[]): BankDetails | null {
     holderName: account.holder_name,
     accountLast4: account.account_number_last4,
     ifscCode: account.ifsc,
-    bankName: account.bank_name ?? 'Bank account',
+    bankName: bankNameFor(account.bank_name, account.ifsc),
     chequePhotoUrl: '',
     status: groupStatus([account.verification_status]),
     submittedAt: '',

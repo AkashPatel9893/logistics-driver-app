@@ -1,5 +1,7 @@
 import { AppImage, AppText, AppView } from '@/components/ui';
 
+const VIEWABLE_URI = /^(https?|file|content|data):/i;
+
 /**
  * Displays uploaded document thumbnails (backend signed `front_url` / `back_url` preferred,
  * falling back to local submitted draft copies).
@@ -14,11 +16,21 @@ export function SubmittedPhotos({
   labels?: string[];
   heading?: string;
 }) {
-  const entries = uris
+  const onFile = uris
     .map((uri, index) => ({ uri, label: labels?.[index] ?? null }))
     .filter((item): item is { uri: string; label: string | null } => Boolean(item.uri));
+  // Only links an image view can open; a server that hands out links it can't serve
+  // (e.g. `local://…`) would otherwise leave empty boxes.
+  const entries = onFile.filter((item) => VIEWABLE_URI.test(item.uri));
 
-  if (entries.length === 0) return null;
+  if (onFile.length === 0) return null;
+  if (entries.length === 0) {
+    return (
+      <AppText className="text-paragraph-xs text-muted">
+        Photos saved. A preview is not available yet.
+      </AppText>
+    );
+  }
 
   return (
     <AppView className="gap-2.5">

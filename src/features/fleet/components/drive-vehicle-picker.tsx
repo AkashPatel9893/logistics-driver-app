@@ -11,6 +11,7 @@ import {
 } from '@/components/ui';
 
 import type { PartnerVehicle } from '@/lib/api/onboarding';
+import { vehicleName } from '@/lib/format';
 
 import { vehicleDocumentsReady, type FleetVehicle } from '../types';
 
@@ -60,12 +61,12 @@ export function DriveVehiclePicker({
   const drivingOwn = ownVehicles.find((vehicle) => isActive(vehicle.id));
   const current = drivingFleet
     ? {
-        name: `${drivingFleet.make} ${drivingFleet.model}`,
+        name: vehicleName(drivingFleet.make, drivingFleet.model),
         detail: `${drivingFleet.plateNumber} • ${drivingFleet.vehicleTypeName}`,
       }
     : drivingOwn
       ? {
-          name: [drivingOwn.make, drivingOwn.model].filter(Boolean).join(' ') || 'Your vehicle',
+          name: vehicleName(drivingOwn.make, drivingOwn.model) || 'Your vehicle',
           detail: `${drivingOwn.registration_number} • Your vehicle`,
         }
       : null;
@@ -112,7 +113,7 @@ export function DriveVehiclePicker({
             >
               <AppView className="flex-1 pr-3">
                 <AppText className="text-label-md font-bold text-foreground">
-                  {vehicle.make} {vehicle.model}
+                  {vehicleName(vehicle.make, vehicle.model)}
                 </AppText>
                 <AppText className="mt-0.5 text-label-xs text-muted">
                   {vehicle.plateNumber} • {vehicle.vehicleTypeName}
@@ -134,7 +135,7 @@ export function DriveVehiclePicker({
             >
               <AppView className="flex-1 pr-3">
                 <AppText className="text-label-md font-bold text-foreground">
-                  {[vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Your vehicle'}
+                  {vehicleName(vehicle.make, vehicle.model) || 'Your vehicle'}
                 </AppText>
                 <AppText className="mt-0.5 text-label-xs text-muted">
                   {vehicle.registration_number} • Your vehicle
@@ -170,7 +171,7 @@ export function DriveVehiclePicker({
               >
                 <AppView className="flex-1 pr-3">
                   <AppText className="text-label-sm font-semibold text-foreground">
-                    {vehicle.make} {vehicle.model}
+                    {vehicleName(vehicle.make, vehicle.model)}
                   </AppText>
                   <AppText className="mt-0.5 text-label-xs text-muted">
                     {vehicle.plateNumber}
@@ -193,7 +194,7 @@ export function DriveVehiclePicker({
               >
                 <AppView className="flex-1 pr-3">
                   <AppText className="text-label-sm font-semibold text-foreground">
-                    {vehicle.make} {vehicle.model}
+                    {vehicleName(vehicle.make, vehicle.model)}
                   </AppText>
                   <AppText className="mt-0.5 text-label-xs text-muted">
                     {vehicle.plateNumber}

@@ -1,5 +1,6 @@
 import { AppPressable, AppText, AppView } from '@/components/ui';
 import { VehicleImage } from '@/features/driver/components/vehicle-image';
+import { vehicleName } from '@/lib/format';
 
 import type { FleetVehicle } from '../types';
 
@@ -37,7 +38,7 @@ export function FleetVehicleCard({ vehicle, onPress, className = '' }: FleetVehi
           </AppText>
 
           <AppText className="text-label-md font-black text-foreground">
-            {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
+            {vehicleName(vehicle.make, vehicle.model)}
           </AppText>
 
           <AppText className="mt-0.5 text-label-sm font-bold text-foreground-secondary">

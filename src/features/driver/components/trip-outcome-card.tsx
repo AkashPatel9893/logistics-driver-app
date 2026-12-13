@@ -20,7 +20,8 @@ function readableReason(reason: string): string {
 export function TripOutcomeCard({ trip }: { trip: TripOutcome }) {
   const title =
     trip.kind === 'missed'
-      ? 'Request missed'
+      ? // The server lists declined and timed-out offers together, without saying which.
+        'Not accepted'
       : trip.result
         ? RESULT_TEXT[trip.result]
         : 'Cancelled';
@@ -32,7 +33,11 @@ export function TripOutcomeCard({ trip }: { trip: TripOutcome }) {
         ? 'danger'
         : 'neutral';
   const statusLabel =
-    trip.kind === 'missed' ? 'Missed' : trip.result === 'FAILED_DELIVERY' ? 'Failed' : 'Cancelled';
+    trip.kind === 'missed'
+      ? 'Declined or missed'
+      : trip.result === 'FAILED_DELIVERY'
+        ? 'Failed'
+        : 'Cancelled';
 
   return (
     <AppView className="overflow-hidden rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">

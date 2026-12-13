@@ -95,7 +95,10 @@ export function MyDocumentsScreen() {
     }, [refetch, refetchEligibility]),
   );
 
-  const warningMessages = eligibilityMessages(eligibility?.warnings ?? []);
+  // Already on My documents: drop the "Open My documents" pointer the messages end with.
+  const warningMessages = eligibilityMessages(eligibility?.warnings ?? []).map((msg) =>
+    msg.replace(/\s*Open My documents( to [^.]*)?\.$/, '').trim(),
+  );
 
   // A fleet owner is not asked for a licence; it is listed only if they sent one.
   // A rider's profile photo is on My profile.

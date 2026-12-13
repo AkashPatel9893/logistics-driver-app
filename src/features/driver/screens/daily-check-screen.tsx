@@ -19,7 +19,7 @@ import {
   type IconName,
 } from '@/components/ui';
 import { useDailyCheck } from '@/hooks/use-daily-check';
-import { useDriverProfile, useMyVehicles } from '@/hooks/use-driver';
+import { useDriverProfile, useMyVehicles, useVehicleTypes } from '@/hooks/use-driver';
 import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import type { DailyCheckResult } from '@/lib/api/models';
 import { Alert } from '@/lib/app-alert';
@@ -76,6 +76,7 @@ export function DailyCheckScreen() {
 
   const profileQuery = useDriverProfile();
   const vehiclesQuery = useMyVehicles();
+  const { data: vehicleTypes } = useVehicleTypes();
   const submitCheck = useDailyCheck();
 
   const vehicles = vehiclesQuery.data ?? [];
@@ -85,10 +86,11 @@ export function DailyCheckScreen() {
 
   const [odometerText, setOdometerText] = useState('');
   const [checklist, setChecklist] = useState<Record<ChecklistKey, boolean>>({
-    brakesOk: true,
-    lightsOk: true,
-    tyresOk: true,
-    cargoDeckOk: true,
+    // Unticked to start: the driver confirms each item, not just submits.
+    brakesOk: false,
+    lightsOk: false,
+    tyresOk: false,
+    cargoDeckOk: false,
   });
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [uploadedPhotoId, setUploadedPhotoId] = useState<string | null>(null);
@@ -304,7 +306,8 @@ export function DailyCheckScreen() {
                           {vehicle.registration_number}
                         </AppText>
                         <AppText className="text-label-xs text-muted">
-                          {vehicle.vehicle_type_code}
+                          {vehicleTypes?.find((type) => type.code === vehicle.vehicle_type_code)
+                            ?.name ?? vehicle.vehicle_type_code}
                         </AppText>
                       </AppView>
                       {selected ? (

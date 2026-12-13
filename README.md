@@ -308,6 +308,18 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
 - **Declined or skipped offers stay gone** (13 Dec): a refresh or stream snapshot already on its way
   no longer brings the card back (`lib/realtime/dismissed-offers.ts`). If the customer cancels while
   the trip screen is open, it says "Trip cancelled" instead of "No trip in progress".
+- **Waiting charge, daily check, documents** (13 Dec): once a stop runs past its free waiting time,
+  the "Collect … at drop" and "Next: collect …" lines add "+ waiting charge" (the server adds it to the
+  amount only when the trip ends). The daily vehicle check starts with every item unticked and shows
+  the vehicle type name, not its code. Document photos whose link the phone can't open (the server
+  sends `local://` links today) show "Photos saved. A preview is not available yet." instead of empty
+  boxes. Make and model are shown once each (`vehicleName` in `lib/format.ts`).
+- **Trip screen and history** (13 Dec): the chat badge on the trip screen updates as soon as the
+  customer writes (it listens on the order chat socket while the screen is open). "Last 10 trips" has a
+  legend for its dots. Missed requests read "Not accepted · Declined or missed", since the server does not
+  say which. Delivery complete lists every stop and works out the time from the stops when the trip's own
+  times are missing. With no bank name from the server, the bank is named from the IFSC code
+  (`lib/bank-name.ts`).
 - Phones show as "+91 90000 45872" everywhere (`formatPhone` in `lib/format.ts`).
 - A negative wallet balance shows in red as "You owe ₹…" on Account.
 - Help hides Emergency SOS for a fleet owner who is not on a trip. Partner care shows Call, Email

@@ -82,11 +82,39 @@ export function TripCompleteScreen() {
     );
   }
 
-  const startedAt = job.acceptedAt ?? job.pickedUpAt;
+  // Trip times can be missing on the finished trip; the stops' own times fill the gap.
+  const stopTimes = (job.stops ?? [])
+    .flatMap((stop) => [stop.arrivedAt, stop.completedAt])
+    .filter((time): time is string => Boolean(time))
+    .map((time) => Date.parse(time))
+    .filter(Number.isFinite);
+  const startedMs = Date.parse(job.acceptedAt ?? job.pickedUpAt ?? '');
+  const startMs = Number.isFinite(startedMs)
+    ? startedMs
+    : stopTimes.length
+      ? Math.min(...stopTimes)
+      : NaN;
+  const deliveredMs = Date.parse(job.deliveredAt ?? '');
+  const endMs = Number.isFinite(deliveredMs)
+    ? deliveredMs
+    : stopTimes.length
+      ? Math.max(...stopTimes)
+      : NaN;
   const tripMinutes =
-    job.deliveredAt && startedAt
-      ? (Date.parse(job.deliveredAt) - Date.parse(startedAt)) / 60_000
+    Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+      ? (endMs - startMs) / 60_000
       : null;
+  const middleStops = (job.stops ?? []).filter((stop) => stop.stopType === 'WAYPOINT');
+  const routeRows = [
+    { key: 'pickup', label: 'Pickup', tone: 'bg-pickup', place: job.pickup.label },
+    ...middleStops.map((stop, index) => ({
+      key: `stop-${index}`,
+      label: `Stop ${index + 1}`,
+      tone: 'bg-border-strong',
+      place: stop.label,
+    })),
+    { key: 'drop', label: 'Drop', tone: 'bg-brand', place: job.drop.label },
+  ];
   const firstName = profile?.name.split(' ')[0];
   const receiver = job.drop.contact?.name ?? 'the receiver';
 
@@ -184,16 +212,15 @@ export function TripCompleteScreen() {
 
         {/* The trip itself. */}
         <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
-          {[
-            { label: 'Pickup', tone: 'bg-pickup', stop: job.pickup },
-            { label: 'Drop', tone: 'bg-brand', stop: job.drop },
-          ].map(({ label, tone, stop }, index) => (
-            <AppView key={label} row className="gap-3">
+          {routeRows.map(({ key, label, tone, place }, index) => (
+            <AppView key={key} row className="gap-3">
               <AppView className="w-2.5 items-center pt-1.5">
                 <AppView className={`size-2.5 rounded-full ${tone}`} />
-                {index === 0 ? <AppView className="mt-1 w-px flex-1 bg-divider" /> : null}
+                {index < routeRows.length - 1 ? (
+                  <AppView className="mt-1 w-px flex-1 bg-divider" />
+                ) : null}
               </AppView>
-              <AppView className={index === 0 ? 'flex-1 pb-3' : 'flex-1'}>
+              <AppView className={index < routeRows.length - 1 ? 'flex-1 pb-3' : 'flex-1'}>
                 <AppText className="text-label-xs font-bold uppercase tracking-wider text-muted">
                   {label}
                 </AppText>
@@ -201,7 +228,7 @@ export function TripCompleteScreen() {
                   numberOfLines={2}
                   className="mt-0.5 text-label-md font-semibold text-foreground"
                 >
-                  {stop.label}
+                  {place}
                 </AppText>
               </AppView>
             </AppView>

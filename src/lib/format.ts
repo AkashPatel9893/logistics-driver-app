@@ -98,3 +98,20 @@ export function greetingFor(date = new Date()): string {
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
 }
+
+/**
+ * Make and model as one name, each word once: RC data often repeats the make inside the
+ * model ("Tata" + "Tata Ace" → "Tata Ace", model "Tata Tata" → "Tata").
+ */
+export function vehicleName(...parts: (string | null | undefined)[]): string {
+  const seen = new Set<string>();
+  return parts
+    .flatMap((part) => (part ?? '').split(/\s+/))
+    .filter((word) => {
+      const key = word.toLowerCase();
+      if (!word || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(' ');
+}

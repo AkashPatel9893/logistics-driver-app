@@ -61,7 +61,7 @@ import {
   scanDocumentPhoto,
   type OcrScanResult,
 } from '@/lib/document-ocr';
-import { normalizePhoneInput } from '@/lib/format';
+import { normalizePhoneInput, vehicleName } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 import { useTranslation } from '@/lib/i18n';
 import { queryKeys } from '@/lib/queries/keys';
@@ -776,7 +776,7 @@ function SetupVehicleForm({
                 <AppText className="text-label-xs text-muted">
                   {[
                     saved.vehicleTypeName,
-                    saved.model !== saved.vehicleTypeName ? saved.model : null,
+                    saved.model !== saved.vehicleTypeName ? vehicleName(saved.model) : null,
                     saved.fuelType,
                   ]
                     .filter(Boolean)

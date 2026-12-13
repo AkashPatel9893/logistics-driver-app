@@ -36,6 +36,26 @@ function ResultDot({ result }: { result: string | null }) {
   );
 }
 
+const LEGEND = [
+  { key: 'done', label: 'Completed', dot: 'bg-success' },
+  { key: 'customer', label: 'Customer cancelled', dot: 'bg-warning' },
+  { key: 'you', label: 'You cancelled or failed', dot: 'bg-danger' },
+] as const;
+
+/** What the coloured dots mean; shown once there is at least one result. */
+function DotLegend() {
+  return (
+    <AppView row className="flex-wrap items-center gap-x-3 gap-y-1">
+      {LEGEND.map((item) => (
+        <AppView key={item.key} row className="items-center gap-1.5">
+          <AppView className={`size-2.5 rounded-full ${item.dot}`} />
+          <AppText className="text-paragraph-xs text-muted">{item.label}</AppText>
+        </AppView>
+      ))}
+    </AppView>
+  );
+}
+
 /**
  * Trip performance tracker: renders the backend's rolling `profile.performance` window
  * (`recentResults`, `completedCount`, `acceptanceRate`) when present, and falls back cleanly
@@ -89,6 +109,7 @@ export function TripTracker({ completedTrips, performance }: TripTrackerProps) {
             <ResultDot key={idx} result={result} />
           ))}
         </AppView>
+        {performance.recentResults.length > 0 ? <DotLegend /> : null}
       </AppView>
     );
   }

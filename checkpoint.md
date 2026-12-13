@@ -622,3 +622,42 @@
 - **API / Schema / Contract Impact:** None.
 - **Verification Run:** typecheck, lint:strict, arch:check PASS. Release build installed for the device check (see the session report).
 - **Open Blockers / Handoff Notes:** After "Can't deliver" the app goes straight to Home with no summary. The "display over other apps" prompt shows on every Go online. Not committed.
+
+---
+
+## CP-20261213-004 — Full Trip and Account Screens Test; Six Small Fixes
+
+- **Timestamp:** 2026-12-13 20:25 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Status:** `DONE`
+- **Follows up on:** CP-20261213-003
+- **Work Summary:**
+  - Tested on the emulator with a test account and cash: a 2-stop offer with the pickup note, chat both ways (quick replies), a wrong pickup code and its help sheet, the loading timer into paid time, the stop and final drop, ₹68.67 cash (fare plus waiting), Delivery complete; then earnings, rate card, trip history tabs, wallet (withdraw blocked correctly), incentives, daily check, profile, documents, bank, delete account (blockers listed, nothing deleted), help, and SOS (opened, not sent). Left offline.
+  - Fixed: vehicle names showed the make twice ("Tata Tata"); new `vehicleName` in `lib/format.ts`, used on My vehicle and the fleet screens.
+  - Fixed: the daily check started with every safety item already ticked; it now starts unticked. The vehicle shows its type name, not the code ("BIKE").
+  - Fixed: document photos showed as empty boxes because the server sends `local://` links. Those now show "Photos saved. A preview is not available yet." (backend item logged).
+  - Fixed: My documents said "Open My documents." while already on it; that pointer is dropped there.
+  - Fixed: "Collect … at drop" and "Next: collect …" left out the waiting charge until the last screen; they now add "+ waiting charge" once paid waiting has started.
+- **Files Changed:** `src/lib/format.ts`, `src/features/driver/job-stage.ts`, `src/features/driver/screens/{setup-vehicle,daily-check,active-delivery,stop-verification}-screen.tsx`, `src/features/fleet/components/{fleet-vehicle-card,fleet-attention-section,drive-vehicle-picker}.tsx`, `src/features/fleet/screens/vehicle-details-screen.tsx`, `src/features/registration/components/submitted-photos.tsx`, `src/features/registration/screens/my-documents-screen.tsx`, `README.md`.
+- **API / Schema / Contract Impact:** None. Backend items in `../BACKEND_TODO.md`.
+- **Verification Run:** typecheck, lint:strict, arch:check, prettier PASS.
+- **Open Blockers / Handoff Notes:** Not fixed: the unread chat badge on the trip screen can take up to 30 s (active-job poll); "Last 10 trips" dots have no legend; a declined offer shows as "Request missed"; the bank row shows "Bank account" instead of the bank name; Delivery complete shows "—" for duration and only the first and last stop. Not committed.
+
+---
+
+## CP-20261213-005 — Remaining Small Fixes from the Full Test
+
+- **Timestamp:** 2026-12-13 21:10 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Status:** `DONE`
+- **Follows up on:** CP-20261213-004
+- **Work Summary:**
+  - Trip screen chat badge: new `useLiveChatUnread` listens on the order chat socket while the screen is in front, so a customer message shows at once (it waited for the 30 s active-job refresh).
+  - "Last 10 trips" card: legend for the dots (completed, customer cancelled, you cancelled or failed).
+  - Missed trips: "Not accepted" with "Declined or missed"; the server lists both together (backend item logged).
+  - Delivery complete: lists every stop, and works out the trip time from the stops' arrived and completed times when accepted/delivered times are missing.
+  - Bank name: when the server has none, it is named from the IFSC bank code (`lib/bank-name.ts`), else "Bank (IFSC)".
+- **Files Changed:** `src/features/driver/hooks/use-live-chat-unread.ts` (new), `src/features/driver/screens/{active-delivery,trip-complete}-screen.tsx`, `src/features/driver/components/{trip-tracker,trip-outcome-card}.tsx`, `src/lib/bank-name.ts` (new), `src/lib/api/driver.ts`, `README.md`.
+- **API / Schema / Contract Impact:** None. Request for the missed-offer outcome added to `../BACKEND_TODO.md`.
+- **Verification Run:** typecheck, lint:strict, arch:check, prettier PASS. Release APK built and installed on the emulator.
+- **Open Blockers / Handoff Notes:** Not committed.

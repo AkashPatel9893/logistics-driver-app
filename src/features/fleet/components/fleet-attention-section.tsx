@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 
 import { AppPressable, AppText, AppView, Icon, SectionLabel } from '@/components/ui';
 import { useFleetDrivers, useFleetSetupStatus } from '@/hooks/use-fleet';
+import { vehicleName } from '@/lib/format';
 
 import type { FleetVehicle } from '../types';
 import { useFleetStore } from '../use-fleet-store';
@@ -134,7 +135,7 @@ export function FleetAttentionSection({ vehicles }: { vehicles: FleetVehicle[] }
                 <AppText className="text-label-sm font-bold text-foreground">
                   {vehicle.plateNumber}
                   <AppText className="text-label-sm font-normal text-muted">
-                    {` · ${[vehicle.make, vehicle.model].filter(Boolean).join(' ')}`}
+                    {` · ${vehicleName(vehicle.make, vehicle.model)}`}
                   </AppText>
                 </AppText>
                 <AppText className="mt-0.5 text-label-sm text-muted">{attention?.text}</AppText>

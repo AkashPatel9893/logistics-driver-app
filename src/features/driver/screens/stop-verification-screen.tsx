@@ -42,6 +42,7 @@ import { useLocationStore } from '@/stores/location-store';
 import { PaymentCollectCard } from '../components/payment-collect-card';
 import { PhotoUploadBox } from '../components/photo-upload-box';
 import { WaitingBar } from '../components/waiting-bar';
+import { hasPaidWaiting } from '../job-stage';
 import { usePhotoUpload } from '../hooks/use-photo-upload';
 
 type Stop = 'pickup' | 'drop';
@@ -400,7 +401,8 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
                 tone="icon-subtle"
               />
               <AppText className="text-label-xs font-semibold text-muted">
-                Next: collect {formatRupees(job.payment.amount)}{' '}
+                Next: collect {formatRupees(job.payment.amount)}
+                {!job.payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''}{' '}
                 {job.payment.chosenMethod === 'UPI' ? 'by UPI' : 'in cash'}
               </AppText>
             </AppView>

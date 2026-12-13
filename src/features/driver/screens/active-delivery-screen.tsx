@@ -32,7 +32,8 @@ import { useLocationStore } from '@/stores/location-store';
 
 import { ReportProblemSheet } from '../components/report-problem-sheet';
 import { RouteMap } from '../components/route-map';
-import { currentStop } from '../job-stage';
+import { useLiveChatUnread } from '../hooks/use-live-chat-unread';
+import { currentStop, hasPaidWaiting } from '../job-stage';
 
 const CANCEL_REASONS = [
   'Customer not reachable',
@@ -267,7 +268,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
           ? 'No payment at this stop · collect at the final drop'
           : `Collect ${payment.chosenMethod === 'UPI' ? 'by UPI' : 'cash'} ${
               payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'
-            }`;
+            }${!payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''}`;
 
   const stopStepTitle = isPickup
     ? 'Pickup address'
@@ -520,6 +521,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
 export function ActiveDeliveryScreen() {
   const router = useRouter();
   const { data: job, isLoading } = useActiveJob();
+  useLiveChatUnread(job?.id ?? null);
   // The trip was open on this screen and is gone: the customer (or Ryno) cancelled it. Say so
   // instead of a bare "No trip in progress".
   const [hadJob, setHadJob] = useState(false);
