@@ -1,6 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking } from 'react-native';
+import { Linking, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -139,6 +139,9 @@ function ActiveSosCard({
 }
 
 export function DriverSupportScreen() {
+  // On a narrow screen (largest display size) Call / Email / WhatsApp can't share one line:
+  // each takes a full row instead of breaking "WhatsApp" in two.
+  const narrowContacts = useWindowDimensions().width < 360;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -314,7 +317,7 @@ export function DriverSupportScreen() {
             <AppText className="mt-0.5 text-label-xs text-muted">
               {support ? `${support.phone} · ${support.email}` : 'Loading contact details…'}
             </AppText>
-            <AppView row className="mt-4 gap-2.5">
+            <AppView className={narrowContacts ? 'mt-4 gap-2.5' : 'mt-4 flex-row gap-2.5'}>
               <AppPressable
                 onPress={() => support && Linking.openURL(`tel:${support.phone}`)}
                 disabled={!support}
@@ -322,7 +325,12 @@ export function DriverSupportScreen() {
                 className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-card-subtle"
               >
                 <Icon name="phone.fill" size={16} tone="brand-foreground" />
-                <AppText className="text-label-sm font-bold text-brand-foreground">Call</AppText>
+                <AppText
+                  className="text-label-sm font-bold text-brand-foreground"
+                  numberOfLines={1}
+                >
+                  Call
+                </AppText>
               </AppPressable>
               <AppPressable
                 onPress={() => support && Linking.openURL(`mailto:${support.email}`)}
@@ -331,7 +339,9 @@ export function DriverSupportScreen() {
                 className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
               >
                 <Icon name="envelope.fill" size={16} tone="brand" />
-                <AppText className="text-label-sm font-bold text-foreground">Email</AppText>
+                <AppText className="text-label-sm font-bold text-foreground" numberOfLines={1}>
+                  Email
+                </AppText>
               </AppPressable>
               {whatsappDigits ? (
                 <AppPressable
@@ -340,7 +350,9 @@ export function DriverSupportScreen() {
                   className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
                 >
                   <Icon name="whatsapp" size={16} color={BRAND_COLORS.whatsappGreen} />
-                  <AppText className="text-label-sm font-bold text-foreground">WhatsApp</AppText>
+                  <AppText className="text-label-sm font-bold text-foreground" numberOfLines={1}>
+                    WhatsApp
+                  </AppText>
                 </AppPressable>
               ) : null}
             </AppView>

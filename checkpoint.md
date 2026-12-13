@@ -569,3 +569,56 @@
 - **API / Schema / Contract Impact:** None. Test account on the live server now has a selfie (emulator test scene, not a face) waiting in CMS review — reject it there.
 - **Verification Run:** typecheck PASS; eslint + prettier on the changed file PASS; new text checked on device.
 - **Open Blockers / Handoff Notes:** Not committed. Remaining onboarding steps need real documents.
+
+---
+
+## CP-20261213-001 — Font and Display Size QA on LG G8X: Four Layout Fixes
+
+- **Timestamp:** 2026-12-13 17:55 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Status:** `DONE`
+- **Work Summary:**
+  - Release build installed on the LG G8X (approved test driver signed in by the user; left offline). Checked 16 screens at text 85%/100%/130% and density 357/420/546. Text is already clamped to 85%–120% in `AppText`.
+  - Fixed at the largest display size (window width under 360 dp):
+    - Driver ID card: "RYNO PARTNER" ran into the driver number and cut it off; plate and phone split mid-way in the two-column fields (one field per row when narrow).
+    - Rate card: vehicle name cut to "2 W…" and "Effective" broke mid-word (fee tag moves under the name when narrow).
+    - Help & support: Call / Email / WhatsApp overflowed and split "WhatsApp" (one button per row when narrow).
+    - Account card: name up to two lines; phone and partner ID shrink slightly instead of splitting.
+- **Files Changed:** `src/features/driver/screens/driver-id-card-screen.tsx`, `rate-card-screen.tsx`, `driver-support-screen.tsx`, `driver-account-screen.tsx`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck, lint:strict, arch:check PASS; prettier on changed files PASS. Fixes seen on the phone at density 546; smallest and default sizes unchanged.
+- **Open Blockers / Handoff Notes:** Not checked: job offer, active delivery, pickup/drop verification and trip complete (need a live job), and registration screens (account already approved). Not committed.
+
+---
+
+## CP-20261213-002 — Full Trip Test on the Emulator; Offer Card Collect Note
+
+- **Timestamp:** 2026-12-13 18:45 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Status:** `DONE`
+- **Follows up on:** CP-20261213-001
+- **Work Summary:**
+  - Approved test driver on the emulator (GPS set by adb), with the owner's go-ahead: offer received within seconds, accepted, the 200 m arrival check refused at 1.4 km, arrived, a wrong pickup code refused, the right code accepted, arrived at drop, delivery code accepted, cash collected, Delivery complete.
+  - "Show UPI QR" at the drop failed with "Our server is having trouble" (5xx from `POST /partner/jobs/{id}/payment/qr`, the Easebuzz call on the server). Written up in `../BACKEND_TODO.md`.
+  - The offer card's yellow "Collect ₹… at drop" note now shows only when it adds something (collect at pickup, an amount other than the fare, or show the UPI QR).
+- **Files Changed:** `src/features/driver/components/ride-offer-card.tsx`, `README.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck PASS; eslint on the changed file PASS.
+- **Open Blockers / Handoff Notes:** Not yet traced: Delivery complete showed "—" for duration, (the ₹42.70 earning on ₹58.37 is correct: 80% of the ₹53.37 fare lines; the other ₹5 is a fee/tax line the backend never pays out). The wrong-code message doesn't say how many tries are left. Not committed.
+
+---
+
+## CP-20261213-003 — Edge Cases: Decline, Cancels, Can't Deliver
+
+- **Timestamp:** 2026-12-13 19:00 IST
+- **Agent / API / Author:** Claude Code (Opus 5.5)
+- **Status:** `DONE`
+- **Follows up on:** CP-20261213-002
+- **Work Summary:**
+  - Tested live, with test accounts and cash, on the emulator against the customer app on the LG phone: decline with a reason, customer cancel after accept, driver "Cancel trip" (reason list and priority warning), and "Can't deliver this parcel?" at the drop (reasons, confirm, trip closes). All worked.
+  - Fixed: a declined or skipped offer showed again on Home for about 2 s (a refresh or stream snapshot already on its way brought it back). New `src/lib/realtime/dismissed-offers.ts` is used by `useOffers` and the offer stream.
+  - Fixed: when the customer cancelled, the open trip screen just said "No trip in progress". It now says "Trip cancelled" and that the driver stays online.
+- **Files Changed:** `src/hooks/use-jobs.ts`, `src/lib/realtime/offer-stream.ts`, `src/lib/realtime/dismissed-offers.ts` (new), `src/features/driver/screens/active-delivery-screen.tsx`, `README.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** typecheck, lint:strict, arch:check PASS. Release build installed for the device check (see the session report).
+- **Open Blockers / Handoff Notes:** After "Can't deliver" the app goes straight to Home with no summary. The "display over other apps" prompt shows on every Go online. Not committed.

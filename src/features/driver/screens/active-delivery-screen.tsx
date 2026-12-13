@@ -520,6 +520,11 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
 export function ActiveDeliveryScreen() {
   const router = useRouter();
   const { data: job, isLoading } = useActiveJob();
+  // The trip was open on this screen and is gone: the customer (or Ryno) cancelled it. Say so
+  // instead of a bare "No trip in progress".
+  const [hadJob, setHadJob] = useState(false);
+  if (job && !hadJob) setHadJob(true);
+  const wasCancelled = !job && hadJob;
 
   if (!job) {
     return (
@@ -529,7 +534,12 @@ export function ActiveDeliveryScreen() {
         ) : (
           <EmptyState
             icon="box.truck"
-            title="No trip in progress"
+            title={wasCancelled ? 'Trip cancelled' : 'No trip in progress'}
+            description={
+              wasCancelled
+                ? 'This trip was cancelled before pickup. You stay online for new requests.'
+                : undefined
+            }
             actionLabel="Go to home"
             onAction={() => router.replace('/home')}
           />

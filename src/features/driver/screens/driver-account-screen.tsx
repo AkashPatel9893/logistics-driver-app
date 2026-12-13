@@ -405,16 +405,27 @@ export function DriverAccountScreen() {
             )}
 
             <AppView className="min-w-0 flex-1">
-              <AppText className="text-label-lg font-extrabold text-foreground" numberOfLines={1}>
+              {/* Two lines for the name; phone and partner ID shrink a little rather than split mid-way. */}
+              <AppText className="text-label-lg font-extrabold text-foreground" numberOfLines={2}>
                 {name}
               </AppText>
               {user?.phone || profile?.phone ? (
-                <AppText className="mt-0.5 text-paragraph-sm text-muted">
+                <AppText
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-0.5 text-paragraph-sm text-muted"
+                >
                   {formatPhone(user?.phone || profile?.phone)}
                 </AppText>
               ) : null}
               {profile?.driverNumber ? (
-                <AppText className="mt-0.5 text-label-xs font-medium text-muted">
+                <AppText
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-0.5 text-label-xs font-medium text-muted"
+                >
                   Partner ID: {profile.driverNumber}
                 </AppText>
               ) : null}

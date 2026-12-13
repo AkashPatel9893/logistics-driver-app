@@ -213,7 +213,10 @@ export function RideOfferCard({
         </AppView>
       </AppView>
 
-      {isCash ? (
+      {/* The fare and the Cash tag already say "collect this at drop": the note only shows when it
+          adds something (collect at pickup, a different amount, or show the UPI QR). */}
+      {isCash &&
+      (offer.paymentTiming === 'on-pickup' || collectAmount !== totalFare || paysByUpi) ? (
         <AppView row className="mt-4 items-center gap-2 rounded-2xl bg-warning-soft px-3 py-2.5">
           <Icon name="banknote" size={15} tone="warning" />
           <AppText className="flex-1 text-paragraph-xs font-semibold text-warning">

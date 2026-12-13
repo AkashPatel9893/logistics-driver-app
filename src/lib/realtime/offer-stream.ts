@@ -5,6 +5,7 @@
  * best-effort and the stream can drop at any time.
  */
 import { fetch } from 'expo/fetch';
+import { withoutDismissed } from './dismissed-offers';
 
 import { queryClient } from '@/lib/api/api-provider';
 import { renewSession } from '@/lib/api/client';
@@ -62,13 +63,13 @@ function handleEvent(event: string, data: string, activeAbort: AbortController) 
     // A fresh snapshot is the source of truth after every (re)connect.
     queryClient.setQueryData<JobOffer[]>(
       queryKeys.offers,
-      sortOffers(payload.flatMap((raw) => toOffer(raw) ?? [])),
+      sortOffers(withoutDismissed(payload.flatMap((raw) => toOffer(raw) ?? []))),
     );
     failures = 0;
     setLive(true);
   } else if (event === 'offer_created') {
     const offer = toOffer(payload);
-    if (!offer) return;
+    if (!offer || withoutDismissed([offer]).length === 0) return;
     // Events can arrive twice, so offers are keyed by id.
     queryClient.setQueryData<JobOffer[]>(queryKeys.offers, (current = []) =>
       sortOffers([offer, ...current.filter((o) => o.id !== offer.id)]),

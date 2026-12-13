@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
+import { dismissOffer, withoutDismissed } from '@/lib/realtime/dismissed-offers';
 
 import { clearJobCache, jobsApi } from '@/lib/api/jobs';
 import type { DriverJob, JobOffer, VerifyStopInput } from '@/lib/api/models';
@@ -36,7 +37,7 @@ export function useOffers(enabled: boolean, { poll = false }: { poll?: boolean }
   const polling = enabled && poll;
   return useQuery({
     queryKey: queryKeys.offers,
-    queryFn: ({ signal }) => jobsApi.getOffers(signal),
+    queryFn: async ({ signal }) => withoutDismissed(await jobsApi.getOffers(signal)),
     enabled,
     refetchInterval: polling
       ? streamLive
@@ -113,6 +114,8 @@ export function useClearFinishedJob() {
 }
 
 function removeOffer(queryClient: ReturnType<typeof useQueryClient>, offerId: string) {
+  dismissOffer(offerId);
+  void queryClient.cancelQueries({ queryKey: queryKeys.offers });
   queryClient.setQueryData<JobOffer[]>(queryKeys.offers, (offers) =>
     offers?.filter((o) => o.id !== offerId),
   );

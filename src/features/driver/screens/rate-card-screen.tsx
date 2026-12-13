@@ -7,6 +7,8 @@ import {
   SkeletonCardList,
   StatusTag,
 } from '@/components/ui';
+import { useWindowDimensions } from 'react-native';
+
 import { useRateCard } from '@/hooks/use-earnings';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import type { RateCardDetailItem } from '@/lib/api/earnings';
@@ -48,6 +50,13 @@ function RateRow({
 }
 
 function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
+  // On a narrow screen (largest display size) the fee tag goes under the name, so the name and
+  // "Effective from" keep the width instead of breaking mid-word.
+  const narrow = useWindowDimensions().width < 360;
+  const feeTag =
+    rate.commissionPercent != null ? (
+      <StatusTag label={`${rate.commissionPercent}% fee`} tone="brand" />
+    ) : null;
   return (
     <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
       <AppView
@@ -71,10 +80,9 @@ function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
               {rate.cardVersion != null ? ` · v${rate.cardVersion}` : ''}
             </AppText>
           ) : null}
+          {narrow && feeTag ? <AppView className="mt-1.5 self-start">{feeTag}</AppView> : null}
         </AppView>
-        {rate.commissionPercent != null ? (
-          <StatusTag label={`${rate.commissionPercent}% fee`} tone="brand" />
-        ) : null}
+        {narrow ? null : feeTag}
       </AppView>
 
       <AppView className="px-4 py-1">

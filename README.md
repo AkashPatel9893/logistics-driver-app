@@ -302,7 +302,12 @@ Don't repeat a partner's details across screens, and keep rider and fleet-owner 
   "Note: …" under the address (the customer app collects it since 2 December).
 - **Customer's payment choice:** offers and the active job carry `chosen_payment_method` (CASH |
   UPI). The offer badge shows UPI and says to show the QR; the trip says "Collect by UPI at drop".
+  The offer card's yellow "Collect ₹… at drop" note shows only when it adds something (collect at
+  pickup, an amount other than the fare, or show the UPI QR); a plain cash trip has the fare and Cash tag.
   It is only a preference: cash and the drop QR both stay available.
+- **Declined or skipped offers stay gone** (13 Dec): a refresh or stream snapshot already on its way
+  no longer brings the card back (`lib/realtime/dismissed-offers.ts`). If the customer cancels while
+  the trip screen is open, it says "Trip cancelled" instead of "No trip in progress".
 - Phones show as "+91 90000 45872" everywhere (`formatPhone` in `lib/format.ts`).
 - A negative wallet balance shows in red as "You owe ₹…" on Account.
 - Help hides Emergency SOS for a fleet owner who is not on a trip. Partner care shows Call, Email

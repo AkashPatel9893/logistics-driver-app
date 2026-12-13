@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Share } from 'react-native';
+import { Share, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -24,8 +24,11 @@ import { useTranslation } from '@/lib/i18n';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
 function Field({ label, value }: { label: string; value: string }) {
+  // Two columns, or one per row on a narrow screen (largest display size), so a plate number or
+  // phone number is never split mid-way.
+  const narrow = useWindowDimensions().width < 360;
   return (
-    <AppView className="min-w-[45%] flex-1 gap-0.5">
+    <AppView className={narrow ? 'w-full gap-0.5' : 'min-w-[45%] flex-1 gap-0.5'}>
       <AppText className="text-label-xs font-semibold text-muted">{label}</AppText>
       <AppText className="text-label-md font-bold text-foreground">{value}</AppText>
     </AppView>
@@ -97,12 +100,17 @@ export function DriverIdCardScreen() {
           <>
             <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
               <AppView className="h-24 bg-brand px-5 pt-4">
-                <AppView row className="items-center justify-between">
-                  <AppText className="text-label-xs font-extrabold tracking-widest text-brand-foreground/90">
+                <AppView row className="items-center justify-between gap-3">
+                  <AppText className="shrink-0 text-label-xs font-extrabold tracking-widest text-brand-foreground/90">
                     RYNO PARTNER
                   </AppText>
                   {profile.driverNumber ? (
-                    <AppText className="text-label-xs font-bold text-brand-foreground">
+                    <AppText
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
+                      className="min-w-0 flex-1 text-right text-label-xs font-bold text-brand-foreground"
+                    >
                       {profile.driverNumber}
                     </AppText>
                   ) : null}
