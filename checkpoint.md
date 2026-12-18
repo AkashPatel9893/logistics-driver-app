@@ -661,3 +661,21 @@
 - **API / Schema / Contract Impact:** None. Request for the missed-offer outcome added to `../BACKEND_TODO.md`.
 - **Verification Run:** typecheck, lint:strict, arch:check, prettier PASS. Release APK built and installed on the emulator.
 - **Open Blockers / Handoff Notes:** Not committed.
+
+---
+
+## CP-20261218-001 — Audited Driver App Against Backend Wallet Split
+
+- **Timestamp:** 2026-12-18 23:15 IST
+- **Agent / API / Author:** Codex
+- **Branch:** `refactor_codebase`
+- **Status:** `AUDIT_ONLY`
+- **Follows up on:** Workspace `CP-20261218-001`
+- **Work Summary:**
+  - Backend PR #34 returns total fare, wallet contribution and collection remainder for offers, jobs and drop-code verification.
+  - The driver app already consumes the compatible amount-to-collect fields. Showing the wallet contribution and recognizing Wallet as the booking choice require the new split fields.
+- **Files Touched / Created:**
+  - `checkpoint.md` — Appended this audit entry.
+- **API / Schema / Contract Impact:** None from this review.
+- **Verification Run:** Compared `src/lib/api/jobs.ts` with backend contract at `933f27e`. Device QA and live payments were not run.
+- **Open Blockers / Handoff Notes:** Verify wallet-only completion and the split display when integrating the new fields.
