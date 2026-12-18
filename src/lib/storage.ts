@@ -1,5 +1,4 @@
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 import { createMMKV, existsMMKV, type MMKV } from 'react-native-mmkv';
 
 const STORAGE_ID = 'logistics_driver_app_storage';
@@ -75,7 +74,6 @@ export function generateEncryptionKey(): string {
 }
 
 function isNativeSecureStoreAvailable(): boolean {
-  if (Platform.OS === 'web') return false;
   return (
     typeof SecureStore.getItem === 'function' &&
     typeof SecureStore.setItem === 'function' &&
@@ -120,7 +118,7 @@ function createMemoryMMKV(): MMKV {
 }
 
 function initEncryptedStorage(): { instance: MMKV; encrypted: boolean } {
-  if (Platform.OS === 'web' || !isNativeSecureStoreAvailable()) {
+  if (!isNativeSecureStoreAvailable()) {
     return { instance: createMemoryMMKV(), encrypted: false };
   }
 
@@ -161,7 +159,7 @@ function initEncryptedStorage(): { instance: MMKV; encrypted: boolean } {
     });
     return { instance, encrypted: true };
   } catch {
-    // Never fall back to unencrypted disk persistence on native; use volatile memory so Web, Node,
+    // Never fall back to unencrypted disk persistence on native; use volatile memory so Node,
     // test runners, or broken keystore states never crash or leak plaintext to disk.
     return { instance: createMemoryMMKV(), encrypted: false };
   }
@@ -239,7 +237,7 @@ export const kvStorage = {
   },
 };
 
-// Volatile JS-heap secret store used ONLY on Web / Node / tests where native Keychain/Keystore is
+// Volatile JS-heap secret store used ONLY in Node / tests where native Keychain/Keystore is
 // unavailable. Native iOS/Android never fall back to plaintext disk or MMKV for auth tokens.
 const memorySecrets = new Map<string, string>();
 const secretWriteSeq = new Map<string, number>();
@@ -256,7 +254,7 @@ function bumpSecretSeq(key: string): number {
  * Keystore) with zero plaintext disk fallback.
  */
 export const secureStorage = {
-  /** Synchronously reads a secret from hardware-backed SecureStore (or volatile memory on Web/tests). */
+  /** Synchronously reads a secret from hardware-backed SecureStore (or volatile memory in tests). */
   getItemSync: (key: string): string | null => {
     if (!isNativeSecureStoreAvailable()) {
       return memorySecrets.get(key) ?? null;

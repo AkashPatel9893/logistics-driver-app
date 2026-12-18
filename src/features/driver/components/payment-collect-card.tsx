@@ -67,7 +67,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
       }
       Alert.alert(
         'Payment still pending',
-        'No online payment has been confirmed yet. Collect cash or show the UPI QR.',
+        'No online payment has been confirmed yet. Collect cash (or to your own UPI) or show the RYNO UPI QR.',
       );
     } catch (error) {
       Alert.alert('Could not check status', getErrorMessage(error));
@@ -78,8 +78,8 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
 
   const confirmCash = () =>
     Alert.alert(
-      `Received ${formatRupees(payment.amount)} in cash?`,
-      'Only confirm once you have the full amount in hand.',
+      t('trip.cashConfirmTitle', { amount: formatRupees(payment.amount) }),
+      t('trip.cashConfirmBody'),
       [
         { text: 'Not yet', style: 'cancel' },
         {
@@ -126,7 +126,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
               className="py-1"
             >
               <AppText className="text-paragraph-sm font-medium text-muted">
-                Customer wants to pay by UPI?{' '}
+                Customer wants to pay via RYNO UPI?{' '}
                 <AppText className="font-bold text-brand">{t('trip.showQr')}</AppText>
               </AppText>
             </AppPressable>
@@ -150,7 +150,9 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
       <PaymentQrPanel job={job} onSettled={onCollected} />
       <AppView row className="items-center gap-3 px-2">
         <AppView className="h-hairline flex-1 bg-divider" />
-        <AppText className="text-label-xs font-semibold text-muted">Paying cash instead?</AppText>
+        <AppText className="text-label-xs font-semibold text-muted">
+          Collecting cash or your own UPI instead?
+        </AppText>
         <AppView className="h-hairline flex-1 bg-divider" />
       </AppView>
       {cashButton}

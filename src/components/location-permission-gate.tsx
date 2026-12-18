@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Modal, Platform } from 'react-native';
+import { AppState, Linking, Modal } from 'react-native';
 
 import { AppPressable, AppText, AppView, Icon } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/use-auth-store';
@@ -57,7 +57,6 @@ export function LocationPermissionGate() {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
     // First launch: show the location prompt straight away (state is set after the async read).
     void Promise.resolve().then(() => check('location'));
     const sub = AppState.addEventListener('change', (state) => {

@@ -20,12 +20,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ResponsiveColumn } from '@/components/layout/responsive';
 import { LocationPermissionGate } from '@/components/location-permission-gate';
 import { AppAlertHost, useThemeConfig } from '@/components/ui';
-import { hydrateAuth, refreshOnboardingStatus } from '@/features/auth/use-auth-store';
+import { hydrateAuth, refreshOnboardingStatus, useAuthStore } from '@/features/auth/use-auth-store';
 import { loadSelectedTheme } from '@/hooks/use-selected-theme';
 import { useStackAnimation } from '@/hooks/use-stack-animation';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { APIProvider } from '@/lib/api';
+import { authApi } from '@/lib/api/auth';
 import { loadSelectedLanguage } from '@/lib/i18n';
+import { requestPushToken, subscribePushTokenRefresh } from '@/lib/push-notifications';
 import { hideSplashUnlessHeld } from '@/lib/splash';
 
 export { ErrorBoundary } from 'expo-router';
@@ -43,6 +45,60 @@ function OnboardingStatusSync() {
     });
     return () => sub.remove();
   }, []);
+  return null;
+}
+
+/** Keeps this device's FCM token registered with `PUT /auth/device` while signed in. */
+function PushTokenSync() {
+  const isSignedIn = useAuthStore((s) => s.status === 'signIn');
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+
+    let cancelled = false;
+    let lastSyncedToken: string | null = null;
+    let inFlightToken: string | null = null;
+    let syncing = false;
+
+    const registerToken = async (token: string) => {
+      if (cancelled || token === lastSyncedToken || token === inFlightToken) return;
+      inFlightToken = token;
+      try {
+        await authApi.registerDevice(token);
+        if (!cancelled) lastSyncedToken = token;
+      } catch {
+        // Offline or server error: leave lastSyncedToken unset so the next foreground retries.
+      } finally {
+        if (inFlightToken === token) inFlightToken = null;
+      }
+    };
+
+    const syncCurrentToken = async () => {
+      if (cancelled || syncing) return;
+      syncing = true;
+      try {
+        const token = await requestPushToken();
+        if (token && !cancelled) await registerToken(token);
+      } finally {
+        syncing = false;
+      }
+    };
+
+    void syncCurrentToken();
+    const unsubscribeRefresh = subscribePushTokenRefresh((token) => {
+      void registerToken(token);
+    });
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncCurrentToken();
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribeRefresh();
+      appStateSub.remove();
+    };
+  }, [isSignedIn]);
+
   return null;
 }
 
@@ -141,6 +197,7 @@ export default function RootLayout() {
       </Stack>
       <LocationPermissionGate />
       <OnboardingStatusSync />
+      <PushTokenSync />
       <AppAlertHost />
     </Providers>
   );

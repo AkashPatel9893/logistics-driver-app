@@ -93,8 +93,13 @@ export const hi: Record<TranslationKey, string> = {
   'trip.arrivedDrop': 'ड्रॉप पर पहुंच गए',
   'trip.verifyDrop': 'ड्रॉप OTP सत्यापित करें',
   'trip.collectPayment': 'भुगतान प्राप्त करें',
-  'trip.showQr': 'UPI QR दिखाएं',
-  'trip.markCashCollected': 'नकद प्राप्त हुआ',
+  'trip.showQr': 'RYNO UPI QR दिखाएं',
+  'trip.markCashCollected': 'नकद / निजी UPI प्राप्त हुआ',
+  'trip.cashConfirmTitle': 'क्या {{amount}} सीधे प्राप्त हुए?',
+  'trip.cashConfirmBody':
+    'पूरी राशि नकद या अपने निजी UPI खाते (RYNO UPI नहीं) में मिलने के बाद ही पुष्टि करें।',
+  'trip.cashHint': 'पुष्टि करने से पहले नकद या अपने निजी UPI (RYNO UPI नहीं) में राशि प्राप्त करें।',
+  'trip.upiQrHint': 'ग्राहक ने RYNO UPI चुना है: QR नीचे दिया गया है।',
   'trip.checkPaymentStatus': 'भुगतान स्थिति जांचें',
   'trip.waitingForPayment': 'ग्राहक के UPI भुगतान की प्रतीक्षा…',
   'trip.paymentReceived': 'भुगतान प्राप्त हुआ',
@@ -139,6 +144,10 @@ export const hi: Record<TranslationKey, string> = {
   'wallet.fleetSettled': 'फ्लीट द्वारा निपटाया गया',
   'wallet.walletSettled': 'वॉलेट द्वारा निपटाया गया',
   'wallet.cashDue': 'नकद निपटान बकाया',
+  'wallet.payDuesOnline': 'बकाया ऑनलाइन भुगतान करें',
+  'wallet.payDuesTitle': 'वॉलेट बकाया भुगतान करें',
+  'wallet.noDuesNote':
+    'कोई बकाया नहीं है — जब भी आपके वॉलेट में ऋणात्मक बैलेंस होगा, ऑनलाइन भुगतान उपलब्ध होगा।',
   'refer.comingSoonTitle': 'ड्राइवर रेफरल जल्द आ रहा है',
   'refer.comingSoonBody': 'आपके शहर में पार्टनर रेफरल बोनस जल्द शुरू हो रहा है। अगले अपडेट के बाद पुनः जांचें।',
 

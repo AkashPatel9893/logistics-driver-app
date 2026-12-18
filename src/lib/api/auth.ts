@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { fetch } from 'react-native-nitro-fetch';
 
 import { deviceInfo } from '@/lib/device';
+import { getPushTokenIfAvailable } from '@/lib/push-notifications';
 
 import { request } from './client';
 import { API_BASE_URL } from './config';
@@ -45,6 +46,14 @@ async function marketFromLocation(): Promise<string> {
 }
 
 export type PartnerRole = 'RIDER' | 'FLEET_OWNER';
+
+export interface DeviceRegistrationResponse {
+  device_uuid: string;
+  app_type: string;
+  platform: 'ANDROID' | 'IOS';
+  app_version: string | null;
+  push_registered: boolean;
+}
 
 export interface ReferralOutcome {
   applied: boolean;
@@ -126,6 +135,7 @@ export const authApi = {
     savedRole?: PartnerRole | null,
   ): Promise<AuthSession> => {
     const phone = toPhone(identifier);
+    const pushToken = await getPushTokenIfAvailable();
     const res = await request<any>({
       method: 'POST',
       url: '/auth/otp/verify',
@@ -133,7 +143,10 @@ export const authApi = {
         phone,
         app_type: 'PARTNER',
         code: otp,
-        device: deviceInfo(),
+        device: {
+          ...deviceInfo(),
+          ...(pushToken ? { push_token: pushToken } : {}),
+        },
         // Only when this phone has a saved choice: never guess for someone who has not chosen.
         ...(savedRole ? { selected_role: savedRole } : {}),
       },
@@ -196,6 +209,21 @@ export const authApi = {
         typeof me.driver_account_status === 'string' ? me.driver_account_status : null,
       activeRole: role === 'RIDER' || role === 'FLEET_OWNER' ? role : null,
     };
+  },
+
+  /**
+   * Registers or updates this device's FCM push token (`PUT /auth/device`).
+   * Passing `null` clears the token on the server.
+   */
+  registerDevice: async (pushToken: string | null): Promise<DeviceRegistrationResponse> => {
+    return request<DeviceRegistrationResponse>({
+      method: 'PUT',
+      url: '/auth/device',
+      data: {
+        ...deviceInfo(),
+        push_token: pushToken,
+      },
+    });
   },
 
   /**

@@ -93,8 +93,13 @@ export const kn: Record<TranslationKey, string> = {
   'trip.arrivedDrop': 'ಡ್ರಾಪ್ ಸ್ಥಳಕ್ಕೆ ತಲುಪಿದ್ದೇನೆ',
   'trip.verifyDrop': 'ಡ್ರಾಪ್ OTP ಪರಿಶೀಲಿಸಿ',
   'trip.collectPayment': 'ಪಾವತಿ ಸಂಗ್ರಹಿಸಿ',
-  'trip.showQr': 'UPI QR ತೋರಿಸಿ',
-  'trip.markCashCollected': 'ನಗದು ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+  'trip.showQr': 'RYNO UPI QR ತೋರಿಸಿ',
+  'trip.markCashCollected': 'ನಗದು / ಸ್ವಂತ UPI ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+  'trip.cashConfirmTitle': '{{amount}} ನೇರವಾಗಿ ಸ್ವೀಕರಿಸಿದ್ದೀರಾ?',
+  'trip.cashConfirmBody':
+    'ಪೂರ್ಣ ಮೊತ್ತವನ್ನು ನಗದು ಅಥವಾ ನಿಮ್ಮ ಸ್ವಂತ UPI ಖಾತೆಯಲ್ಲಿ (RYNO UPI ಅಲ್ಲ) ಪಡೆದ ನಂತರವೇ ದೃಢೀಕರಿಸಿ.',
+  'trip.cashHint': 'ದೃಢೀಕರಿಸುವ ಮೊದಲು ನಗದು ಅಥವಾ ನಿಮ್ಮ ಸ್ವಂತ UPI (RYNO UPI ಅಲ್ಲ) ಮೂಲಕ ಮೊತ್ತವನ್ನು ಸಂಗ್ರಹಿಸಿ.',
+  'trip.upiQrHint': 'ಗ್ರಾಹಕರು RYNO UPI ಆಯ್ಕೆ ಮಾಡಿದ್ದಾರೆ: QR ಕೆಳಗಿದೆ.',
   'trip.checkPaymentStatus': 'ಪಾವತಿ ಸ್ಥಿತಿ ಪರಿಶೀಲಿಸಿ',
   'trip.waitingForPayment': 'ಗ್ರಾಹಕರ UPI ಪಾವತಿಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ…',
   'trip.paymentReceived': 'ಪಾವತಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
@@ -139,6 +144,10 @@ export const kn: Record<TranslationKey, string> = {
   'wallet.fleetSettled': 'ಫ್ಲೀಟ್ ಮೂಲಕ ಇತ್ಯರ್ಥವಾಗಿದೆ',
   'wallet.walletSettled': 'ವಾಲೆಟ್ ಮೂಲಕ ಇತ್ಯರ್ಥವಾಗಿದೆ',
   'wallet.cashDue': 'ನಗದು ಇತ್ಯರ್ಥ ಬಾಕಿ ಇದೆ',
+  'wallet.payDuesOnline': 'ಬಾಕಿ ಆನ್‌ಲೈನ್ ಪಾವತಿಸಿ',
+  'wallet.payDuesTitle': 'ವಾಲೆಟ್ ಬಾಕಿ ಪಾವತಿಸಿ',
+  'wallet.noDuesNote':
+    'ಪಾವತಿಸಲು ಯಾವುದೇ ಬಾಕಿ ಇಲ್ಲ — ನಿಮ್ಮ ವಾಲೆಟ್ ಋಣಾತ್ಮಕ ಬ್ಯಾಲೆನ್ಸ್ ಹೊಂದಿರುವಾಗ ಆನ್‌ಲೈನ್ ಪಾವತಿ ಲಭ್ಯವಿರುತ್ತದೆ.',
   'refer.comingSoonTitle': 'ಡ್ರೈವರ್ ರೆಫರಲ್ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ',
   'refer.comingSoonBody':
     'ನಿಮ್ಮ ನಗರದಲ್ಲಿ ಪಾಲುದಾರ ರೆಫರಲ್ ಬೋನಸ್‌ಗಳು ಶೀಘ್ರದಲ್ಲೇ ಪ್ರಾರಂಭವಾಗಲಿವೆ. ಮುಂದಿನ ಅಪ್‌ಡೇಟ್ ನಂತರ ಪರಿಶೀಲಿಸಿ.',

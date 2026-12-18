@@ -770,7 +770,11 @@ export const jobsApi = {
       await request<any>({
         method: 'POST',
         url: `/trips/${trip.tripId}/pickup/verify`,
-        data: { otp: input.otp, ...devicePosition() },
+        data: {
+          otp: input.otp,
+          ...(input.photoUploadId ? { photo_upload_id: input.photoUploadId } : {}),
+          ...devicePosition(),
+        },
       });
     }
     if (trip.status !== 'IN_TRANSIT') {
@@ -842,6 +846,7 @@ export const jobsApi = {
       activeStop?.contact?.name?.trim() || before?.drop?.contact?.name?.trim() || 'Receiver';
     const body = {
       ...(input.otp ? { otp: input.otp } : {}),
+      ...(input.photoUploadId ? { photo_upload_id: input.photoUploadId } : {}),
       recipient_name: recipientName,
       ...devicePosition(),
     };

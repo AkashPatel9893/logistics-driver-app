@@ -155,7 +155,12 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
     }
     // mutateAsync: the updated job no longer matches this screen, which unmounts it.
     verify
-      .mutateAsync({ id: job.id, otp: isWaypoint ? '' : code, photoUrl: photo.url ?? undefined })
+      .mutateAsync({
+        id: job.id,
+        otp: isWaypoint ? '' : code,
+        photoUrl: photo.url ?? undefined,
+        photoUploadId: photo.uploadId ?? undefined,
+      })
       .then((updated) => {
         if (paymentDue && updated.payment.status !== 'collected') {
           onPaymentDue({
@@ -403,7 +408,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
               <AppText className="text-label-xs font-semibold text-muted">
                 Next: collect {formatRupees(job.payment.amount)}
                 {!job.payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''}{' '}
-                {job.payment.chosenMethod === 'UPI' ? 'by UPI' : 'in cash'}
+                {job.payment.chosenMethod === 'UPI' ? 'via RYNO UPI' : 'in cash or own UPI'}
               </AppText>
             </AppView>
           ) : null}
@@ -536,9 +541,7 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
           </AppText>
           {isCollected ? null : (
             <AppText className="mt-2 text-center text-paragraph-xs text-muted">
-              {current.payment.chosenMethod === 'UPI'
-                ? 'Customer chose UPI: the QR is below.'
-                : 'Count the cash before you confirm.'}
+              {current.payment.chosenMethod === 'UPI' ? t('trip.upiQrHint') : t('trip.cashHint')}
             </AppText>
           )}
         </AppView>

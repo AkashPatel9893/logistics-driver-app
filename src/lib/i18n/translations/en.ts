@@ -91,8 +91,13 @@ export const en = {
   'trip.arrivedDrop': 'Arrived at drop',
   'trip.verifyDrop': 'Verify drop OTP',
   'trip.collectPayment': 'Collect payment',
-  'trip.showQr': 'Show UPI QR',
-  'trip.markCashCollected': 'Cash collected',
+  'trip.showQr': 'Show RYNO UPI QR',
+  'trip.markCashCollected': 'Cash / own UPI collected',
+  'trip.cashConfirmTitle': 'Received {{amount}} directly?',
+  'trip.cashConfirmBody':
+    'Confirm once you have the full amount in cash or in your own UPI account (not RYNO UPI).',
+  'trip.cashHint': 'Collect in cash or to your own UPI (not RYNO UPI) before you confirm.',
+  'trip.upiQrHint': 'Customer chose RYNO UPI: the QR is below.',
   'trip.checkPaymentStatus': 'Check payment status',
   'trip.waitingForPayment': 'Waiting for customer UPI payment…',
   'trip.paymentReceived': 'Payment received',
@@ -137,6 +142,10 @@ export const en = {
   'wallet.fleetSettled': 'Settled via fleet',
   'wallet.walletSettled': 'Settled via wallet',
   'wallet.cashDue': 'Cash settlement due',
+  'wallet.payDuesOnline': 'Pay dues online',
+  'wallet.payDuesTitle': 'Pay wallet dues',
+  'wallet.noDuesNote':
+    'No dues to pay — online payment is available whenever your wallet has a negative balance.',
   'refer.comingSoonTitle': 'Driver referrals coming soon',
   'refer.comingSoonBody':
     'Partner referral bonuses are launching soon in your city. Check back after the next update.',

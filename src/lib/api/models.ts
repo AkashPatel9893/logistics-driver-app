@@ -417,6 +417,8 @@ export interface VerifyStopInput {
   otp: string;
   /** Hosted proof photo, when one was actually uploaded. */
   photoUrl?: string;
+  /** Backend upload UUID (`POST /uploads`), sent as `photo_upload_id` on pickup/drop verify. */
+  photoUploadId?: string;
 }
 
 export interface ChatMessage {

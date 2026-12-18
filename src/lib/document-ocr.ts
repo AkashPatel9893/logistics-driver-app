@@ -35,7 +35,7 @@ export interface OcrScanResult {
   dob: string | null;
   /** Human-readable field name for unreadable guidance copy. */
   fieldLabel: string;
-  /** True when the current platform does not support on-device OCR (e.g. web). */
+  /** True when the current runtime does not support on-device OCR. */
   engineUnavailable: boolean;
 }
 

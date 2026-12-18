@@ -16,15 +16,15 @@ function installId(): string {
 }
 
 /**
- * Device block sent at login. No `push_token` yet: the app has no push setup and the backend has
- * only a dev notification adapter (BACKEND_TODO.md, push item).
+ * Device block sent at login (`POST /auth/otp/verify`) and device registration (`PUT /auth/device`).
+ * `push_token` is attached by `authApi` when available.
  */
 export function deviceInfo(): {
   device_uuid: string;
-  platform: 'IOS' | 'ANDROID' | 'WEB';
+  platform: 'IOS' | 'ANDROID';
   app_version?: string;
 } {
-  const platform = Platform.OS === 'ios' ? 'IOS' : Platform.OS === 'android' ? 'ANDROID' : 'WEB';
-  const version = Constants.expoConfig?.version;
+  const platform = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
+  const version = Constants.expoConfig?.version?.slice(0, 32);
   return { device_uuid: installId(), platform, ...(version ? { app_version: version } : {}) };
 }

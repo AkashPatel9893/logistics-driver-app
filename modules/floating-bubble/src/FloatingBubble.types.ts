@@ -8,6 +8,7 @@ export interface BubbleOfferItem {
   pickupDistance: string;
   tripDistance: string;
   estimatedTime: string;
+  paymentModeLabel: string;
   deepLink: string;
   isPriority?: boolean;
 }

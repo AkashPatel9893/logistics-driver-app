@@ -9,6 +9,8 @@ export interface PhotoUpload {
   previewUri: string | null;
   /** Hosted URL once the upload finished; send this to the API. */
   url: string | null;
+  /** Backend upload UUID (`POST /uploads`), sent as `photo_upload_id` on stop verification. */
+  uploadId: string | null;
   uploading: boolean;
   error: string | undefined;
   /** Opens the camera and uploads the result. */
@@ -18,6 +20,7 @@ export interface PhotoUpload {
 /** One photo field: camera capture → upload → hosted URL. Never from the gallery. */
 export function usePhotoUpload(kind: UploadKind, initialUrl: string | null = null): PhotoUpload {
   const [url, setUrl] = useState<string | null>(initialUrl);
+  const [uploadId, setUploadId] = useState<string | null>(null);
   const [localUri, setLocalUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string>();
@@ -31,13 +34,15 @@ export function usePhotoUpload(kind: UploadKind, initialUrl: string | null = nul
     try {
       const uploaded = await uploadsApi.uploadPhoto(uri, kind);
       setUrl(uploaded.url);
+      setUploadId(uploaded.uploadId || null);
     } catch (e) {
       setError(getErrorMessage(e));
       setUrl(null);
+      setUploadId(null);
     } finally {
       setUploading(false);
     }
   };
 
-  return { previewUri: localUri ?? url, url, uploading, error, pick };
+  return { previewUri: localUri ?? url, url, uploadId, uploading, error, pick };
 }

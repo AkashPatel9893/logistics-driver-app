@@ -73,23 +73,29 @@ function sync(): void {
   const autoExpand = state.pendingAutoExpand || hasNewOffer;
   state.pendingAutoExpand = false;
 
-  const formattedOffers: BubbleOfferItem[] = activeOffers.map((offer) => ({
-    id: offer.id,
-    orderNumber: offer.orderNumber,
-    vehicleName: offer.vehicle.name,
-    // Single clean Total fare shown on all delivery offer surfaces.
-    earning: formatRupees(offer.fare + offer.tipAmount),
-    pickupAddress: areaLabel(offer.pickupAreaLabel, offer.pickup.label),
-    dropAddress: areaLabel(offer.dropAreaLabel, offer.drop.label),
-    pickupDistance:
-      offer.pickupDistanceKm !== null
-        ? `${formatDistance(offer.pickupDistanceKm)} to pickup`
-        : 'Nearby pickup',
-    tripDistance: `${formatDistance(offer.tripDistanceKm)} · ${formatMinutes(offer.estimatedMinutes)}`,
-    estimatedTime: formatMinutes(offer.estimatedMinutes),
-    deepLink: `${SCHEME}incoming-job?offerId=${offer.id}`,
-    isPriority: offer.isPriority,
-  }));
+  const formattedOffers: BubbleOfferItem[] = activeOffers.map((offer) => {
+    const isCash = offer.paymentMode === 'cash';
+    const paysByUpi = isCash && offer.chosenPaymentMethod === 'UPI';
+    const paymentModeLabel = paysByUpi ? 'UPI' : isCash ? 'Cash' : 'Paid online';
+    return {
+      id: offer.id,
+      orderNumber: offer.orderNumber,
+      vehicleName: offer.vehicle.name,
+      // Single clean Total fare shown on all delivery offer surfaces.
+      earning: formatRupees(offer.fare + offer.tipAmount),
+      pickupAddress: areaLabel(offer.pickupAreaLabel, offer.pickup.label),
+      dropAddress: areaLabel(offer.dropAreaLabel, offer.drop.label),
+      pickupDistance:
+        offer.pickupDistanceKm !== null
+          ? `${formatDistance(offer.pickupDistanceKm)} to pickup`
+          : 'Nearby pickup',
+      tripDistance: `${formatDistance(offer.tripDistanceKm)} · ${formatMinutes(offer.estimatedMinutes)}`,
+      estimatedTime: formatMinutes(offer.estimatedMinutes),
+      paymentModeLabel,
+      deepLink: `${SCHEME}incoming-job?offerId=${offer.id}`,
+      isPriority: offer.isPriority,
+    };
+  });
 
   let formattedJob: BubbleActiveJobItem | null = null;
   if (state.job) {

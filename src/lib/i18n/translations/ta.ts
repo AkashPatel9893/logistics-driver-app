@@ -93,8 +93,14 @@ export const ta: Record<TranslationKey, string> = {
   'trip.arrivedDrop': 'டிராப் இடத்தை அடைந்தேன்',
   'trip.verifyDrop': 'டிராப் OTP சரிபார்',
   'trip.collectPayment': 'கட்டணம் வசூலிக்கவும்',
-  'trip.showQr': 'UPI QR காட்டு',
-  'trip.markCashCollected': 'பணம் பெறப்பட்டது',
+  'trip.showQr': 'RYNO UPI QR காட்டு',
+  'trip.markCashCollected': 'பணம் / சொந்த UPI பெறப்பட்டது',
+  'trip.cashConfirmTitle': '{{amount}} நேரடியாகப் பெறப்பட்டதா?',
+  'trip.cashConfirmBody':
+    'முழுத் தொகையையும் பணமாகவோ அல்லது உங்கள் சொந்த UPI கணக்கிலோ (RYNO UPI அல்ல) பெற்ற பின்னரே உறுதிப்படுத்தவும்.',
+  'trip.cashHint':
+    'உறுதிப்படுத்துவதற்கு முன் பணமாகவோ அல்லது உங்கள் சொந்த UPI-யிலோ (RYNO UPI அல்ல) வசூலிக்கவும்.',
+  'trip.upiQrHint': 'வாடிக்கையாளர் RYNO UPI தேர்வு செய்துள்ளார்: QR கீழே உள்ளது.',
   'trip.checkPaymentStatus': 'கட்டண நிலையைச் சரிபார்',
   'trip.waitingForPayment': 'வாடிக்கையாளர் UPI கட்டணத்திற்காக காத்திருக்கிறது…',
   'trip.paymentReceived': 'கட்டணம் பெறப்பட்டது',
@@ -139,6 +145,10 @@ export const ta: Record<TranslationKey, string> = {
   'wallet.fleetSettled': 'ஃப்ளீட் மூலம் தீர்க்கப்பட்டது',
   'wallet.walletSettled': 'வாலட் மூலம் தீர்க்கப்பட்டது',
   'wallet.cashDue': 'பண தீர்வு நிலுவையில் உள்ளது',
+  'wallet.payDuesOnline': 'நிலுவையை ஆன்லைனில் செலுத்து',
+  'wallet.payDuesTitle': 'வாலட் நிலுவையைச் செலுத்து',
+  'wallet.noDuesNote':
+    'செலுத்த நிலுவை இல்லை — உங்கள் வாலட் எதிர்மறை இருப்பில் இருக்கும்போது ஆன்லைன் கட்டணம் கிடைக்கும்.',
   'refer.comingSoonTitle': 'ஓட்டுநர் பரிந்துரை விரைவில் வருகிறது',
   'refer.comingSoonBody':
     'உங்கள் நகரத்தில் பங்குதாரர் பரிந்துரை போனஸ் விரைவில் தொடங்கும். அடுத்த புதுப்பிப்புக்குப் பிறகு சரிபார்க்கவும்.',

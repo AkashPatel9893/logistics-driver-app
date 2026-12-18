@@ -30,6 +30,7 @@ import { Alert } from '@/lib/app-alert';
 import { formatDayTime, formatRupees, formatShortDate } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
 
+import { PayDuesSheet } from '../components/pay-dues-sheet';
 import { SetupScreenLayout } from '../components/setup-screen-layout';
 
 type WalletView = 'all' | 'pending' | 'payouts';
@@ -63,6 +64,7 @@ const TXN_KIND_LABEL: Record<string, string> = {
   REFERRAL: 'Referral reward',
   PAYOUT: 'Bank payout',
   PAYOUT_REVERSAL: 'Payout returned',
+  TOPUP: 'Online dues payment',
   CANCELLATION_COMPENSATION: 'Cancellation compensation',
   ADJUSTMENT: 'Wallet adjustment',
 };
@@ -356,6 +358,7 @@ export function WalletContent() {
   const [filter, setFilter] = useState<TxnFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [payDuesOpen, setPayDuesOpen] = useState(false);
 
   const handleOpenWithdraw = () => {
     if (!wallet) return;
@@ -555,23 +558,47 @@ export function WalletContent() {
         ) : null}
       </AppView>
 
-      <AppView className="flex-row items-start gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
-        <AppView center className="size-10 rounded-xl bg-brand-soft">
-          <Icon name="creditcard.fill" size={18} tone="brand" />
-        </AppView>
-        <AppView className="min-w-0 flex-1 gap-1">
-          <AppView row className="flex-wrap items-center gap-2">
-            <AppText className="text-label-md font-bold text-foreground">
-              Online wallet recharge
-            </AppText>
-            <StatusTag label={t('common.soon')} tone="brand" />
+      {wallet && wallet.balance < 0 ? (
+        <AppView className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
+          <AppView row className="items-start gap-3">
+            <AppView center className="size-10 rounded-xl bg-brand-soft">
+              <Icon name="creditcard.fill" size={18} tone="brand" />
+            </AppView>
+            <AppView className="min-w-0 flex-1 gap-1">
+              <AppText className="text-label-md font-bold text-foreground">
+                {t('wallet.payDuesOnline')}
+              </AppText>
+              <AppText className="text-paragraph-sm text-muted">
+                {Math.floor(Math.abs(wallet.balance)) >= 1
+                  ? `Settle ${formatRupees(Math.abs(wallet.balance))} owed via UPI, card, netbanking, or wallets.`
+                  : 'Dues under ₹1 will be adjusted automatically from your next online-paid trip.'}
+              </AppText>
+            </AppView>
           </AppView>
-          <AppText className="text-paragraph-sm text-muted">
-            Direct online top-up is not yet available. Cash settlement dues are adjusted
-            automatically from online-paid trips, or contact Support for manual settlement help.
-          </AppText>
+          {Math.floor(Math.abs(wallet.balance)) >= 1 ? (
+            <Button
+              variant="primary"
+              size="md"
+              shape="pill"
+              label={`${t('wallet.payDuesOnline')} · ${formatRupees(Math.floor(Math.abs(wallet.balance)))}`}
+              leftIcon={<Icon name="creditcard.fill" size={16} tone="brand-foreground" />}
+              onPress={() => setPayDuesOpen(true)}
+            />
+          ) : null}
         </AppView>
-      </AppView>
+      ) : (
+        <AppView className="flex-row items-start gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
+          <AppView center className="size-10 rounded-xl bg-surface-muted">
+            <Icon name="creditcard.fill" size={18} tone="icon" />
+          </AppView>
+          <AppView className="min-w-0 flex-1 gap-1">
+            <AppText className="text-label-md font-bold text-foreground">
+              {t('wallet.payDuesOnline')}
+            </AppText>
+            <AppText className="text-paragraph-sm text-muted">{t('wallet.noDuesNote')}</AppText>
+          </AppView>
+        </AppView>
+      )}
 
       <AppView className="gap-3">
         <AppView row className="items-center justify-between">
@@ -666,6 +693,22 @@ export function WalletContent() {
           submitting={payout.isPending}
           onConfirm={handleConfirmWithdraw}
           onClose={() => setWithdrawOpen(false)}
+        />
+      ) : null}
+
+      {payDuesOpen && wallet && wallet.balance < 0 ? (
+        <PayDuesSheet
+          visible
+          source={source}
+          balance={wallet.balance}
+          onPaid={(amount) => {
+            setPayDuesOpen(false);
+            Alert.alert(
+              'Payment received',
+              `${formatRupees(amount)} has been credited to your ${isFleet ? 'fleet ' : ''}wallet.`,
+            );
+          }}
+          onClose={() => setPayDuesOpen(false)}
         />
       ) : null}
     </AppScrollView>

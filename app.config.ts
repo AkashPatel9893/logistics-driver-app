@@ -1,22 +1,31 @@
 import type { ExpoConfig, ConfigContext } from 'expo/config';
 
+declare const __dirname: string;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const fs = require('node:fs') as { existsSync: (filePath: string) => boolean };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const path = require('node:path') as { join: (...paths: string[]) => string };
+
+const hasIosGoogleServicesFile = fs.existsSync(path.join(__dirname, 'GoogleService-Info.plist'));
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Ryno Driver',
   slug: 'ryno-driver',
   version: '1.0.0',
+  platforms: ['ios', 'android'],
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'ryno-driver',
   userInterfaceStyle: 'automatic',
-  // Window colour between the splash and the first screen (app background; dark one in the plugin).
   backgroundColor: '#f9f8f5',
   ios: {
     bundleIdentifier: 'com.ryno.driver.app',
     deploymentTarget: '17.0',
+    ...(hasIosGoogleServicesFile ? { googleServicesFile: './GoogleService-Info.plist' } : {}),
     infoPlist: {
-      // Lets the app check which navigation apps are installed (src/lib/navigation-apps.ts).
       LSApplicationQueriesSchemes: ['comgooglemaps', 'waze'],
+      UIBackgroundModes: ['remote-notification'],
     },
   },
   android: {
@@ -27,23 +36,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: './assets/images/android-icon-foreground.png',
     },
     predictiveBackGestureEnabled: false,
-    // expo-task-manager persists the background location job across reboots;
-    // SYSTEM_ALERT_WINDOW powers the floating bubble overlay while driving.
     permissions: [
       'android.permission.RECEIVE_BOOT_COMPLETED',
       'android.permission.SYSTEM_ALERT_WINDOW',
     ],
-  },
-  web: {
-    output: 'static',
-    favicon: './assets/images/favicon.png',
   },
   plugins: [
     'expo-router',
     [
       'expo-splash-screen',
       {
-        // Same colour as the app background, so the splash fades straight into the first screen.
         image: './assets/images/icon.png',
         imageWidth: 120,
         resizeMode: 'contain',
@@ -54,15 +56,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['./plugins/with-dark-window-background', { color: '#0a0a0a' }],
     './plugins/with-android-config-changes',
     './plugins/with-security-hardening',
+    ...(hasIosGoogleServicesFile
+      ? ['@react-native-firebase/app', '@react-native-firebase/messaging']
+      : ['./plugins/with-firebase-android-only']),
     'expo-secure-store',
     [
       'expo-location',
       {
         locationWhenInUsePermission:
           'Ryno Driver uses your location to show nearby delivery requests and share your live position with the customer during a trip.',
-        // Keeps location running while you're online and in another app (e.g. Google Maps).
-        // iOS: background mode with the blue location pill. Android: a foreground
-        // service with a persistent notification, which needs no "all the time" permission.
         isIosBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,
         isAndroidBackgroundLocationEnabled: false,
@@ -73,7 +75,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         cameraPermission:
           'Ryno Driver uses the camera to photograph parcels at pickup and drop, your vehicle and your documents.',
-        // Gallery uploads use the system photo picker, which needs no photo-library permission.
         photosPermission: false,
         microphonePermission: false,
       },
@@ -97,11 +98,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-build-properties',
       {
+        ios: {
+          useFrameworks: 'static',
+          forceStaticLinking: ['RNFBApp', 'RNFBMessaging'],
+        },
         android: {
-          // R8 code shrinking plus unused-resource removal for a smaller release APK.
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
-          // Room instantiates WorkManager's generated database through reflection.
           extraProguardRules: `-keep class androidx.work.impl.WorkDatabase_Impl {
     public <init>();
 }`,

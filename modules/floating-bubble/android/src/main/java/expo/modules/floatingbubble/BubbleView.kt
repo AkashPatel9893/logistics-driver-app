@@ -27,22 +27,38 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+// Unified RYNO Design System tokens (Kraft Sand + Elevated White + Ryno Orange)
 private const val BRAND = 0xFFFF5A1F.toInt()
-private const val GREEN = 0xFF10B981.toInt()
-private const val BG_PANEL = 0xF518181B.toInt()
-private const val BG_CARD = 0xFF27272A.toInt()
-private const val BORDER_LIGHT = 0x2AFFFFFF.toInt()
-private const val HEAD_DP = 56
-private const val PANEL_WIDTH_DP = 300
+private const val BRAND_SOFT = 0xFFFFF3E6.toInt()
+private const val BRAND_BORDER = 0xFFFDBA8C.toInt()
+private const val GREEN = 0xFF16A34A.toInt()
+private const val GREEN_SOFT = 0xFFDCFCE7.toInt()
+private const val GREEN_TEXT = 0xFF15803D.toInt()
+private const val GREEN_BORDER = 0xFF86EFAC.toInt()
+private const val AMBER_SOFT = 0xFFFEF3C7.toInt()
+private const val AMBER_TEXT = 0xFFB45309.toInt()
+private const val AMBER_BORDER = 0xFFFCD34D.toInt()
+
+private const val BG_PANEL = 0xFFFFFFFF.toInt()
+private const val BG_SURFACE_MUTED = 0xFFF9F8F5.toInt()
+private const val BG_CHIP = 0xFFF4F1EB.toInt()
+private const val BORDER_WARM = 0xFFE7E2D8.toInt()
+private const val DIVIDER_WARM = 0xFFEAE5DC.toInt()
+
+private const val INK_PRIMARY = 0xFF141210.toInt()
+private const val INK_SECONDARY = 0xFF6B655D.toInt()
+private const val INK_MUTED = 0xFF9C948A.toInt()
+
+private const val HEAD_DP = 52
+private const val PANEL_WIDTH_DP = 312
 private const val MAX_SCROLL_HEIGHT_DP = 340
 
 /**
- * A draggable floating bubble drawn over other apps.
+ * A draggable floating bubble drawn over other apps, styled with the RYNO Design System.
  *
- * - When tapped: Expands a floating card with delivery requests, active trip info,
- *   and online status right on screen — instead of immediately navigating to the app.
- * - When a new request arrives: The request automatically pops up on this list.
- * - Tapping "View" on an offer or "Open App" brings the app to the front.
+ * - Collapsed: Compact floating RYNO icon with a live green online badge + elevated white status pill.
+ * - Expanded: Clean elevated white card (no detached floating head) with header, compact live radar
+ *   or rich offer/active-trip cards, and a full-width Ryno Orange CTA.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class BubbleView(
@@ -56,6 +72,7 @@ internal class BubbleView(
   private var isExpanded = false
   private var attached = false
   private var pulse: ObjectAnimator? = null
+  private var radarPulse: ObjectAnimator? = null
   private var defaultDeepLink = "ryno-driver://home"
   private var lastCollapsedX = 0
 
@@ -64,35 +81,54 @@ internal class BubbleView(
   private val ring = GradientDrawable().apply {
     shape = GradientDrawable.OVAL
     setColor(Color.WHITE)
-    setStroke(dp(3), BRAND)
+    setStroke(dp(2), BRAND)
   }
 
   private val head = FrameLayout(context).apply {
-    background = ring
-    elevation = dp(6).toFloat()
-    val icon = ImageView(context).apply {
-      setImageDrawable(context.packageManager.getApplicationIcon(context.packageName))
-      scaleType = ImageView.ScaleType.CENTER_CROP
-      clipToOutline = true
-      outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-      background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    clipChildren = false
+    clipToPadding = false
+
+    val avatarCircle = FrameLayout(context).apply {
+      background = ring
+      elevation = dp(8).toFloat()
+      val icon = ImageView(context).apply {
+        setImageDrawable(context.packageManager.getApplicationIcon(context.packageName))
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        clipToOutline = true
+        outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+      }
+      addView(icon, FrameLayout.LayoutParams(dp(HEAD_DP - 8), dp(HEAD_DP - 8), Gravity.CENTER))
     }
-    addView(icon, FrameLayout.LayoutParams(dp(HEAD_DP - 10), dp(HEAD_DP - 10), Gravity.CENTER))
+    addView(avatarCircle, FrameLayout.LayoutParams(dp(HEAD_DP), dp(HEAD_DP), Gravity.CENTER))
+
+    // Live green online dot anchored to bottom-right of the bubble head
+    val onlineDot = View(context).apply {
+      background = circle(GREEN, dp(2), Color.WHITE)
+      elevation = dp(9).toFloat()
+    }
+    addView(
+      onlineDot,
+      FrameLayout.LayoutParams(dp(13), dp(13), Gravity.BOTTOM or Gravity.END).apply {
+        rightMargin = dp(1)
+        bottomMargin = dp(1)
+      },
+    )
   }
 
   // ─── Collapsed Status Pill ──────────────────────────────────────────
 
   private val pillTitle = TextView(context).apply {
-    setTextColor(Color.WHITE)
-    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+    setTextColor(INK_PRIMARY)
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
     typeface = Typeface.DEFAULT_BOLD
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
   }
 
   private val pillSubtitle = TextView(context).apply {
-    setTextColor(0xCCFFFFFF.toInt())
-    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+    setTextColor(INK_SECONDARY)
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
   }
@@ -100,9 +136,9 @@ internal class BubbleView(
   private val collapsedPill = LinearLayout(context).apply {
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(10), dp(4), dp(10), dp(5))
-    background = roundRect(0xEE18181B.toInt(), dp(12).toFloat(), dp(1), BORDER_LIGHT)
-    elevation = dp(4).toFloat()
+    setPadding(dp(12), dp(6), dp(12), dp(6))
+    background = roundRect(BG_PANEL, dp(16).toFloat(), dp(1), BORDER_WARM)
+    elevation = dp(6).toFloat()
     addView(pillTitle)
     addView(pillSubtitle)
   }
@@ -110,13 +146,15 @@ internal class BubbleView(
   private val headRow = LinearLayout(context).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
+    clipChildren = false
+    clipToPadding = false
     addView(head, LinearLayout.LayoutParams(dp(HEAD_DP), dp(HEAD_DP)))
     addView(
       collapsedPill,
       LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT,
-      ).apply { leftMargin = dp(6) },
+      ).apply { leftMargin = dp(8) },
     )
   }
 
@@ -145,40 +183,56 @@ internal class BubbleView(
     )
   }
 
+  private lateinit var panelHeaderBar: LinearLayout
+
   private val panel = LinearLayout(context).apply {
     orientation = LinearLayout.VERTICAL
     visibility = View.GONE
-    setPadding(dp(14), dp(12), dp(14), dp(12))
-    background = roundRect(BG_PANEL, dp(18).toFloat(), dp(1), BORDER_LIGHT)
-    elevation = dp(10).toFloat()
+    setPadding(dp(16), dp(14), dp(16), dp(16))
+    background = roundRect(BG_PANEL, dp(22).toFloat(), dp(1), BORDER_WARM)
+    elevation = dp(14).toFloat()
 
-    // Panel Header: RYNO Title + Online Badge + Close Button
-    val panelHeader = LinearLayout(context).apply {
+    // Panel Header: Brand Icon + RYNO Partner + ONLINE Pill + Close Button
+    panelHeaderBar = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      setPadding(0, 0, 0, dp(8))
+      setPadding(0, 0, 0, dp(12))
+
+      val brandIconWrap = FrameLayout(context).apply {
+        background = circle(BG_SURFACE_MUTED, dp(1), BORDER_WARM)
+        val miniIcon = ImageView(context).apply {
+          setImageDrawable(context.packageManager.getApplicationIcon(context.packageName))
+          scaleType = ImageView.ScaleType.CENTER_CROP
+          clipToOutline = true
+          outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+          background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        }
+        addView(miniIcon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+      }
+      addView(brandIconWrap, LinearLayout.LayoutParams(dp(30), dp(30)))
 
       val brandTitle = TextView(context).apply {
         text = "RYNO Partner"
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextColor(INK_PRIMARY)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(8), 0, 0, 0)
       }
       addView(brandTitle)
 
       val onlineBadge = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(6), dp(2), dp(6), dp(2))
-        background = roundRect(0x2010B981.toInt(), dp(10).toFloat(), dp(1), 0x5010B981.toInt())
+        setPadding(dp(7), dp(3), dp(8), dp(3))
+        background = roundRect(GREEN_SOFT, dp(12).toFloat(), dp(1), GREEN_BORDER)
         val dot = View(context).apply {
           background = circle(GREEN)
         }
         addView(dot, LinearLayout.LayoutParams(dp(6), dp(6)))
         val badgeText = TextView(context).apply {
           text = "ONLINE"
-          setTextColor(GREEN)
-          setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+          setTextColor(GREEN_TEXT)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
           typeface = Typeface.DEFAULT_BOLD
           setPadding(dp(4), 0, 0, 0)
         }
@@ -197,17 +251,26 @@ internal class BubbleView(
 
       val closeBtn = TextView(context).apply {
         text = "✕"
-        setTextColor(0xFFA1A1AA.toInt())
+        setTextColor(INK_SECONDARY)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        background = circle(0xFF333336.toInt())
+        background = circle(BG_CHIP)
         setOnClickListener { collapse() }
       }
-      addView(closeBtn, LinearLayout.LayoutParams(dp(26), dp(26)))
+      addView(closeBtn, LinearLayout.LayoutParams(dp(30), dp(30)))
     }
-    addView(panelHeader)
+    addView(panelHeaderBar)
 
-    // Scrollable requests / job list
+    // Subtle warm divider between header and body
+    addView(
+      View(context).apply { setBackgroundColor(DIVIDER_WARM) },
+      LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
+        bottomMargin = dp(12)
+      },
+    )
+
+    // Scrollable requests / job / idle content
     addView(
       scrollView,
       LinearLayout.LayoutParams(
@@ -216,7 +279,7 @@ internal class BubbleView(
       ),
     )
 
-    // Panel Footer: Open full app button
+    // Panel Footer: Full-width Ryno Orange pill CTA
     val panelFooter = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
@@ -228,14 +291,20 @@ internal class BubbleView(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        setPadding(dp(16), dp(13), dp(16), dp(13))
         background = roundRect(BRAND, dp(14).toFloat())
         setOnClickListener {
           collapse()
           onTap(defaultDeepLink)
         }
       }
-      addView(openAppBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+      addView(
+        openAppBtn,
+        LinearLayout.LayoutParams(
+          LinearLayout.LayoutParams.MATCH_PARENT,
+          LinearLayout.LayoutParams.WRAP_CONTENT,
+        ),
+      )
     }
     addView(panelFooter)
   }
@@ -243,13 +312,13 @@ internal class BubbleView(
   private val root = LinearLayout(context).apply {
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.START
+    clipChildren = false
+    clipToPadding = false
     setPadding(dp(6), dp(6), dp(6), dp(6))
     addView(headRow)
     addView(
       panel,
-      LinearLayout.LayoutParams(dp(PANEL_WIDTH_DP), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(6)
-      },
+      LinearLayout.LayoutParams(dp(PANEL_WIDTH_DP), LinearLayout.LayoutParams.WRAP_CONTENT),
     )
     contentDescription = "RYNO Partner floating overlay"
   }
@@ -268,9 +337,10 @@ internal class BubbleView(
   }
 
   init {
-    pillTitle.maxWidth = dp(140)
-    pillSubtitle.maxWidth = dp(140)
+    pillTitle.maxWidth = dp(156)
+    pillSubtitle.maxWidth = dp(156)
     head.setOnTouchListener(DragListener())
+    panelHeaderBar.setOnTouchListener(PanelDragListener())
     collapsedPill.setOnClickListener { toggleExpanded() }
   }
 
@@ -282,7 +352,7 @@ internal class BubbleView(
     pillTitle.text = titleText
     pillSubtitle.text = subtitleText
     pillSubtitle.visibility = if (subtitleText.isEmpty()) View.GONE else View.VISIBLE
-    ring.setStroke(dp(if (highlight) 4 else 3), if (highlight) BRAND else 0xFFE5E5E5.toInt())
+    ring.setStroke(dp(if (highlight) 3 else 2), if (highlight) BRAND else BORDER_WARM)
     setPulsing(highlight)
     renderIdleState(titleText, subtitleText)
   }
@@ -300,7 +370,7 @@ internal class BubbleView(
       pillTitle.text = summaryTitle
       pillSubtitle.text = summarySubtitle
       pillSubtitle.visibility = if (summarySubtitle.isEmpty()) View.GONE else View.VISIBLE
-      ring.setStroke(dp(if (highlight) 4 else 3), if (highlight) BRAND else 0xFFE5E5E5.toInt())
+      ring.setStroke(dp(if (highlight) 3 else 2), if (highlight) BRAND else BORDER_WARM)
       setPulsing(highlight)
 
       val offersArray = json.optJSONArray("offers") ?: JSONArray()
@@ -308,7 +378,6 @@ internal class BubbleView(
 
       rebuildListContent(offersArray, activeJobObj, summaryTitle, summarySubtitle)
 
-      // When a new request arrives, auto-expand the list right on screen
       if (autoExpand) {
         expand()
       }
@@ -326,6 +395,7 @@ internal class BubbleView(
   fun detach() {
     if (!attached) return
     setPulsing(false)
+    stopRadarPulse()
     windowManager.removeView(root)
     attached = false
   }
@@ -339,26 +409,23 @@ internal class BubbleView(
   private fun expand() {
     if (isExpanded) return
     isExpanded = true
+    headRow.visibility = View.GONE
     panel.visibility = View.VISIBLE
-    collapsedPill.visibility = View.GONE
 
     val screenWidth = context.resources.displayMetrics.widthPixels
     val screenHeight = context.resources.displayMetrics.heightPixels
     val panelWidth = min(dp(PANEL_WIDTH_DP), screenWidth - dp(24))
 
     lastCollapsedX = params.x
-    // If the bubble is on the left side, align panel to left margin
     if (lastCollapsedX + dp(HEAD_DP) / 2 < screenWidth / 2) {
       params.x = dp(12)
     } else {
-      // If on the right side, align panel so it remains fully inside the right edge
       params.x = max(dp(12), screenWidth - panelWidth - dp(12))
     }
 
-    // Keep panel within screen bounds vertically
     val maxY = screenHeight - dp(MAX_SCROLL_HEIGHT_DP + 100)
     if (params.y > maxY) {
-      params.y = maxY.coerceAtLeast(dp(30))
+      params.y = maxY.coerceAtLeast(dp(36))
     }
 
     if (attached) {
@@ -370,9 +437,9 @@ internal class BubbleView(
     if (!isExpanded) return
     isExpanded = false
     panel.visibility = View.GONE
+    headRow.visibility = View.VISIBLE
     collapsedPill.visibility = View.VISIBLE
 
-    // Snap back to nearest screen edge
     snapToEdge()
   }
 
@@ -384,6 +451,7 @@ internal class BubbleView(
     summaryTitle: String,
     summarySubtitle: String,
   ) {
+    stopRadarPulse()
     contentList.removeAllViews()
 
     var hasItems = false
@@ -396,14 +464,13 @@ internal class BubbleView(
         setTextColor(BRAND)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(4), 0, dp(6))
+        setPadding(0, 0, 0, dp(8))
       }
       contentList.addView(sectionHeader)
 
       for (i in 0 until offers.length()) {
         val offer = offers.optJSONObject(i) ?: continue
-        val card = buildOfferCard(offer)
-        contentList.addView(card)
+        contentList.addView(buildOfferCard(offer))
       }
     }
 
@@ -412,10 +479,10 @@ internal class BubbleView(
       hasItems = true
       val jobHeader = TextView(context).apply {
         text = "CURRENT DELIVERY"
-        setTextColor(0xFF38BDF8.toInt()) // Sky blue
+        setTextColor(BRAND)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(6), 0, dp(6))
+        setPadding(0, dp(4), 0, dp(8))
       }
       contentList.addView(jobHeader)
       contentList.addView(buildJobCard(activeJob))
@@ -428,37 +495,77 @@ internal class BubbleView(
   }
 
   private fun renderIdleState(title: String, subtitle: String) {
+    stopRadarPulse()
     contentList.removeAllViews()
+
+    // Compact horizontal live-status card in warm Kraft Sand
     val idleCard = LinearLayout(context).apply {
-      orientation = LinearLayout.VERTICAL
-      gravity = Gravity.CENTER_HORIZONTAL
-      setPadding(dp(16), dp(18), dp(16), dp(18))
-      background = roundRect(BG_CARD, dp(16).toFloat(), dp(1), BORDER_LIGHT)
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(14), dp(14), dp(14), dp(14))
+      background = roundRect(BG_SURFACE_MUTED, dp(16).toFloat(), dp(1), BORDER_WARM)
 
-      val dot = View(context).apply {
-        background = circle(GREEN)
+      val radarContainer = FrameLayout(context)
+      val halo = View(context).apply {
+        background = circle(GREEN_SOFT)
       }
-      addView(dot, LinearLayout.LayoutParams(dp(10), dp(10)))
+      radarContainer.addView(halo, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
 
-      val titleView = TextView(context).apply {
-        text = title.ifEmpty { "Looking for deliveries near you…" }
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setPadding(0, dp(8), 0, dp(2))
+      val coreDot = View(context).apply {
+        background = circle(GREEN, dp(2), Color.WHITE)
       }
-      addView(titleView)
+      radarContainer.addView(coreDot, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
 
-      val subtitleView = TextView(context).apply {
-        text = subtitle.ifEmpty { "Keep navigating. New requests will appear right on this list." }
-        setTextColor(0xFFA1A1AA.toInt())
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        gravity = Gravity.CENTER
+      radarPulse = ObjectAnimator.ofPropertyValuesHolder(
+        halo,
+        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.85f, 1.15f),
+        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.85f, 1.15f),
+        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.95f, 0.45f),
+      ).apply {
+        duration = 1100
+        repeatCount = ValueAnimator.INFINITE
+        repeatMode = ValueAnimator.REVERSE
+        start()
       }
-      addView(subtitleView)
+
+      addView(radarContainer, LinearLayout.LayoutParams(dp(38), dp(38)))
+
+      val textCol = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), 0, 0, 0)
+
+        val titleView = TextView(context).apply {
+          text = title.ifEmpty { "You're online" }
+          setTextColor(INK_PRIMARY)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+          typeface = Typeface.DEFAULT_BOLD
+          maxLines = 1
+          ellipsize = TextUtils.TruncateAt.END
+        }
+        addView(titleView)
+
+        val subtitleView = TextView(context).apply {
+          text = subtitle.ifEmpty { "Looking for nearby requests…" }
+          setTextColor(INK_SECONDARY)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+          setPadding(0, dp(2), 0, 0)
+          maxLines = 2
+          ellipsize = TextUtils.TruncateAt.END
+        }
+        addView(subtitleView)
+      }
+      addView(
+        textCol,
+        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+      )
     }
-    contentList.addView(idleCard)
+    contentList.addView(
+      idleCard,
+      LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+      ),
+    )
   }
 
   private fun buildOfferCard(offer: JSONObject): View {
@@ -470,6 +577,7 @@ internal class BubbleView(
     val dropAddress = offer.optString("dropAddress", "")
     val pickupDistance = offer.optString("pickupDistance", "")
     val tripDistance = offer.optString("tripDistance", "")
+    val paymentModeLabel = offer.optString("paymentModeLabel", "")
     val isPriority = offer.optBoolean("isPriority", false)
 
     fun label(text: String, sp: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -482,12 +590,12 @@ internal class BubbleView(
     fun stopRow(dotColor: Int, caption: String, address: String) = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      addView(View(context).apply { background = circle(dotColor) }, LinearLayout.LayoutParams(dp(10), dp(10)))
+      addView(View(context).apply { background = circle(dotColor) }, LinearLayout.LayoutParams(dp(9), dp(9)))
       val col = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(10), 0, 0, 0)
-        addView(label(caption, 10f, 0xFF8E8E93.toInt()))
-        addView(label(address, 13f, Color.WHITE, true).apply {
+        addView(label(caption, 9.5f, INK_MUTED, true))
+        addView(label(address, 12.5f, INK_PRIMARY, true).apply {
           maxLines = 1
           ellipsize = TextUtils.TruncateAt.END
         })
@@ -498,11 +606,11 @@ internal class BubbleView(
     val card = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(14), dp(14), dp(14), dp(14))
-      background = roundRect(BG_CARD, dp(16).toFloat(), dp(1), 0x55FF5A1F.toInt())
+      background = roundRect(BG_SURFACE_MUTED, dp(16).toFloat(), dp(1), BRAND_BORDER)
       setOnClickListener { collapse(); onTap(deepLink) }
 
       if (isPriority) {
-        val priorityBadge = label("PRIORITY", 9f, Color.WHITE, true).apply {
+        val priorityBadge = label("PRIORITY", 9.5f, Color.WHITE, true).apply {
           setPadding(dp(8), dp(3), dp(8), dp(3))
           background = roundRect(BRAND, dp(10).toFloat())
         }
@@ -515,38 +623,59 @@ internal class BubbleView(
         )
       }
 
-      // Total fare (big) and which request it is
+      // Total fare + vehicle / order / payment pill
       val top = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         val fareCol = LinearLayout(context).apply {
           orientation = LinearLayout.VERTICAL
-          addView(label("TOTAL FARE", 10f, 0xFF8E8E93.toInt(), true))
-          addView(label(earning, 26f, BRAND, true))
+          addView(label("TOTAL FARE", 10f, INK_MUTED, true))
+          addView(label(earning, 24f, BRAND, true))
         }
         addView(fareCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val meta = LinearLayout(context).apply {
           orientation = LinearLayout.VERTICAL
           gravity = Gravity.END
-          addView(label(vehicleName, 12f, Color.WHITE, true).apply {
+          addView(label(vehicleName, 12f, INK_PRIMARY, true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(120)
+            maxWidth = dp(124)
           })
-          addView(label("#$orderNumber", 10f, 0xFF8E8E93.toInt()))
+          addView(label("#$orderNumber", 10f, INK_SECONDARY))
+          if (paymentModeLabel.isNotEmpty()) {
+            val isPaidOnline = paymentModeLabel.equals("Paid online", ignoreCase = true)
+            val pillBg = if (isPaidOnline) GREEN_SOFT else AMBER_SOFT
+            val pillBorder = if (isPaidOnline) GREEN_BORDER else AMBER_BORDER
+            val pillTextColor = if (isPaidOnline) GREEN_TEXT else AMBER_TEXT
+            val paymentPill = label(paymentModeLabel, 10f, pillTextColor, true).apply {
+              setPadding(dp(8), dp(2), dp(8), dp(2))
+              background = roundRect(pillBg, dp(8).toFloat(), dp(1), pillBorder)
+            }
+            addView(
+              paymentPill,
+              LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+              ).apply { topMargin = dp(4) },
+            )
+          }
         }
         addView(meta)
       }
       addView(top)
 
-      // Pickup → drop, joined by a line
+      // Pickup → drop route
       val route = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(12), 0, dp(4))
         addView(stopRow(GREEN, "PICKUP", pickupAddress))
         addView(
-          View(context).apply { setBackgroundColor(0xFF48484A.toInt()) },
-          LinearLayout.LayoutParams(dp(2), dp(12)).apply { leftMargin = dp(4); topMargin = dp(2); bottomMargin = dp(2) },
+          View(context).apply { setBackgroundColor(BORDER_WARM) },
+          LinearLayout.LayoutParams(dp(2), dp(12)).apply {
+            leftMargin = dp(4)
+            topMargin = dp(2)
+            bottomMargin = dp(2)
+          },
         )
         addView(stopRow(BRAND, "DROP", dropAddress))
       }
@@ -559,24 +688,32 @@ internal class BubbleView(
         for (text in listOf(pickupDistance, tripDistance)) {
           if (text.isEmpty()) continue
           addView(
-            label(text, 11f, 0xFFD1D1D6.toInt()).apply {
-              setPadding(dp(8), dp(4), dp(8), dp(4))
-              background = roundRect(0xFF38383A.toInt(), dp(8).toFloat())
+            label(text, 11f, INK_SECONDARY, true).apply {
+              setPadding(dp(9), dp(4), dp(9), dp(4))
+              background = roundRect(BG_CHIP, dp(8).toFloat())
             },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-              .apply { rightMargin = dp(6) },
+            LinearLayout.LayoutParams(
+              LinearLayout.LayoutParams.WRAP_CONTENT,
+              LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { rightMargin = dp(6) },
           )
         }
       }
       addView(chips)
 
-      val viewBtn = label("View & Accept", 14f, Color.WHITE, true).apply {
+      val viewBtn = label("View & Accept", 13.5f, Color.WHITE, true).apply {
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(11), dp(12), dp(11))
         background = roundRect(BRAND, dp(12).toFloat())
         setOnClickListener { collapse(); onTap(deepLink) }
       }
-      addView(viewBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+      addView(
+        viewBtn,
+        LinearLayout.LayoutParams(
+          LinearLayout.LayoutParams.MATCH_PARENT,
+          LinearLayout.LayoutParams.WRAP_CONTENT,
+        ),
+      )
     }
 
     return LinearLayout(context).apply {
@@ -594,14 +731,14 @@ internal class BubbleView(
 
     val card = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(12), dp(10), dp(12), dp(10))
-      background = roundRect(BG_CARD, dp(14).toFloat(), dp(1), 0x4038BDF8.toInt())
+      setPadding(dp(14), dp(12), dp(14), dp(12))
+      background = roundRect(BRAND_SOFT, dp(16).toFloat(), dp(1), BRAND_BORDER)
       setOnClickListener { collapse(); onTap(deepLink) }
 
       val title = TextView(context).apply {
         text = if (orderNumber.isNotEmpty()) "$stageTitle · #$orderNumber" else stageTitle
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextColor(INK_PRIMARY)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
         typeface = Typeface.DEFAULT_BOLD
       }
       addView(title)
@@ -609,7 +746,7 @@ internal class BubbleView(
       if (targetAddress.isNotEmpty()) {
         val dest = TextView(context).apply {
           text = targetAddress
-          setTextColor(0xCCFFFFFF.toInt())
+          setTextColor(INK_SECONDARY)
           setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
           maxLines = 1
           ellipsize = TextUtils.TruncateAt.END
@@ -621,10 +758,10 @@ internal class BubbleView(
       val actionBtn = TextView(context).apply {
         text = "Open Active Trip"
         setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         typeface = Typeface.DEFAULT_BOLD
-        setPadding(dp(10), dp(5), dp(10), dp(5))
-        background = roundRect(0xFF0284C7.toInt(), dp(8).toFloat())
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        background = roundRect(BRAND, dp(10).toFloat())
         setOnClickListener { collapse(); onTap(deepLink) }
       }
       addView(
@@ -632,7 +769,7 @@ internal class BubbleView(
         LinearLayout.LayoutParams(
           LinearLayout.LayoutParams.WRAP_CONTENT,
           LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(6) },
+        ).apply { topMargin = dp(8) },
       )
     }
 
@@ -645,6 +782,11 @@ internal class BubbleView(
 
   // ─── Helpers ────────────────────────────────────────────────────────
 
+  private fun stopRadarPulse() {
+    radarPulse?.cancel()
+    radarPulse = null
+  }
+
   private fun setPulsing(on: Boolean) {
     if (!on) {
       pulse?.cancel()
@@ -656,8 +798,8 @@ internal class BubbleView(
     if (pulse != null) return
     pulse = ObjectAnimator.ofPropertyValuesHolder(
       head,
-      android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f),
-      android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f),
+      android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.1f),
+      android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.1f),
     ).apply {
       duration = 600
       repeatCount = ValueAnimator.INFINITE
@@ -739,12 +881,44 @@ internal class BubbleView(
           if (dragging) {
             if (!isExpanded) snapToEdge()
           } else {
-            // Tap on bubble: toggle floating list instead of immediately opening app
             toggleExpanded()
           }
         }
       }
       return true
+    }
+  }
+
+  private inner class PanelDragListener : View.OnTouchListener {
+    private var startX = 0
+    private var startY = 0
+    private var touchX = 0f
+    private var touchY = 0f
+    private var dragging = false
+
+    override fun onTouch(view: View, event: MotionEvent): Boolean {
+      when (event.action) {
+        MotionEvent.ACTION_DOWN -> {
+          startX = params.x
+          startY = params.y
+          touchX = event.rawX
+          touchY = event.rawY
+          dragging = false
+        }
+        MotionEvent.ACTION_MOVE -> {
+          val dx = event.rawX - touchX
+          val dy = event.rawY - touchY
+          if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+            dragging = true
+          }
+          if (dragging) {
+            params.x = startX + dx.toInt()
+            params.y = (startY + dy.toInt()).coerceAtLeast(0)
+            windowManager.updateViewLayout(root, params)
+          }
+        }
+      }
+      return dragging
     }
   }
 }
