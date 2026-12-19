@@ -271,7 +271,7 @@ export function RideOfferCard({
           shape="pill"
           loading={accepting}
           disabled={locked && !accepting}
-          accessibilityLabel={`${t('offer.accept')} order ${offer.orderNumber}, ${formatRupees(totalFare)}`}
+          accessibilityLabel={`${t('offer.accept')} ${offer.orderNumber}, ${formatRupees(totalFare)}`}
           onPress={() => onAccept(offer)}
           className="flex-1"
         />

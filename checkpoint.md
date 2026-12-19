@@ -778,3 +778,18 @@
 - **API / Schema / Contract Impact:** None.
 - **Verification Run:** Rebuilt and installed debug APK via `ANDROID_SERIAL=emulator-5554 ./gradlew :app:installDebug` (`BUILD SUCCESSFUL`), visually verified both collapsed bubble/pill and expanded RYNO Partner card over a white screen on `emulator-5554` with zero rectangular shadow clipping.
 - **Open Blockers / Handoff Notes:** None.
+
+---
+
+## CP-20261219-007 — Fix Duplicate Word in Ride Offer Accept A11y Label
+
+- **Timestamp:** 2026-12-19 08:57 IST
+- **Agent / API / Author:** Antigravity
+- **Branch:** refactor_codebase (HEAD `d728a6c` + preserved working tree)
+- **Status:** DONE
+- **Follows up on:** CP-20261219-006
+- **Work Summary:** Removed the duplicate literal `"order"` word from the Accept button `accessibilityLabel` in `src/features/driver/components/ride-offer-card.tsx` (`${t('offer.accept')} ${offer.orderNumber}, ${formatRupees(totalFare)}`), since `t('offer.accept')` already translates to `"Accept order"` (and localized equivalents across all 5 locales).
+- **Files Touched / Created:** `src/features/driver/components/ride-offer-card.tsx`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** `pnpm run typecheck` (PASS), `pnpm run lint:strict` (PASS), `pnpm run format:check` (PASS), `node scripts/check-architecture.mjs --strict` (8/8 PASS).
+- **Open Blockers / Handoff Notes:** None.
