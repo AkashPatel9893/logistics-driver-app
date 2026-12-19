@@ -15,6 +15,7 @@ import { request } from '@/lib/api/client';
 import { jobsApi } from '@/lib/api/jobs';
 import { refreshBubble, setBubbleOffers } from '@/lib/driver-bubble';
 import { distanceKm } from '@/lib/geo';
+import { withoutDismissed } from '@/lib/realtime/dismissed-offers';
 import { useLocationStore } from '@/stores/location-store';
 import { BRAND_COLORS } from '@/theme/colors';
 
@@ -237,7 +238,7 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(
     if (AppState.currentState !== 'active' && !useLocationStore.getState().tripActive) {
       await jobsApi
         .getOffers()
-        .then(setBubbleOffers)
+        .then((offers) => setBubbleOffers(withoutDismissed(offers)))
         .catch(() => {});
     }
     refreshBubble();

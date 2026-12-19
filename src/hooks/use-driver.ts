@@ -6,6 +6,7 @@ import {
   type DocumentInput,
   type OwnerAuthorization,
   type PartnerVehicle,
+  type VehicleDetailsPatch,
 } from '@/lib/api/onboarding';
 import type { BankInput, DriverProfile, Gender, VehicleInput } from '@/lib/api/models';
 import { queryKeys } from '@/lib/queries/keys';
@@ -106,6 +107,21 @@ export function useSwitchVehicle() {
   return useMutation({
     mutationFn: (vehicleId: string) => onboardingApi.setActiveVehicle(vehicleId),
     // Awaited, so the screen never shows the old vehicle as in use after the switch.
+    onSuccess: () =>
+      Promise.all(
+        [queryKeys.profile, queryKeys.myVehicles, queryKeys.onboardingStatus].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
+  });
+}
+
+/** Updates owner-editable vehicle fields (`PATCH /partner/vehicles/{id}`, §12.5). */
+export function useUpdatePartnerVehicle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ vehicleId, patch }: { vehicleId: string; patch: VehicleDetailsPatch }) =>
+      onboardingApi.updateVehicle(vehicleId, patch),
     onSuccess: () =>
       Promise.all(
         [queryKeys.profile, queryKeys.myVehicles, queryKeys.onboardingStatus].map((queryKey) =>

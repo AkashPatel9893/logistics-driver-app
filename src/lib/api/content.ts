@@ -1,3 +1,6 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
 import { getSelectedLanguage } from '../i18n/language-store';
 import { request } from './client';
 import type { ContentPage, SupportInfo } from './models';
@@ -15,6 +18,29 @@ export const DEFAULT_APP_RULES: AppRules = { arrivalGeofenceMeters: 200, otpLeng
 export interface LocalizedContentPage extends ContentPage {
   /** The language actually served by the backend (may fall back to 'en'). */
   language: string;
+}
+
+export interface AppVersionCheckResult {
+  update: 'FORCE' | 'SOFT' | 'NONE';
+  updateUrl: string | null;
+  message: string | null;
+  latestVersion: string | null;
+}
+
+function normalizeOptionalString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function readAppBuild(): number | undefined {
+  const raw =
+    Platform.OS === 'ios'
+      ? Constants.expoConfig?.ios?.buildNumber
+      : Constants.expoConfig?.android?.versionCode;
+  if (raw == null) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 export const contentApi = {
@@ -39,10 +65,37 @@ export const contentApi = {
   getSupport: async (signal?: AbortSignal): Promise<SupportInfo> => {
     const res = await request<any>({ url: '/support', signal });
     return {
-      phone: res.phone,
-      email: res.email,
-      whatsapp: typeof res.whatsapp === 'string' ? res.whatsapp.trim() : '',
-      faqUrl: typeof res.faq_url === 'string' ? res.faq_url.trim() : '',
+      phone: normalizeOptionalString(res?.phone),
+      email: normalizeOptionalString(res?.email),
+      whatsapp: normalizeOptionalString(res?.whatsapp),
+      faqUrl: normalizeOptionalString(res?.faq_url),
+    };
+  },
+
+  /** Public version check (`GET /app/version-check`) for FORCE / SOFT app update prompts (§12.6). */
+  checkAppVersion: async (signal?: AbortSignal): Promise<AppVersionCheckResult> => {
+    const version = Constants.expoConfig?.version?.trim() || '1.0.0';
+    const build = readAppBuild();
+    const lang = getSelectedLanguage() === 'hi' ? 'hi' : 'en';
+    const res = await request<any>({
+      url: '/app/version-check',
+      params: {
+        app: 'driver',
+        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        version,
+        ...(build !== undefined ? { build } : {}),
+        lang,
+      },
+      signal,
+    });
+    const rawUpdate = String(res?.update ?? 'NONE').toUpperCase();
+    const update: AppVersionCheckResult['update'] =
+      rawUpdate === 'FORCE' || rawUpdate === 'SOFT' ? rawUpdate : 'NONE';
+    return {
+      update,
+      updateUrl: normalizeOptionalString(res?.update_url),
+      message: normalizeOptionalString(res?.message),
+      latestVersion: normalizeOptionalString(res?.latest_version),
     };
   },
 

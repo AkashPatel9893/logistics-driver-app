@@ -107,6 +107,20 @@ export function useOnboardingStatus() {
   });
 }
 
+/** Withdraws a pending fleet join request (`DELETE /partner/fleet-membership/request`, §12.9). */
+export function useWithdrawFleetRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => onboardingApi.withdrawFleetRequest(),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myVehicles });
+      void queryClient.invalidateQueries({ queryKey: ELIGIBILITY_QUERY_KEY });
+    },
+  });
+}
+
 /** Partner eligibility including non-blocking compliance warnings (`GET /partner/eligibility`). */
 export function usePartnerEligibility(options: { enabled?: boolean } = {}) {
   return useQuery({

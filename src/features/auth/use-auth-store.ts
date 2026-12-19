@@ -56,9 +56,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: () => {
     removeToken();
     persistUser(null);
-    // Clear any in-flight payout idempotency keys & job collect caches for this account.
+    // Clear any in-flight payout idempotency keys, pending top-ups & job collect caches for this account.
     for (const key of kvStorage.getAllKeys()) {
-      if (key.startsWith('pending_payout:') || key.startsWith('pending_fleet_payout:')) {
+      if (
+        key.startsWith('pending_payout:') ||
+        key.startsWith('pending_fleet_payout:') ||
+        key.startsWith(STORAGE_KEYS.PENDING_WALLET_TOPUP_PREFIX)
+      ) {
         kvStorage.delete(key);
       }
     }

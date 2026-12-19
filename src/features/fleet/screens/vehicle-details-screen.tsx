@@ -18,6 +18,7 @@ import {
   StatusTag,
   type StatusTagTone,
 } from '@/components/ui';
+import { EditVehicleDetailsSheet } from '@/features/driver/components/edit-vehicle-details-sheet';
 import { OtherVehiclePapers } from '@/features/driver/components/other-vehicle-papers';
 import { VehicleImage } from '@/features/driver/components/vehicle-image';
 import { VehicleDocumentSheet, type VehicleDocumentType } from '@/features/fleet/components';
@@ -33,11 +34,12 @@ import {
   useRemoveFleetVehicle,
   useSubmitFleetVehicleDocument,
   useUnassignFleetDriver,
+  useUpdateFleetVehicle,
 } from '@/hooks/use-fleet';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { getErrorMessage } from '@/lib/api/api-error';
 import { fleetApi, type FleetVehicleDocumentResponse } from '@/lib/api/fleet';
-import { documentSentMessage } from '@/lib/api/onboarding';
+import { documentSentMessage, isConfirmedElectric } from '@/lib/api/onboarding';
 import { rejectionMessage } from '@/lib/api/rejection-reason';
 import { Alert } from '@/lib/app-alert';
 import { formatPhone, vehicleName } from '@/lib/format';
@@ -112,7 +114,9 @@ export function VehicleDetailsScreen() {
   const removeVehicleMutation = useRemoveFleetVehicle();
   const removeDriverMutation = useRemoveFleetDriver();
   const submitDocument = useSubmitFleetVehicleDocument();
+  const updateVehicle = useUpdateFleetVehicle();
   const [documentToUpload, setDocumentToUpload] = useState<VehicleDocumentType | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
 
   const vehicleId = params.vehicleId || vehicles?.[0]?.id;
   // A named vehicle is never swapped for another one: "Vehicle not found" is honest, a wrong one is not.
@@ -422,9 +426,8 @@ export function VehicleDetailsScreen() {
   }
 
   const activeUploadDoc = documentToUpload ? docByType.get(documentToUpload) : null;
-  const visibleDocRows = DOCUMENT_ROWS.filter(
-    (row) => !(row.type === 'PUC' && vehicle.fuelType === 'ELECTRIC'),
-  );
+  const confirmedElectric = isConfirmedElectric(vehicle.fuelType, vehicle.unconfirmedDetails);
+  const visibleDocRows = DOCUMENT_ROWS.filter((row) => !(row.type === 'PUC' && confirmedElectric));
 
   return (
     <AppView className="flex-1 bg-background">
@@ -457,15 +460,39 @@ export function VehicleDetailsScreen() {
               </AppText>
 
               <AppText className="mt-0.5 text-label-sm font-semibold text-muted">
-                {vehicle.plateNumber}
+                {[vehicle.plateNumber, vehicle.fuelType, vehicle.color].filter(Boolean).join(' · ')}
               </AppText>
 
-              <AppView className="mt-2 self-start rounded-md bg-surface-muted px-2.5 py-0.5">
-                <AppText className="text-label-xs font-bold text-foreground">
-                  {vehicle.capacityKg} kg
-                </AppText>
+              <AppView row className="mt-2 flex-wrap items-center gap-2">
+                <AppView className="self-start rounded-md bg-surface-muted px-2.5 py-0.5">
+                  <AppText className="text-label-xs font-bold text-foreground">
+                    {vehicle.capacityKg} kg
+                  </AppText>
+                </AppView>
+                {vehicle.unconfirmedDetails.length > 0 ? (
+                  <StatusTag label="Unconfirmed details" tone="warning" />
+                ) : null}
               </AppView>
             </AppView>
+          </AppView>
+
+          {vehicle.unconfirmedDetails.length > 0 ? (
+            <AppText className="mt-3 text-paragraph-xs text-muted">
+              {vehicle.fuelType === 'ELECTRIC' && vehicle.unconfirmedDetails.includes('fuel_type')
+                ? 'Fuel type is unconfirmed — PUC remains required until RTO or RYNO confirms Electric.'
+                : 'Some owner-entered vehicle details are awaiting RTO or RYNO confirmation.'}
+            </AppText>
+          ) : null}
+
+          <AppView className="mt-3 border-t border-divider pt-3">
+            <AppPressable
+              onPress={() => setEditingDetails(true)}
+              className="flex-row items-center justify-center gap-1.5 self-start rounded-xl bg-brand-soft px-3 py-1.5"
+              accessibilityRole="button"
+            >
+              <Icon name="pencil" size={14} tone="brand" />
+              <AppText className="text-label-xs font-bold text-brand">Edit details</AppText>
+            </AppPressable>
           </AppView>
         </AppView>
 
@@ -708,6 +735,25 @@ export function VehicleDetailsScreen() {
           busy={assignDriverMutation.isPending}
           onClose={() => setShowDriverSheet(false)}
         />
+
+        {editingDetails ? (
+          <EditVehicleDetailsSheet
+            visible
+            plateNumber={vehicle.plateNumber}
+            make={vehicle.make || null}
+            model={
+              vehicle.modelName ?? (vehicle.missingDetails.includes('model') ? null : vehicle.model)
+            }
+            fuelType={vehicle.fuelType ?? null}
+            color={vehicle.color ?? null}
+            unconfirmedDetails={vehicle.unconfirmedDetails}
+            submitting={updateVehicle.isPending}
+            onSave={async (patch) => {
+              await updateVehicle.mutateAsync({ vehicleId: vehicle.id, patch });
+            }}
+            onClose={() => setEditingDetails(false)}
+          />
+        ) : null}
 
         {/* Remove vehicle button */}
         <AppView className="mt-4 border-t border-divider pt-4">

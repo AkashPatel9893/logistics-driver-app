@@ -90,6 +90,27 @@ export function ReferScreen() {
               <AppText className="mt-1 text-heading-lg font-black tabular-nums text-brand-foreground">
                 {formatRupees(info.totalEarned)}
               </AppText>
+              {info.friendBonus || info.triggerTrips || info.deadlineDays ? (
+                <AppView className="mt-3 gap-1 border-t border-brand-foreground/20 pt-3">
+                  {info.friendBonus && info.friendBonus > 0 ? (
+                    <AppText className="text-label-xs font-semibold text-brand-foreground/90">
+                      {`Your friend also gets ${formatRupees(info.friendBonus)}`}
+                    </AppText>
+                  ) : null}
+                  {info.triggerTrips || info.deadlineDays ? (
+                    <AppText className="text-paragraph-xs text-brand-foreground/80">
+                      {[
+                        info.triggerTrips
+                          ? `Reward unlocks after ${info.triggerTrips} completed ${info.triggerTrips === 1 ? 'trip' : 'trips'}`
+                          : null,
+                        info.deadlineDays ? `within ${info.deadlineDays} days` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    </AppText>
+                  ) : null}
+                </AppView>
+              ) : null}
             </AppView>
 
             {info.rewards.length > 0 ? (

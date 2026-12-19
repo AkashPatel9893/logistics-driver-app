@@ -100,6 +100,8 @@ export const hi: Record<TranslationKey, string> = {
     'पूरी राशि नकद या अपने निजी UPI खाते (RYNO UPI नहीं) में मिलने के बाद ही पुष्टि करें।',
   'trip.cashHint': 'पुष्टि करने से पहले नकद या अपने निजी UPI (RYNO UPI नहीं) में राशि प्राप्त करें।',
   'trip.upiQrHint': 'ग्राहक ने RYNO UPI चुना है: QR नीचे दिया गया है।',
+  'trip.customerPayingInApp':
+    'ग्राहक अपने ऐप में भुगतान कर रहा है — आप प्रतीक्षा कर सकते हैं, QR दिखा सकते हैं, या नकद ले सकते हैं।',
   'trip.checkPaymentStatus': 'भुगतान स्थिति जांचें',
   'trip.waitingForPayment': 'ग्राहक के UPI भुगतान की प्रतीक्षा…',
   'trip.paymentReceived': 'भुगतान प्राप्त हुआ',
@@ -184,6 +186,7 @@ export const hi: Record<TranslationKey, string> = {
   'support.liveChatSubtitle': 'ट्रिप, भुगतान, दस्तावेज़ और खाते की समस्याओं के लिए तुरंत मदद।',
   'support.startLiveChat': 'लाइव चैट शुरू करें',
   'support.myTickets': 'मेरे सहायता टिकट',
+  'support.myIncidents': 'मेरी घटना रिपोर्ट',
   'support.typeMessage': 'संदेश लिखें…',
   'support.chatClosed': 'यह बातचीत बंद हो गई है।',
   'support.reopenTicket': 'टिकट फिर से खोलें',

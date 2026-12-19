@@ -129,8 +129,12 @@ export interface VehicleDetails {
   makeName: string;
   modelName: string;
   fuelType: FuelType | null;
+  /** Vehicle paint colour (owner-editable via PATCH /partner/vehicles/{id}). */
+  color: string | null;
   /** make / model / fuel_type Ryno still has to fill from the RC; empty once all are known. */
   missingDetails: string[];
+  /** Driver-typed make / model / fuel_type not yet confirmed via RC lookup or admin. */
+  unconfirmedDetails: string[];
   plateNumber: string;
   /** Assigned by a fleet owner, who looks after the vehicle and its papers. */
   isFleet: boolean;
@@ -190,6 +194,8 @@ export interface BankDetails {
   bankName: string;
   chequePhotoUrl: string;
   status: VerificationStatus;
+  /** Backend reason why this bank account was REJECTED or FAILED; null otherwise. */
+  rejectionReason?: string | null;
   submittedAt: string;
 }
 
@@ -231,6 +237,8 @@ export interface FleetMembership {
   companyName: string;
   status: string;
   joinedAt: string | null;
+  /** When the driver sent a pending join request (`status: REQUESTED`); null otherwise. */
+  requestedAt?: string | null;
 }
 
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
@@ -321,10 +329,20 @@ export interface JobOffer {
   tipAmount: number;
   /** Cash/UPI amount to collect if COD; null when not sent on the offer. */
   amountToCollect?: number | null;
+  /** Whole fare: quote plus tip before the delivery code. */
+  totalFare: number;
+  /** Portion paid from the customer's RYNO wallet (0 for non-wallet orders). */
+  walletPart: number;
+  /** Exact remainder the driver collects at drop (`totalFare - walletPart`). */
+  cashToCollect: number;
+  /** `wallet` (full wallet, nothing to collect), `split` (wallet + cash/UPI), or null. */
+  paymentSplitMode: PaymentSplitMode;
   /** Pre-acceptance privacy area labels (locality/neighbourhood only). */
   pickupAreaLabel?: string | null;
   dropAreaLabel?: string | null;
 }
+
+export type PaymentSplitMode = 'wallet' | 'split' | null;
 
 export interface JobPayment {
   mode: PaymentMode;
@@ -336,21 +354,38 @@ export interface JobPayment {
   collectedAt: string | null;
   /** How the customer said they'd pay at booking. A preference: cash and the UPI QR both work. */
   chosenMethod: ChosenPaymentMethod;
-  /** Pending payment channel when status is pending, e.g. 'upi_qr' | 'cash'. */
-  pendingVia?: string | null;
+  /** Pending payment channel when status is pending: 'upi_qr' | 'app' | 'cash' | null. */
+  pendingVia?: 'upi_qr' | 'app' | 'cash' | null;
   /** ISO expiry timestamp for the active UPI QR, if present. */
   qrExpiresAt?: string | null;
   /** True once backend finalized `order.final_amount` (which already includes tips). */
   hasFinalAmount?: boolean;
+  /** Whole fare (quote + tip before drop code, final fare after). */
+  totalFare: number;
+  /** Portion paid from the customer's RYNO wallet (0 for non-wallet orders). */
+  walletPart: number;
+  /** Exact remainder the driver collects (`totalFare - walletPart`). */
+  cashToCollect: number;
+  /** `wallet` (full wallet, nothing to collect), `split` (wallet + cash/UPI), or null. */
+  paymentSplitMode: PaymentSplitMode;
 }
 
-export type ChosenPaymentMethod = 'CASH' | 'UPI' | 'NONE';
+export type ChosenPaymentMethod = 'CASH' | 'UPI' | 'WALLET' | 'NONE';
+
+/** Server cancel reason option from `GET /api/v1/trips/cancel-reasons`. */
+export interface CancelReasonOption {
+  code: string;
+  label: string;
+  party: 'CUSTOMER' | 'DRIVER' | 'OTHER' | string;
+}
 
 /** An order this driver accepted — the driver-side view of the customer's Order. */
 export interface DriverJob {
   id: string;
   /** Backend trip UUID (`trip_id`), required for POST /payments/cash-collections and WS /ws/trips/{tripId}. */
   tripId?: string | null;
+  /** Raw backend trip status (`trip_status`, e.g. AWAITING_PAYMENT, DELIVERED). */
+  tripStatus?: string | null;
   number: string;
   status: OrderStatus;
   acceptedAt: string | null;
@@ -459,6 +494,12 @@ export interface DriverTransaction {
 
 export interface DriverWallet {
   balance: number;
+  /** Authoritative amount owed (`max(0, -balance)`) from GET /wallet & GET /fleet/wallet. */
+  amountDue: number;
+  /** Money currently held/reserved, if returned. */
+  onHold?: number;
+  /** Spendable balance (`balance - onHold`), if returned. */
+  availableBalance?: number;
   /** Fleet wallet only: at or below this, none of the fleet's drivers get offers. */
   minimumBalance?: number;
   transactions: DriverTransaction[];
@@ -531,6 +572,8 @@ export interface TripOutcome {
   /** Cancelled only: who ended it. */
   result:
     'CANCELLED_BY_DRIVER' | 'CANCELLED_BY_CUSTOMER' | 'CANCELLED_BY_OPS' | 'FAILED_DELIVERY' | null;
+  /** Missed offers only: whether the driver declined or the offer timed out. */
+  offerOutcome?: 'REJECTED' | 'EXPIRED' | null;
   reason: string | null;
   endedAt: string;
   pickupLabel: string;
@@ -540,12 +583,12 @@ export interface TripOutcome {
 // ─── Content ────────────────────────────────────────────────────────────────
 
 export interface SupportInfo {
-  phone: string;
-  email: string;
-  /** WhatsApp number for partner care, or '' when not set. */
-  whatsapp: string;
-  /** Help articles page, or '' when not set. */
-  faqUrl: string;
+  phone: string | null;
+  email: string | null;
+  /** WhatsApp number for partner care, or null when not set. */
+  whatsapp: string | null;
+  /** Help articles page, or null when not set. */
+  faqUrl: string | null;
 }
 
 export interface ContentPage {
@@ -586,6 +629,15 @@ export interface DeletionStatus {
 
 // ─── Rate Card & Daily Check ────────────────────────────────────────────────
 
+export type CommissionType =
+  'PERCENT' | 'FIXED' | 'PERCENT_PLUS_FIXED' | 'PERCENT_MIN_MAX' | 'SLABS';
+
+export interface RateCardCommissionSlab {
+  fromAmount: number;
+  toAmount: number | null;
+  percent: number;
+}
+
 export interface RateCardVehicleRate {
   vehicleTypeCode: string;
   vehicleTypeName: string;
@@ -597,6 +649,12 @@ export interface RateCardVehicleRate {
   freeWaitingMinutes: number;
   waitingRatePerMinute: number;
   commissionPercent: number | null;
+  commissionType?: CommissionType | null;
+  commissionFixedAmount?: number | null;
+  commissionMinAmount?: number | null;
+  commissionMaxAmount?: number | null;
+  commissionSlabs?: RateCardCommissionSlab[];
+  commissionFormulaText?: string | null;
   nightMultiplier: number | null;
   priorityFee: number | null;
   gstPercent?: number | null;

@@ -220,7 +220,7 @@ function CitySearchModal({
         inputClassName="ml-2"
       />
       <AppScrollView
-        className="mt-3 max-h-[340px]"
+        className="mt-3 flex-initial max-h-[340px]"
         contentContainerClassName="gap-2 pb-4"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

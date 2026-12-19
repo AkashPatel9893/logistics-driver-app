@@ -5,6 +5,8 @@
  * best-effort and the stream can drop at any time.
  */
 import { fetch } from 'expo/fetch';
+import { AppState, type AppStateStatus } from 'react-native';
+
 import { withoutDismissed } from './dismissed-offers';
 
 import { queryClient } from '@/lib/api/api-provider';
@@ -31,6 +33,7 @@ let failures = 0;
 let live = false;
 /** Set by an `error` event (session revoked / token expired): renew, then reconnect at once. */
 let authFailed = false;
+let appStateSub: { remove: () => void } | null = null;
 const liveListeners = new Set<() => void>();
 
 function setLive(next: boolean) {
@@ -131,7 +134,10 @@ function scheduleReconnect() {
   const delay = RECONNECT_DELAYS_MS[Math.min(failures, RECONNECT_DELAYS_MS.length - 1)];
   failures += 1;
   clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(connect, delay);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    void connect();
+  }, delay);
 }
 
 async function connect() {
@@ -220,8 +226,25 @@ async function connect() {
   if (controller === abort && subscribers > 0) scheduleReconnect();
 }
 
-function disconnect() {
+function handleAppStateChange(nextState: AppStateStatus) {
+  if (nextState !== 'active' || subscribers === 0) return;
+  if (live) return;
+  // Stream dropped in background or waiting on backoff: recover immediately and refresh offers.
+  failures = 0;
   clearTimeout(reconnectTimer);
+  reconnectTimer = undefined;
+  const previous = controller;
+  controller = null;
+  previous?.abort();
+  void connect();
+  void queryClient.invalidateQueries({ queryKey: queryKeys.offers });
+}
+
+function disconnect() {
+  appStateSub?.remove();
+  appStateSub = null;
+  clearTimeout(reconnectTimer);
+  reconnectTimer = undefined;
   controller?.abort();
   controller = null;
   failures = 0;
@@ -232,9 +255,14 @@ function disconnect() {
 /** Keeps one shared stream open while anything subscribes; returns the unsubscribe. */
 export function subscribeToOfferStream(): () => void {
   subscribers += 1;
-  if (subscribers === 1) void connect();
+  if (subscribers === 1) {
+    if (typeof AppState?.addEventListener === 'function') {
+      appStateSub = AppState.addEventListener('change', handleAppStateChange);
+    }
+    void connect();
+  }
   return () => {
-    subscribers -= 1;
+    subscribers = Math.max(0, subscribers - 1);
     if (subscribers === 0) disconnect();
   };
 }

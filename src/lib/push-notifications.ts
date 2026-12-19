@@ -84,22 +84,73 @@ export async function getPushTokenIfAvailable(timeoutMs = 1500): Promise<string 
   }
 }
 
+export type PushTokenState =
+  { status: 'granted'; token: string } | { status: 'denied' } | { status: 'unavailable' };
+
 /**
- * Requests OS notification permission when needed (Android 13+ `POST_NOTIFICATIONS`,
- * iOS `requestPermission` + `registerDeviceForRemoteMessages`) and returns the FCM token.
+ * Checks OS notification permission WITHOUT prompting and returns the current token state.
+ * Safe to call on every `AppState` `'active'` resume; returns `{ status: 'denied' }` when
+ * permission is denied or revoked so the caller can clear `push_token: null` on the backend (§2.5).
  */
-export async function requestPushToken(): Promise<string | null> {
+export async function checkPushPermissionAndToken(): Promise<PushTokenState> {
   const ctx = getSafeMessaging();
-  if (!ctx) return null;
+  if (!ctx) return { status: 'unavailable' };
 
   try {
     if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
       const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
       if (permission) {
-        try {
-          await PermissionsAndroid.request(permission);
-        } catch {
-          // Permission dialog failed or unavailable; continue best-effort token lookup.
+        const granted = await PermissionsAndroid.check(permission).catch(() => false);
+        if (!granted) {
+          cachedToken = null;
+          return { status: 'denied' };
+        }
+      }
+    } else if (Platform.OS === 'ios') {
+      const authStatus = await ctx.mod.hasPermission(ctx.messaging);
+      const authorized =
+        authStatus === ctx.mod.AuthorizationStatus.AUTHORIZED ||
+        authStatus === ctx.mod.AuthorizationStatus.PROVISIONAL;
+      if (!authorized) {
+        cachedToken = null;
+        return { status: 'denied' };
+      }
+      if (!ctx.mod.isDeviceRegisteredForRemoteMessages(ctx.messaging)) {
+        await ctx.mod.registerDeviceForRemoteMessages(ctx.messaging);
+      }
+    }
+
+    const token = normalizeToken(await ctx.mod.getToken(ctx.messaging));
+    if (!token) return { status: 'unavailable' };
+    cachedToken = token;
+    return { status: 'granted', token };
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
+
+/**
+ * Requests OS notification permission ONCE when needed (Android 13+ `POST_NOTIFICATIONS`,
+ * iOS `requestPermission` + `registerDeviceForRemoteMessages`) and returns the permission/token state.
+ * Checks the Android 13+ permission result — never fetches/registers a token when denied (§2.5).
+ */
+export async function requestPushPermissionAndToken(): Promise<PushTokenState> {
+  const ctx = getSafeMessaging();
+  if (!ctx) return { status: 'unavailable' };
+
+  try {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+      const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+      if (permission) {
+        const alreadyGranted = await PermissionsAndroid.check(permission).catch(() => false);
+        if (!alreadyGranted) {
+          const result = await PermissionsAndroid.request(permission).catch(
+            () => PermissionsAndroid.RESULTS.DENIED,
+          );
+          if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+            cachedToken = null;
+            return { status: 'denied' };
+          }
         }
       }
     } else if (Platform.OS === 'ios') {
@@ -107,7 +158,10 @@ export async function requestPushToken(): Promise<string | null> {
       const authorized =
         authStatus === ctx.mod.AuthorizationStatus.AUTHORIZED ||
         authStatus === ctx.mod.AuthorizationStatus.PROVISIONAL;
-      if (!authorized) return null;
+      if (!authorized) {
+        cachedToken = null;
+        return { status: 'denied' };
+      }
 
       if (!ctx.mod.isDeviceRegisteredForRemoteMessages(ctx.messaging)) {
         await ctx.mod.registerDeviceForRemoteMessages(ctx.messaging);
@@ -115,11 +169,20 @@ export async function requestPushToken(): Promise<string | null> {
     }
 
     const token = normalizeToken(await ctx.mod.getToken(ctx.messaging));
-    if (token) cachedToken = token;
-    return token;
+    if (!token) return { status: 'unavailable' };
+    cachedToken = token;
+    return { status: 'granted', token };
   } catch {
-    return null;
+    return { status: 'unavailable' };
   }
+}
+
+/**
+ * Requests OS notification permission when needed and returns the FCM token (or null if denied/unavailable).
+ */
+export async function requestPushToken(): Promise<string | null> {
+  const state = await requestPushPermissionAndToken();
+  return state.status === 'granted' ? state.token : null;
 }
 
 /**

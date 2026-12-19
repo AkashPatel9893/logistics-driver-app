@@ -15,6 +15,8 @@ export interface PhotoUpload {
   error: string | undefined;
   /** Opens the camera and uploads the result. */
   pick: () => Promise<void>;
+  /** Clears the current upload so the driver can retake after an upload error (e.g. UPLOAD_NOT_FOUND). */
+  reset: () => void;
 }
 
 /** One photo field: camera capture → upload → hosted URL. Never from the gallery. */
@@ -24,6 +26,13 @@ export function usePhotoUpload(kind: UploadKind, initialUrl: string | null = nul
   const [localUri, setLocalUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string>();
+
+  const reset = () => {
+    setUrl(null);
+    setUploadId(null);
+    setLocalUri(null);
+    setError(undefined);
+  };
 
   const pick = async () => {
     const uri = await capturePhoto();
@@ -44,5 +53,5 @@ export function usePhotoUpload(kind: UploadKind, initialUrl: string | null = nul
     }
   };
 
-  return { previewUri: localUri ?? url, url, uploadId, uploading, error, pick };
+  return { previewUri: localUri ?? url, url, uploadId, uploading, error, pick, reset };
 }

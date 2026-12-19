@@ -31,6 +31,10 @@ export interface ReferralInfo {
   totalEarned: number;
   rewards: ReferralReward[];
   referrals: Referral[];
+  trigger?: string | null;
+  triggerTrips?: number | null;
+  deadlineDays?: number | null;
+  friendBonus?: number;
 }
 
 /** `available: false` while the backend has the feature switched off or not yet enabled. */
@@ -88,6 +92,17 @@ export const growthApi = {
             rewardAmount: Number(r.reward_amount) || 0,
             createdAt: r.created_at,
           })),
+          trigger:
+            typeof res.trigger === 'string' && res.trigger.trim() ? res.trigger.trim() : null,
+          triggerTrips:
+            res.trigger_trips != null && Number.isFinite(Number(res.trigger_trips))
+              ? Number(res.trigger_trips)
+              : null,
+          deadlineDays:
+            res.deadline_days != null && Number.isFinite(Number(res.deadline_days))
+              ? Number(res.deadline_days)
+              : null,
+          friendBonus: Number(res.friend_bonus) || 0,
         },
       };
     } catch (error) {

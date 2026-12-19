@@ -7,7 +7,12 @@ import { useLocationStore } from '@/stores/location-store';
 import { ApiError, toApiError } from './api-error';
 import { eligibilityMessage } from './eligibility-reason';
 import { request } from './client';
-import { onboardingApi, vehicleDocumentStatuses, type OnboardingStatus } from './onboarding';
+import {
+  isReadyApartFromAgreement,
+  onboardingApi,
+  vehicleDocumentStatuses,
+  type OnboardingStatus,
+} from './onboarding';
 import type {
   BankDetails,
   BankInput,
@@ -87,7 +92,9 @@ async function activeVehicle(
     makeName: v.make ?? '',
     modelName: v.model ?? '',
     fuelType: VALID_FUEL_TYPES.includes(fuel as FuelType) ? (fuel as FuelType) : null,
+    color: typeof v.color === 'string' && v.color.trim() ? v.color.trim() : null,
     missingDetails: Array.isArray(v.missing_details) ? v.missing_details : [],
+    unconfirmedDetails: Array.isArray(v.unconfirmed_details) ? v.unconfirmed_details : [],
     plateNumber: v.registration_number,
     isFleet: v.relationship_type === 'FLEET_DRIVER',
     fleetName: v.fleet?.company_name ?? null,
@@ -126,11 +133,10 @@ export function groupStatus(statuses: string[]): VerificationStatus {
 export function toOnboardingState(status: OnboardingStatus, blockers: string[]): OnboardingState {
   const raw = status.onboardingStatus;
   // The backend only reports "can submit" once the agreement is accepted, and
-  // the app accepts it as part of submitting — so ignore that one step here.
-  const readyApartFromAgreement = Object.entries(status.steps).every(
-    ([step, state]) => step === 'AGREEMENT' || state.complete,
-  );
+  // the app accepts it as part of submitting — so ignore that one step here (and non-blocking steps).
+  const readyApartFromAgreement = isReadyApartFromAgreement(status);
   const editable = raw === 'IN_PROGRESS' || raw === 'REJECTED';
+  const ownerAuth = status.steps.OWNER_AUTHORIZATION;
   return {
     status:
       raw === 'APPROVED'
@@ -143,18 +149,22 @@ export function toOnboardingState(status: OnboardingStatus, blockers: string[]):
     canSubmit: status.canSubmit || (editable && readyApartFromAgreement),
     rejectionReason: status.rejectionReason,
     blockers,
-    ownerPermissionPending: status.steps.OWNER_AUTHORIZATION?.complete === false,
+    ownerPermissionPending: ownerAuth?.complete === false && ownerAuth.blocking !== false,
   };
 }
 
-/** Setup steps the backend's checklist still reports as incomplete. */
+/** Setup steps the backend's checklist still reports as incomplete and blocking. */
 function pendingSteps(status: OnboardingStatus): SetupStep[] {
-  const done = (step: string) => status.steps[step]?.complete === true;
+  const doneOrNonBlocking = (step: string) =>
+    status.steps[step]?.complete === true || status.steps[step]?.blocking === false;
   const steps: SetupStep[] = [];
-  if (!done('VEHICLE') || !done('VEHICLE_DOCUMENTS')) steps.push('vehicle');
-  else if (status.steps.OWNER_AUTHORIZATION && !done('OWNER_AUTHORIZATION')) steps.push('vehicle');
-  if (!done('DRIVER_DOCUMENTS')) steps.push('kyc');
-  if (!done('BANK_ACCOUNT')) steps.push('bank');
+  if (!doneOrNonBlocking('VEHICLE') || !doneOrNonBlocking('VEHICLE_DOCUMENTS')) {
+    steps.push('vehicle');
+  } else if (status.steps.OWNER_AUTHORIZATION && !doneOrNonBlocking('OWNER_AUTHORIZATION')) {
+    steps.push('vehicle');
+  }
+  if (!doneOrNonBlocking('DRIVER_DOCUMENTS')) steps.push('kyc');
+  if (!doneOrNonBlocking('BANK_ACCOUNT')) steps.push('bank');
   return steps;
 }
 
@@ -184,6 +194,10 @@ function toBank(accounts: any[]): BankDetails | null {
     bankName: bankNameFor(account.bank_name, account.ifsc),
     chequePhotoUrl: '',
     status: groupStatus([account.verification_status]),
+    rejectionReason:
+      typeof account.rejection_reason === 'string' && account.rejection_reason.trim()
+        ? account.rejection_reason.trim()
+        : null,
     submittedAt: '',
   };
 }
@@ -192,7 +206,11 @@ function toBank(accounts: any[]): BankDetails | null {
 function parseOnboardingStatus(res: any): OnboardingStatus {
   const steps: OnboardingStatus['steps'] = {};
   for (const item of res?.checklist ?? []) {
-    steps[item.step] = { complete: Boolean(item.complete), detail: item.detail ?? {} };
+    steps[item.step] = {
+      complete: Boolean(item.complete),
+      blocking: item.blocking !== false,
+      detail: item.detail ?? {},
+    };
   }
   return {
     onboardingStatus: res?.onboarding_status ?? 'IN_PROGRESS',
@@ -217,6 +235,7 @@ function toFleetMembership(rawProfile: any, rawOnboardingStatus: any): FleetMemb
       companyName: String(fm.company_name ?? ''),
       status: String(fm.status),
       joinedAt: typeof fm.joined_at === 'string' ? fm.joined_at : null,
+      requestedAt: typeof fm.requested_at === 'string' ? fm.requested_at : null,
     };
   }
   if (rawProfile?.invited_by?.fleet_id && rawProfile?.invited_by?.company_name) {
@@ -225,6 +244,7 @@ function toFleetMembership(rawProfile: any, rawOnboardingStatus: any): FleetMemb
       companyName: String(rawProfile.invited_by.company_name),
       status: 'INVITED',
       joinedAt: null,
+      requestedAt: null,
     };
   }
   return null;

@@ -679,3 +679,102 @@
 - **API / Schema / Contract Impact:** None from this review.
 - **Verification Run:** Compared `src/lib/api/jobs.ts` with backend contract at `933f27e`. Device QA and live payments were not run.
 - **Open Blockers / Handoff Notes:** Verify wallet-only completion and the split display when integrating the new fields.
+
+---
+
+## CP-20261219-001 — Reviewed Driver Collection Against Payment Workbook
+
+- **Timestamp:** 2026-12-19 00:47 IST
+- **Agent / API / Author:** Codex
+- **Branch:** `refactor_codebase`
+- **Status:** `AUDIT_ONLY`
+- **Follows up on:** `CP-20261218-001`
+- **Work Summary:**
+  - Offer and bubble show split amounts. Drop verification handles full-wallet closure and remaining Cash/UPI collection. Some offer copy calls reserved wallet funds paid.
+  - The backend system offer push carries the offer ID and uses the dev recorder for drivers. The wallet exposes withdrawal requests with a mock bank transfer backend. The B2B POD payment-before-OTP path remains open.
+- **Files Touched / Created:**
+  - `checkpoint.md` — Appended this review.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** `git diff HEAD --check`, `tsc --noEmit --incremental false`, and architecture check passed. Driver device flow and bank transfer were not exercised.
+- **Open Blockers / Handoff Notes:** Verify full wallet, split collection, and offer notifications on a device after follow-up fixes.
+
+---
+
+## CP-20261219-002 — Mocked Driver Drop Recheck
+
+- **Timestamp:** 2026-12-19 01:05 IST
+- **Agent / API / Author:** Codex
+- **Branch:** refactor_codebase
+- **Status:** AUDIT_ONLY
+- **Follows up on:** CP-20261219-001
+- **Work Summary:** Mocked the current verifyDrop entry point. Wallet-only closure, split remainder due, and a final fare that exceeded the wallet hold followed the expected branches.
+- **Files Touched / Created:** checkpoint.md. Temporary verification harness was outside the checkout.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** node /tmp/ryno-payment-flow-recheck.cjs passed all three driver scenarios. No device trip, driver push, or bank payout was exercised.
+- **Open Blockers / Handoff Notes:** Real push delivery and bank payout remain open as logged in CP-20261219-001.
+
+---
+
+## CP-20261219-003 — Staging Payment Test Preflight
+
+- **Timestamp:** 2026-12-19 01:22 IST
+- **Agent / API / Author:** Codex
+- **Branch:** refactor_codebase
+- **Status:** BLOCKED
+- **Follows up on:** CP-20261219-002
+- **Work Summary:** Checked this client's configured API target for the full-credit and split-payment staging trips. The shared remote host could not be verified as staging.
+- **Files Touched / Created:** checkpoint.md only.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** Read-only configuration check. No staging trip or transaction was started.
+- **Open Blockers / Handoff Notes:** Need the confirmed staging URL and test account access.
+
+---
+
+## CP-20261219-004 — Payment Trip Driver Preflight Hand-Off
+
+- **Timestamp:** 2026-12-19 01:27 IST
+- **Agent / API / Author:** Codex
+- **Branch:** refactor_codebase
+- **Status:** IN_PROGRESS
+- **Follows up on:** CP-20261219-003
+- **Work Summary:** Opened the driver app on the shared Android emulator and verified it could display the signed-in wallet. The user requested an Antigravity hand-off before dispatch testing.
+- **Files Touched / Created:** checkpoint.md only.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** ADB launch and screen inspection. No availability change, offer acceptance, or collection was initiated.
+- **Open Blockers / Handoff Notes:** Verify test driver availability and complete the two trips.
+
+---
+
+## CP-20261219-005 — End-to-End Payment Flow Verification (Workbook Cases 1–4)
+
+- **Timestamp:** 2026-12-19 02:15 IST
+- **Agent / API / Author:** Antigravity
+- **Branch:** refactor_codebase (HEAD `d728a6c` + preserved working tree; APK `com.ryno.driver.app` v1.0.0 / versionCode 1 serving Metro `:8082`)
+- **Status:** DONE
+- **Follows up on:** CP-20261219-004
+- **Work Summary:** Executed full live Driver App verification on `emulator-5554` with designated test partner `DRV-261120-9MPXAM7C` (2 Wheeler, rate card v3: 20% commission, 10 min shared free waiting, ₹2/min waiting charge) against `https://54-252-167-25.sslip.io` (local backend rev `933f27e`, read-only).
+  - **Dispatch Safety:** Verified `0` nearby 2-Wheelers offline -> `1 nearby · 1 min` online before dispatching; restored `DRV-261120-9MPXAM7C` to original `offline` state upon completion.
+  - **Case 1 (Full Ryno Credits, live `#ORD-261218-YJDRACJ6`):** Offer card, active trip, floating overlay, and final drop verify screen all displayed `RYNO Wallet` / `Paid via RYNO Wallet · nothing to collect` (`₹0` to collect). Trip completed immediately after final delivery OTP with NO collection step (`Trip earning ₹432`, `Settled via wallet`). Driver wallet updated `₹18.23 -> ₹450.23` (`+₹432.00` single earning credit on ₹540 commission base at 20% = ₹108 commission, ₹5 platform fee; zero cash debit).
+  - **Case 2 (Credits + Cash + Waiting Charge, live `#ORD-261218-GCLG8KMG`):** Offer card and active trip matched Customer App split verbatim (`Wallet + Cash`, `Total ₹495 · Paid from wallet ₹475 · Collect ₹20`). After waiting past the 10-min shared free allowance (`01:37`+ paid unloading time at `₹2/min`), verifying the final delivery code transitioned cleanly to `Collect payment` showing `₹23.97` (`Total ₹498.97 · Paid from wallet ₹475 · Collect ₹23.97`, waiting charge `+₹3.97`). Confirmed test cash collection (`₹23.97`) -> trip completed (`Trip earning ₹395.18` = ₹493.97 gross minus 20% commission ₹98.79). Driver wallet ledger updated accurately: `+₹395.18` (`Bal ₹845.41`) and `-₹23.97` cash collected (`Bal ₹821.44`).
+  - **Case 4 (Workbook Gaps):** Verified in-app offer & native overlay display payment mode/split, while backend push notification (`notification/handlers.py:212-226`) omits payment mode and non-customer push uses dev recorder (`notification/service.py:85-97`) (Blocked for push); bank withdrawal UI (`Withdraw to bank`, min ₹100) is wired but backend uses `MockBankTransferAdapter` only (`payout/mock.py`) (Blocked for real bank transfer; no payout triggered); B2B payment-before-OTP flow Blocked.
+- **Files Touched / Created:** `logistics-driver-app/checkpoint.md` only (all existing staged/unstaged changes preserved untouched).
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** Live Android E2E on `emulator-5554` (`#ORD-261218-YJDRACJ6`, `#ORD-261218-GCLG8KMG`); driver availability verified restored to `offline` after run.
+- **Open Blockers / Handoff Notes:**
+  - Minor a11y defect observed live: `src/features/driver/components/ride-offer-card.tsx:274` duplicates the word "order" in `accessibilityLabel` (`"Accept order order ORD-..."` because `offer.accept` already equals `"Accept order"`).
+  - Real bank payout integration and driver FCM push payload payment mode remain backend-blocked (`ryno-logis-fastapi-backend` read-only).
+
+---
+
+## CP-20261219-006 — Fix Clipped Rectangular Shadow on Floating Overlay Bubble/Panel
+
+- **Timestamp:** 2026-12-19 08:48 IST
+- **Agent / API / Author:** Antigravity
+- **Branch:** refactor_codebase (HEAD `d728a6c` + preserved working tree)
+- **Status:** DONE
+- **Follows up on:** CP-20261219-005
+- **Work Summary:** Fixed the rectangular gray shadow clipping halo around the Android `TYPE_APPLICATION_OVERLAY` expanded panel and collapsed pill in `BubbleView.kt`. Lowered hardware elevation (`panel`: `14dp -> 6dp` with softened warm ambient/spot shadow colors on API 28+, `avatarCircle`: `8dp -> 4dp`, `onlineDot`: `9dp -> 5dp`, `collapsedPill`: `6dp -> 4dp`), increased transparent root surface padding (`6dp` all sides -> `16dp` horizontal, `14dp` top, `20dp` bottom) so shadows fade cleanly to 0 alpha inside the `WindowManager` surface bounds, and adjusted `params.x`, `expand()`, and `snapToEdge()` offsets for the added horizontal shadow padding.
+- **Files Touched / Created:** `modules/floating-bubble/android/src/main/java/expo/modules/floatingbubble/BubbleView.kt`, `checkpoint.md`.
+- **API / Schema / Contract Impact:** None.
+- **Verification Run:** Rebuilt and installed debug APK via `ANDROID_SERIAL=emulator-5554 ./gradlew :app:installDebug` (`BUILD SUCCESSFUL`), visually verified both collapsed bubble/pill and expanded RYNO Partner card over a white screen on `emulator-5554` with zero rectangular shadow clipping.
+- **Open Blockers / Handoff Notes:** None.

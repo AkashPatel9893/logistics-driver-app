@@ -9,9 +9,11 @@ import {
   AppRefreshControl,
   AppScrollView,
   AppSheetModal,
+  AppSpinner,
   AppText,
   AppView,
   Button,
+  EmptyState,
   Icon,
   SectionLabel,
   StatusTag,
@@ -21,11 +23,12 @@ import { useFleetStore } from '@/features/fleet/use-fleet-store';
 import { useSupportInfo } from '@/hooks/use-content';
 import { useActiveJob } from '@/hooks/use-jobs';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { useIncidentStatus, useSos } from '@/hooks/use-support';
+import { useIncidentStatus, useSafetyIncidents, useSos } from '@/hooks/use-support';
 import { ApiError, getErrorMessage, toApiError } from '@/lib/api/api-error';
 import {
   clearTrackedSosIncidentId,
   getTrackedSosIncidentId,
+  safetyApi,
   type Incident,
 } from '@/lib/api/safety';
 import { Alert } from '@/lib/app-alert';
@@ -42,6 +45,23 @@ const EMERGENCY_NUMBER = '112';
 function incidentStatusLabel(status: string): string {
   const text = status.replace(/_/g, ' ').toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function incidentTypeLabel(type: string): string {
+  switch (type.toUpperCase()) {
+    case 'SOS':
+      return 'Emergency SOS';
+    case 'ACCIDENT':
+      return 'Accident';
+    case 'RUDE_BEHAVIOUR':
+      return 'Rude behaviour';
+    case 'OTHER':
+      return 'Other safety issue';
+    default: {
+      const text = type.replace(/_/g, ' ').toLowerCase();
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+  }
 }
 
 function isIncidentTerminal(status: string): boolean {
@@ -158,6 +178,38 @@ export function DriverSupportScreen() {
   );
   const [sosModalVisible, setSosModalVisible] = useState(false);
   const [sosNote, setSosNote] = useState('');
+  const [incidentsOpen, setIncidentsOpen] = useState(false);
+  const [olderIncidents, setOlderIncidents] = useState<Incident[]>([]);
+  const [nextCursorOverride, setNextCursorOverride] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [loadingMoreIncidents, setLoadingMoreIncidents] = useState(false);
+
+  const incidentsQuery = useSafetyIncidents();
+  const incidentHistory = (() => {
+    const firstPage = incidentsQuery.data?.items ?? [];
+    if (olderIncidents.length === 0) return firstPage;
+    const seen = new Set(firstPage.map((item) => item.id));
+    return [...firstPage, ...olderIncidents.filter((item) => !seen.has(item.id))];
+  })();
+  const incidentsNextCursor =
+    nextCursorOverride !== undefined
+      ? nextCursorOverride
+      : (incidentsQuery.data?.nextCursor ?? null);
+
+  const handleLoadOlderIncidents = async () => {
+    if (!incidentsNextCursor || loadingMoreIncidents) return;
+    setLoadingMoreIncidents(true);
+    try {
+      const page = await safetyApi.listIncidents({ cursor: incidentsNextCursor, limit: 20 });
+      setOlderIncidents((prev) => [...prev, ...page.items]);
+      setNextCursorOverride(page.nextCursor);
+    } catch (error) {
+      Alert.alert('Could not load older reports', getErrorMessage(error));
+    } finally {
+      setLoadingMoreIncidents(false);
+    }
+  };
 
   const incidentQuery = useIncidentStatus(trackedIncidentId);
   const incidentMissing =
@@ -177,18 +229,27 @@ export function DriverSupportScreen() {
   const activeIncident = incidentMissing ? null : incidentQuery.data;
 
   const { refreshing, refresh } = usePullToRefresh();
-  const onRefresh = () =>
+  const onRefresh = () => {
+    setOlderIncidents([]);
+    setNextCursorOverride(undefined);
     void refresh(() =>
       Promise.all([
         refetch({ throwOnError: true }),
         refetchActiveJob({ throwOnError: true }),
+        incidentsQuery.refetch(),
         ...(trackedIncidentId ? [incidentQuery.refetch()] : []),
       ]),
     );
+  };
 
   const callEmergency = () => Linking.openURL(`tel:${EMERGENCY_NUMBER}`);
+  const supportPhone = support?.phone ?? null;
+  const supportEmail = support?.email ?? null;
   // wa.me takes the number with its country code and no "+".
-  const whatsappDigits = support?.whatsapp.replace(/\D/g, '') ?? '';
+  const whatsappDigits = support?.whatsapp?.replace(/\D/g, '') ?? '';
+  const faqUrl = support?.faqUrl ?? null;
+  const hasAnyDirectContact = Boolean(supportPhone || supportEmail || whatsappDigits);
+  const contactSubtitle = [supportPhone, supportEmail].filter(Boolean).join(' · ');
   const openUrl = (url: string) =>
     Linking.openURL(url).catch(() =>
       Alert.alert('Could not open the link', 'Try again, or call partner care instead.'),
@@ -307,65 +368,101 @@ export function DriverSupportScreen() {
           <Icon name="chevron.right" size={16} tone="icon-subtle" />
         </AppPressable>
 
-        {/* Contact channels */}
-        <AppView>
-          <SectionLabel className="mb-2 px-1">Partner care</SectionLabel>
-          <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
-            <AppText className="text-label-md font-extrabold text-foreground">
-              Direct contact
+        {/* My safety incident reports (`GET /partner/safety/incidents`, §12.5) */}
+        <AppPressable
+          onPress={() => setIncidentsOpen(true)}
+          pressScale={0.98}
+          className="flex-row items-center gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
+        >
+          <AppView className="size-10 items-center justify-center rounded-xl bg-brand-soft">
+            <Icon name="exclamationmark.shield.fill" size={18} tone="brand" />
+          </AppView>
+          <AppView className="min-w-0 flex-1">
+            <AppText className="text-label-sm font-bold text-foreground">
+              {t('support.myIncidents')}
             </AppText>
             <AppText className="mt-0.5 text-label-xs text-muted">
-              {support ? `${support.phone} · ${support.email}` : 'Loading contact details…'}
+              {incidentHistory.length > 0
+                ? `${incidentHistory.length} safety report${incidentHistory.length === 1 ? '' : 's'} on file`
+                : 'View your past SOS alerts and trip safety reports'}
             </AppText>
-            <AppView className={narrowContacts ? 'mt-4 gap-2.5' : 'mt-4 flex-row gap-2.5'}>
-              <AppPressable
-                onPress={() => support && Linking.openURL(`tel:${support.phone}`)}
-                disabled={!support}
-                pressScale={0.96}
-                className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-card-subtle"
-              >
-                <Icon name="phone.fill" size={16} tone="brand-foreground" />
-                <AppText
-                  className="text-label-sm font-bold text-brand-foreground"
-                  numberOfLines={1}
-                >
-                  Call
-                </AppText>
-              </AppPressable>
-              <AppPressable
-                onPress={() => support && Linking.openURL(`mailto:${support.email}`)}
-                disabled={!support}
-                pressScale={0.96}
-                className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
-              >
-                <Icon name="envelope.fill" size={16} tone="brand" />
-                <AppText className="text-label-sm font-bold text-foreground" numberOfLines={1}>
-                  Email
-                </AppText>
-              </AppPressable>
-              {whatsappDigits ? (
-                <AppPressable
-                  onPress={() => openUrl(`https://wa.me/${whatsappDigits}`)}
-                  pressScale={0.96}
-                  className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
-                >
-                  <Icon name="whatsapp" size={16} color={BRAND_COLORS.whatsappGreen} />
-                  <AppText className="text-label-sm font-bold text-foreground" numberOfLines={1}>
-                    WhatsApp
-                  </AppText>
-                </AppPressable>
+          </AppView>
+          <Icon name="chevron.right" size={16} tone="icon-subtle" />
+        </AppPressable>
+
+        {/* Contact channels — only rendered when at least one channel is configured (§12.9) */}
+        {!support || hasAnyDirectContact ? (
+          <AppView>
+            <SectionLabel className="mb-2 px-1">Partner care</SectionLabel>
+            <AppView className="rounded-3xl border border-divider bg-surface p-5 shadow-card-subtle">
+              <AppText className="text-label-md font-extrabold text-foreground">
+                Direct contact
+              </AppText>
+              <AppText className="mt-0.5 text-label-xs text-muted">
+                {!support
+                  ? 'Loading contact details…'
+                  : contactSubtitle || 'Reach partner care on WhatsApp'}
+              </AppText>
+              {hasAnyDirectContact ? (
+                <AppView className={narrowContacts ? 'mt-4 gap-2.5' : 'mt-4 flex-row gap-2.5'}>
+                  {supportPhone ? (
+                    <AppPressable
+                      onPress={() => Linking.openURL(`tel:${supportPhone}`)}
+                      pressScale={0.96}
+                      className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand py-3 shadow-card-subtle"
+                    >
+                      <Icon name="phone.fill" size={16} tone="brand-foreground" />
+                      <AppText
+                        className="text-label-sm font-bold text-brand-foreground"
+                        numberOfLines={1}
+                      >
+                        Call
+                      </AppText>
+                    </AppPressable>
+                  ) : null}
+                  {supportEmail ? (
+                    <AppPressable
+                      onPress={() => Linking.openURL(`mailto:${supportEmail}`)}
+                      pressScale={0.96}
+                      className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
+                    >
+                      <Icon name="envelope.fill" size={16} tone="brand" />
+                      <AppText
+                        className="text-label-sm font-bold text-foreground"
+                        numberOfLines={1}
+                      >
+                        Email
+                      </AppText>
+                    </AppPressable>
+                  ) : null}
+                  {whatsappDigits ? (
+                    <AppPressable
+                      onPress={() => openUrl(`https://wa.me/${whatsappDigits}`)}
+                      pressScale={0.96}
+                      className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-divider bg-surface-muted py-3 active:bg-border"
+                    >
+                      <Icon name="whatsapp" size={16} color={BRAND_COLORS.whatsappGreen} />
+                      <AppText
+                        className="text-label-sm font-bold text-foreground"
+                        numberOfLines={1}
+                      >
+                        WhatsApp
+                      </AppText>
+                    </AppPressable>
+                  ) : null}
+                </AppView>
               ) : null}
             </AppView>
           </AppView>
-        </AppView>
+        ) : null}
 
         {/* Learning & Resources */}
         <AppView className="gap-3">
           <SectionLabel className="mb-0 px-1">Guides & safety</SectionLabel>
 
-          {support?.faqUrl ? (
+          {faqUrl ? (
             <AppPressable
-              onPress={() => openUrl(support.faqUrl)}
+              onPress={() => openUrl(faqUrl)}
               pressScale={0.98}
               className="flex-row items-center gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle active:bg-surface-muted"
             >
@@ -426,6 +523,82 @@ export function DriverSupportScreen() {
           ) : null}
         </AppView>
       </AppScrollView>
+
+      <AppSheetModal
+        visible={incidentsOpen}
+        onClose={() => setIncidentsOpen(false)}
+        title={t('support.myIncidents')}
+        subtitle="Your SOS alerts and trip safety reports"
+        className="max-h-[85%]"
+      >
+        <AppScrollView
+          className="flex-initial"
+          showsVerticalScrollIndicator={false}
+          contentContainerClassName="gap-3 pb-2"
+        >
+          {incidentsQuery.isLoading ? (
+            <AppView className="items-center py-8">
+              <AppSpinner size="small" />
+            </AppView>
+          ) : incidentsQuery.isError ? (
+            <EmptyState
+              icon="exclamationmark.circle.fill"
+              title="Could not load incident reports"
+              description={getErrorMessage(incidentsQuery.error)}
+              actionLabel={t('common.retry')}
+              onAction={() => void incidentsQuery.refetch()}
+            />
+          ) : incidentHistory.length === 0 ? (
+            <EmptyState
+              icon="checkmark.shield.fill"
+              title="No incident reports yet"
+              description="Any SOS alerts or trip safety problems you report will appear here."
+            />
+          ) : (
+            <>
+              {incidentHistory.map((item) => {
+                const done = isIncidentTerminal(item.status);
+                return (
+                  <AppView
+                    key={item.id}
+                    className="gap-1.5 rounded-2xl border border-divider bg-surface-muted p-3.5"
+                  >
+                    <AppView row className="items-center justify-between gap-2">
+                      <AppText className="flex-1 text-label-sm font-bold text-foreground">
+                        {incidentTypeLabel(item.type)}
+                      </AppText>
+                      <StatusTag
+                        label={incidentStatusLabel(item.status)}
+                        tone={done ? 'success' : item.type === 'SOS' ? 'danger' : 'warning'}
+                      />
+                    </AppView>
+                    <AppText className="text-label-xs font-semibold text-muted">
+                      {item.number ? `Ref ${item.number}` : 'Incident'}
+                      {item.createdAt ? ` · ${formatDayTime(item.createdAt)}` : ''}
+                    </AppText>
+                    {item.outcome ? (
+                      <AppText className="text-paragraph-xs text-foreground-secondary">
+                        Outcome: {item.outcome}
+                      </AppText>
+                    ) : null}
+                  </AppView>
+                );
+              })}
+
+              {incidentsNextCursor ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  label={loadingMoreIncidents ? 'Loading…' : 'Load older reports'}
+                  loading={loadingMoreIncidents}
+                  disabled={loadingMoreIncidents}
+                  onPress={() => void handleLoadOlderIncidents()}
+                />
+              ) : null}
+            </>
+          )}
+        </AppScrollView>
+      </AppSheetModal>
 
       <AppSheetModal
         visible={sosModalVisible}

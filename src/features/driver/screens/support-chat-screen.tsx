@@ -31,12 +31,16 @@ import {
   useHandoffSupportChat,
   useOpenSupportChat,
   useRaiseSupportChatTicket,
+  useSelectDraftSupportTopic,
+  useSendDraftSupportMessage,
   useSendSupportChatMessage,
   useSupportChat,
 } from '@/hooks/use-support';
 import { getErrorMessage } from '@/lib/api/api-error';
 import {
   createSupportClientMessageId,
+  isSupportChatDraft,
+  supportMessageKey,
   type SupportChatAction,
   type SupportChatSession,
   type TicketCategory,
@@ -94,6 +98,8 @@ function isActionVisible(
   }
   if (isClosed || chat.channel === 'TICKET') return false;
   if (type === 'TOPIC') return !chat.handedOff && !chat.agentJoined;
+  // Draft chats cannot hand off or raise a ticket until the first message/topic materializes them (§12.4).
+  if (isSupportChatDraft(chat)) return false;
   if (type === 'HANDOFF') return !chat.handedOff && !chat.agentJoined;
   if (type === 'RAISE_TICKET' || type === 'CREATE_TICKET') return !chat.agentJoined;
   return false;
@@ -200,6 +206,7 @@ function CreateTicketModal({
 
 function MessageBubble({
   message,
+  messageKey,
   chat,
   isClosed,
   busyKey,
@@ -207,11 +214,12 @@ function MessageBubble({
   onActionPress,
 }: {
   message: TicketMessage;
+  messageKey: string;
   chat: SupportChatSession;
   isClosed: boolean;
   busyKey: string | null;
   actionsDisabled: boolean;
-  onActionPress: (messageId: string, action: SupportChatAction, index: number) => void;
+  onActionPress: (messageKey: string, action: SupportChatAction, index: number) => void;
 }) {
   if (message.senderType === 'SYSTEM') {
     return (
@@ -278,12 +286,12 @@ function MessageBubble({
       {topicActions.length > 0 ? (
         <AppView row className="mt-2 flex-wrap gap-2">
           {topicActions.map((action, index) => {
-            const key = actionKey(message.id, action, index);
+            const key = actionKey(messageKey, action, index);
             const isBusy = busyKey === key;
             return (
               <AppPressable
                 key={key}
-                onPress={() => onActionPress(message.id, action, index)}
+                onPress={() => onActionPress(messageKey, action, index)}
                 disabled={actionsDisabled && !isBusy}
                 pressScale={0.96}
                 className="flex-row items-center gap-1.5 rounded-full border border-divider bg-surface px-3.5 py-2 shadow-card-subtle active:bg-surface-muted"
@@ -301,7 +309,7 @@ function MessageBubble({
       {cardActions.length > 0 ? (
         <AppView className="mt-2 gap-2">
           {cardActions.map((action, index) => {
-            const key = actionKey(message.id, action, topicActions.length + index);
+            const key = actionKey(messageKey, action, topicActions.length + index);
             const upper = action.type.toUpperCase();
             const isBusy = busyKey === key;
             const iconName =
@@ -313,7 +321,7 @@ function MessageBubble({
             return (
               <AppPressable
                 key={key}
-                onPress={() => onActionPress(message.id, action, topicActions.length + index)}
+                onPress={() => onActionPress(messageKey, action, topicActions.length + index)}
                 disabled={actionsDisabled && !isBusy}
                 pressScale={0.97}
                 className="flex-row items-center gap-2.5 rounded-2xl border border-brand-border bg-brand-soft px-3.5 py-2.5"
@@ -348,7 +356,8 @@ export function SupportChatScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   const openChat = useOpenSupportChat();
-  const [activeChatId, setActiveChatId] = useState<string | undefined>(undefined);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [draftSession, setDraftSession] = useState<SupportChatSession | null>(null);
   const [draft, setDraft] = useState('');
   const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
@@ -360,7 +369,13 @@ export function SupportChatScreen() {
   const startOrResume = () => {
     openChat.mutate(orderId ?? null, {
       onSuccess: (session) => {
-        setActiveChatId(session.id);
+        if (session.id) {
+          setActiveChatId(session.id);
+          setDraftSession(null);
+        } else {
+          setActiveChatId(null);
+          setDraftSession(session);
+        }
       },
     });
   };
@@ -374,12 +389,17 @@ export function SupportChatScreen() {
   }, []);
 
   const chatQuery = useSupportChat(activeChatId);
-  const chat = chatQuery.data ?? openChat.data;
+  const chat = activeChatId
+    ? (chatQuery.data ?? draftSession ?? openChat.data)
+    : (draftSession ?? openChat.data);
+  const isDraft = isSupportChatDraft(chat);
   const chatId = chat?.id ?? '';
-  const isClosed = chatQuery.isClosed;
+  const isClosed = !isDraft && chatQuery.isClosed;
 
   const sendMessage = useSendSupportChatMessage(chatId);
+  const sendDraftMessage = useSendDraftSupportMessage();
   const chooseTopic = useChooseSupportChatTopic(chatId);
+  const selectDraftTopic = useSelectDraftSupportTopic();
   const handoff = useHandoffSupportChat(chatId);
   const raiseTicket = useRaiseSupportChatTicket(chatId);
 
@@ -390,30 +410,65 @@ export function SupportChatScreen() {
   };
 
   // Auto-scroll to bottom when a new message arrives.
-  const latestMessageId = chat?.messages.at(-1)?.id ?? null;
+  const latestMsg = chat?.messages.at(-1);
+  const latestMessageKey = latestMsg
+    ? supportMessageKey(latestMsg, (chat?.messages.length ?? 1) - 1)
+    : null;
   useEffect(() => {
-    if (!latestMessageId || latestMessageId === lastMessageIdRef.current) return;
+    if (!latestMessageKey || latestMessageKey === lastMessageIdRef.current) return;
     const isInitial = lastMessageIdRef.current === null;
-    lastMessageIdRef.current = latestMessageId;
+    lastMessageIdRef.current = latestMessageKey;
     requestAnimationFrame(() => {
       scrollRef.current?.scrollToEnd({ animated: !isInitial });
     });
-  }, [latestMessageId]);
+  }, [latestMessageKey]);
 
   const statusMeta = statusBadgeInfo(chat, isClosed);
+  // Draft chats cannot hand off or raise a ticket until the first message/topic materializes them (§12.4).
   const canRequestHandoff = Boolean(
-    chat && !isClosed && chat.channel === 'LIVE_CHAT' && !chat.handedOff && !chat.agentJoined,
+    chat &&
+    !isDraft &&
+    !isClosed &&
+    chat.channel === 'LIVE_CHAT' &&
+    !chat.handedOff &&
+    !chat.agentJoined,
   );
   const canRaiseTicket = Boolean(
-    chat && !isClosed && chat.channel === 'LIVE_CHAT' && !chat.agentJoined,
+    chat && !isDraft && !isClosed && chat.channel === 'LIVE_CHAT' && !chat.agentJoined,
   );
+  const isSendingMessage = sendMessage.isPending || sendDraftMessage.isPending;
   const isMutatingAction =
-    chooseTopic.isPending || handoff.isPending || raiseTicket.isPending || openChat.isPending;
+    chooseTopic.isPending ||
+    selectDraftTopic.isPending ||
+    handoff.isPending ||
+    raiseTicket.isPending ||
+    openChat.isPending;
 
   const handleSend = () => {
     const body = draft.trim();
-    if (!body || !chat || isClosed || sendMessage.isPending) return;
+    if (!body || !chat || isClosed || isSendingMessage) return;
     const clientMessageId = draftClientIdRef.current;
+    if (isDraft) {
+      sendDraftMessage.mutate(
+        { body, clientMessageId, orderId: orderId ?? chat.orderId ?? null },
+        {
+          onSuccess: (session) => {
+            if (session.id) {
+              setActiveChatId(session.id);
+              setDraftSession(null);
+            } else {
+              setDraftSession(session);
+            }
+            draftClientIdRef.current = createSupportClientMessageId();
+            setDraft('');
+          },
+          onError: (error) => {
+            Alert.alert('Message not sent', getErrorMessage(error));
+          },
+        },
+      );
+      return;
+    }
     sendMessage.mutate(
       { body, clientMessageId },
       {
@@ -429,7 +484,7 @@ export function SupportChatScreen() {
   };
 
   const handleHandoff = (chipKey?: string) => {
-    if (!chat || isClosed || isMutatingAction) return;
+    if (!chat || isDraft || isClosed || isMutatingAction) return;
     if (chipKey) setBusyActionKey(chipKey);
     handoff.mutate(undefined, {
       onError: (error) => {
@@ -439,10 +494,10 @@ export function SupportChatScreen() {
     });
   };
 
-  const handleActionPress = (messageId: string, action: SupportChatAction, index: number) => {
+  const handleActionPress = (messageKey: string, action: SupportChatAction, index: number) => {
     if (!chat) return;
     const upper = action.type.toUpperCase();
-    const key = actionKey(messageId, action, index);
+    const key = actionKey(messageKey, action, index);
 
     if (upper === 'LINK' || upper === 'DEEP_LINK' || upper === 'OPEN_URL') {
       const target = action.route ?? action.url;
@@ -460,6 +515,7 @@ export function SupportChatScreen() {
     if (isClosed || isMutatingAction) return;
 
     if (upper === 'RAISE_TICKET' || upper === 'CREATE_TICKET') {
+      if (isDraft) return;
       setTicketModalOpen(true);
       return;
     }
@@ -471,6 +527,26 @@ export function SupportChatScreen() {
 
     if (upper === 'TOPIC' && action.code) {
       setBusyActionKey(key);
+      if (isDraft) {
+        selectDraftTopic.mutate(
+          { code: action.code, orderId: orderId ?? chat.orderId ?? null },
+          {
+            onSuccess: (session) => {
+              if (session.id) {
+                setActiveChatId(session.id);
+                setDraftSession(null);
+              } else {
+                setDraftSession(session);
+              }
+            },
+            onError: (error) => {
+              Alert.alert('Could not load topic', getErrorMessage(error));
+            },
+            onSettled: () => setBusyActionKey(null),
+          },
+        );
+        return;
+      }
       chooseTopic.mutate(action.code, {
         onError: (error) => {
           Alert.alert('Could not load topic', getErrorMessage(error));
@@ -485,7 +561,7 @@ export function SupportChatScreen() {
     subject: string;
     description: string;
   }) => {
-    if (!chat || isClosed) return;
+    if (!chat || isDraft || isClosed) return;
     raiseTicket.mutate(input, {
       onSuccess: () => {
         setTicketModalOpen(false);
@@ -500,11 +576,14 @@ export function SupportChatScreen() {
     if (openChat.isPending) return;
     draftClientIdRef.current = createSupportClientMessageId();
     lastMessageIdRef.current = null;
+    setActiveChatId(null);
+    setDraftSession(null);
     setDraft('');
     startOrResume();
   };
 
-  const isInitialLoading = !chat && (openChat.isPending || chatQuery.isPending);
+  const isInitialLoading =
+    !chat && (openChat.isPending || (Boolean(activeChatId) && chatQuery.isPending));
   const initialError = !chat && openChat.isError ? getErrorMessage(openChat.error) : null;
   const liveHoursSubtitle = chat?.liveHours
     ? chat.liveHoursOpen
@@ -570,7 +649,7 @@ export function SupportChatScreen() {
                   ) : null}
                 </AppView>
 
-                {chat.channel === 'TICKET' ? (
+                {chat.channel === 'TICKET' && chat.id ? (
                   <AppView
                     row
                     className="mt-2.5 items-center justify-between gap-2 rounded-xl bg-brand-soft px-3 py-2"
@@ -585,7 +664,7 @@ export function SupportChatScreen() {
                       onPress={() =>
                         router.push({
                           pathname: '/support-tickets',
-                          params: { ticketId: chat.id },
+                          params: { ticketId: chat.id! },
                         })
                       }
                     />
@@ -598,17 +677,21 @@ export function SupportChatScreen() {
                   Pick a topic or type your question below.
                 </AppText>
               ) : (
-                chat.messages.map((message) => (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    chat={chat}
-                    isClosed={isClosed}
-                    busyKey={busyActionKey}
-                    actionsDisabled={isClosed || isMutatingAction}
-                    onActionPress={handleActionPress}
-                  />
-                ))
+                chat.messages.map((message, index) => {
+                  const msgKey = supportMessageKey(message, index);
+                  return (
+                    <MessageBubble
+                      key={msgKey}
+                      messageKey={msgKey}
+                      message={message}
+                      chat={chat}
+                      isClosed={isClosed}
+                      busyKey={busyActionKey}
+                      actionsDisabled={isClosed || isMutatingAction}
+                      onActionPress={handleActionPress}
+                    />
+                  );
+                })
               )}
             </AppScrollView>
 
@@ -690,17 +773,17 @@ export function SupportChatScreen() {
                     />
                     <AppPressable
                       onPress={handleSend}
-                      disabled={sendMessage.isPending || !draft.trim()}
+                      disabled={isSendingMessage || !draft.trim()}
                       pressScale={0.94}
                       className={cn(
                         'size-12 items-center justify-center rounded-full',
-                        draft.trim() && !sendMessage.isPending
+                        draft.trim() && !isSendingMessage
                           ? 'bg-brand shadow-card-subtle'
                           : 'bg-disabled-bg',
                       )}
                       accessibilityLabel="Send message"
                     >
-                      {sendMessage.isPending ? (
+                      {isSendingMessage ? (
                         <AppSpinner size="small" tone="brand-foreground" />
                       ) : (
                         <Icon

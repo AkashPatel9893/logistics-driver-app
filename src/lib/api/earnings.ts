@@ -4,11 +4,13 @@ import { storage } from '@/lib/storage';
 import { ApiError } from './api-error';
 import { request } from './client';
 import type {
+  CommissionType,
   DriverWallet,
   EarningsPeriod,
   EarningsSummary,
   PayoutLimits,
   RateCard,
+  RateCardCommissionSlab,
   RateCardVehicleRate,
   TripOutcome,
   TripSummary,
@@ -213,6 +215,26 @@ export const earningsApi = {
               : [],
           }
         : null;
+      const commissionSlabs: RateCardCommissionSlab[] = Array.isArray(item.commission_slabs)
+        ? item.commission_slabs.map((slab: any) => ({
+            fromAmount: Number(slab.from_amount) || 0,
+            toAmount: slab.to_amount != null ? Number(slab.to_amount) : null,
+            percent: Number(slab.percent) || 0,
+          }))
+        : [];
+      const rawCommissionType = String(item.commission_type ?? '').toUpperCase();
+      const commissionType: CommissionType | null =
+        rawCommissionType === 'PERCENT' ||
+        rawCommissionType === 'FIXED' ||
+        rawCommissionType === 'PERCENT_PLUS_FIXED' ||
+        rawCommissionType === 'PERCENT_MIN_MAX' ||
+        rawCommissionType === 'SLABS'
+          ? rawCommissionType
+          : null;
+      const commissionFormulaText =
+        typeof item.commission_formula_text === 'string' && item.commission_formula_text.trim()
+          ? item.commission_formula_text.trim()
+          : null;
       return {
         vehicleTypeCode: String(item.vehicle_type_code ?? ''),
         vehicleTypeName: String(item.vehicle_type ?? item.vehicle_type_code ?? ''),
@@ -224,6 +246,12 @@ export const earningsApi = {
         freeWaitingMinutes: Number(item.waiting?.free_minutes ?? 0) || 0,
         waitingRatePerMinute: Number(item.waiting?.per_minute ?? 0) || 0,
         commissionPercent: toOptionalNumber(item.commission_percent),
+        commissionType,
+        commissionFixedAmount: toOptionalNumber(item.commission_fixed_amount),
+        commissionMinAmount: toOptionalNumber(item.commission_min_amount),
+        commissionMaxAmount: toOptionalNumber(item.commission_max_amount),
+        commissionSlabs,
+        commissionFormulaText,
         nightMultiplier: night ? night.percent : null,
         priorityFee: priorityPercent,
         gstPercent: toOptionalNumber(item.gst_percent),
@@ -255,8 +283,18 @@ export const earningsApi = {
       request<any>({ url: base, signal }),
       request<any[]>({ url: `${base}/transactions`, signal }),
     ]);
+    const balance = Number(res.balance) || 0;
+    const amountDue =
+      res.amount_due != null && Number.isFinite(Number(res.amount_due))
+        ? Math.max(0, Number(res.amount_due))
+        : Math.max(0, -balance);
     return {
-      balance: Number(res.balance),
+      balance,
+      amountDue,
+      ...(res.on_hold != null ? { onHold: Number(res.on_hold) || 0 } : {}),
+      ...(res.available_balance != null
+        ? { availableBalance: Number(res.available_balance) || 0 }
+        : {}),
       ...(res.minimum_balance != null ? { minimumBalance: Number(res.minimum_balance) } : {}),
       transactions: (txs ?? []).map((t: any) => ({
         id: t.id,
@@ -396,6 +434,10 @@ export const earningsApi = {
       orderNumber: String(item.order_number),
       kind,
       result: item.result ?? null,
+      offerOutcome:
+        item.offer_outcome === 'REJECTED' || item.offer_outcome === 'EXPIRED'
+          ? item.offer_outcome
+          : null,
       cancelledBy: (item.cancelled_by ?? null) as TripOutcomeCancelledBy | null,
       reason: item.cancel_reason ?? null,
       endedAt: item.ended_at,

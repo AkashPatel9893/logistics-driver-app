@@ -1,3 +1,5 @@
+import { isConfirmedElectric } from '@/lib/api/onboarding';
+
 import type { FleetVehicle } from './types';
 import { FLEET_VEHICLE_DOCUMENTS_ENABLED } from './config';
 
@@ -22,8 +24,9 @@ const list = (names: string[]) =>
  * "Not uploaded", "Expired", "Rejected", "Pending verification", "Verified").
  */
 function paperState(vehicle: FleetVehicle) {
-  // An electric vehicle needs no pollution certificate.
-  const papers = PAPERS.filter((p) => p.key !== 'pollution' || vehicle.fuelType !== 'ELECTRIC');
+  // Only a confirmed electric vehicle (RC lookup or admin) skips the pollution certificate.
+  const confirmedElectric = isConfirmedElectric(vehicle.fuelType, vehicle.unconfirmedDetails);
+  const papers = PAPERS.filter((p) => p.key !== 'pollution' || !confirmedElectric);
   const label = (key: (typeof PAPERS)[number]['key']) => vehicle.documents[key]?.label ?? '';
   return {
     papers,

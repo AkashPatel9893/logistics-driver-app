@@ -49,14 +49,38 @@ function RateRow({
   );
 }
 
+function commissionBadgeLabel(rate: RateCardDetailItem): string | null {
+  const type = rate.commissionType;
+  if (type === 'FIXED') {
+    return rate.commissionFixedAmount != null
+      ? `${formatRupees(rate.commissionFixedAmount)}/trip fee`
+      : 'Fixed fee';
+  }
+  if (type === 'SLABS') {
+    return 'Slab fee';
+  }
+  if (type === 'PERCENT_PLUS_FIXED') {
+    if (rate.commissionPercent != null && rate.commissionFixedAmount != null) {
+      return `${rate.commissionPercent}% + ${formatRupees(rate.commissionFixedAmount)}`;
+    }
+    return rate.commissionPercent != null ? `${rate.commissionPercent}% + fixed` : 'Platform fee';
+  }
+  if (type === 'PERCENT_MIN_MAX') {
+    return rate.commissionPercent != null ? `${rate.commissionPercent}% fee` : 'Platform fee';
+  }
+  // Default PERCENT card (or older response without commission_type):
+  if (rate.commissionPercent != null) {
+    return `${rate.commissionPercent}% fee`;
+  }
+  return null;
+}
+
 function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
   // On a narrow screen (largest display size) the fee tag goes under the name, so the name and
   // "Effective from" keep the width instead of breaking mid-word.
   const narrow = useWindowDimensions().width < 360;
-  const feeTag =
-    rate.commissionPercent != null ? (
-      <StatusTag label={`${rate.commissionPercent}% fee`} tone="brand" />
-    ) : null;
+  const badgeText = commissionBadgeLabel(rate);
+  const feeTag = badgeText ? <StatusTag label={badgeText} tone="brand" /> : null;
   return (
     <AppView className="overflow-hidden rounded-3xl border border-divider bg-surface shadow-card-subtle">
       <AppView
@@ -173,7 +197,16 @@ function RateCardVehicleCard({ rate }: { rate: RateCardDetailItem }) {
           />
         ) : null}
 
-        {rate.commissionPercent != null ? (
+        {rate.commissionFormulaText ? (
+          <AppView className="gap-1 border-t border-divider py-3">
+            <AppText className="text-label-sm font-semibold text-foreground">
+              Platform commission
+            </AppText>
+            <AppText className="text-paragraph-sm font-medium text-foreground-secondary">
+              {rate.commissionFormulaText}
+            </AppText>
+          </AppView>
+        ) : rate.commissionPercent != null ? (
           <RateRow label="Platform commission" value={`${rate.commissionPercent}%`} />
         ) : null}
       </AppView>

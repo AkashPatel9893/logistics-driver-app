@@ -17,6 +17,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AppVersionGate } from '@/components/app-version-gate';
 import { ResponsiveColumn } from '@/components/layout/responsive';
 import { LocationPermissionGate } from '@/components/location-permission-gate';
 import { AppAlertHost, useThemeConfig } from '@/components/ui';
@@ -27,7 +28,11 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { APIProvider } from '@/lib/api';
 import { authApi } from '@/lib/api/auth';
 import { loadSelectedLanguage } from '@/lib/i18n';
-import { requestPushToken, subscribePushTokenRefresh } from '@/lib/push-notifications';
+import {
+  checkPushPermissionAndToken,
+  requestPushPermissionAndToken,
+  subscribePushTokenRefresh,
+} from '@/lib/push-notifications';
 import { hideSplashUnlessHeld } from '@/lib/splash';
 
 export { ErrorBoundary } from 'expo-router';
@@ -48,7 +53,11 @@ function OnboardingStatusSync() {
   return null;
 }
 
-/** Keeps this device's FCM token registered with `PUT /auth/device` while signed in. */
+/**
+ * Keeps this device's FCM token registered with `PUT /auth/device` while signed in (§2.5).
+ * Prompts at most once on mount; on `AppState` `'active'` resume, checks permission silently
+ * and clears `push_token: null` on the backend whenever OS notification permission is denied/revoked.
+ */
 function PushTokenSync() {
   const isSignedIn = useAuthStore((s) => s.status === 'signIn');
 
@@ -56,40 +65,49 @@ function PushTokenSync() {
     if (!isSignedIn) return;
 
     let cancelled = false;
-    let lastSyncedToken: string | null = null;
-    let inFlightToken: string | null = null;
+    // `undefined` = not synced yet this session; `null` = explicitly cleared on server.
+    let lastSyncedValue: string | null | undefined = undefined;
+    let inFlightValue: string | null | undefined = undefined;
     let syncing = false;
 
-    const registerToken = async (token: string) => {
-      if (cancelled || token === lastSyncedToken || token === inFlightToken) return;
-      inFlightToken = token;
+    const registerDeviceToken = async (token: string | null) => {
+      if (cancelled || token === lastSyncedValue || token === inFlightValue) return;
+      inFlightValue = token;
       try {
         await authApi.registerDevice(token);
-        if (!cancelled) lastSyncedToken = token;
+        if (!cancelled) lastSyncedValue = token;
       } catch {
-        // Offline or server error: leave lastSyncedToken unset so the next foreground retries.
+        // Offline or server error: leave lastSyncedValue unchanged so the next foreground retries.
       } finally {
-        if (inFlightToken === token) inFlightToken = null;
+        if (inFlightValue === token) inFlightValue = undefined;
       }
     };
 
-    const syncCurrentToken = async () => {
+    const syncCurrentToken = async (allowPrompt: boolean) => {
       if (cancelled || syncing) return;
       syncing = true;
       try {
-        const token = await requestPushToken();
-        if (token && !cancelled) await registerToken(token);
+        const result = allowPrompt
+          ? await requestPushPermissionAndToken()
+          : await checkPushPermissionAndToken();
+        if (cancelled) return;
+        if (result.status === 'granted') {
+          await registerDeviceToken(result.token);
+        } else if (result.status === 'denied') {
+          await registerDeviceToken(null);
+        }
       } finally {
         syncing = false;
       }
     };
 
-    void syncCurrentToken();
+    void syncCurrentToken(true);
     const unsubscribeRefresh = subscribePushTokenRefresh((token) => {
-      void registerToken(token);
+      void registerDeviceToken(token);
     });
     const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void syncCurrentToken();
+      // Never re-prompt on foreground resume: silently check permission & clear token if revoked.
+      if (state === 'active') void syncCurrentToken(false);
     });
 
     return () => {
@@ -196,6 +214,7 @@ export default function RootLayout() {
         <Stack.Screen name="register-permissions" />
       </Stack>
       <LocationPermissionGate />
+      <AppVersionGate />
       <OnboardingStatusSync />
       <PushTokenSync />
       <AppAlertHost />

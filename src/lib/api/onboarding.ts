@@ -29,6 +29,27 @@ export interface OnboardingFleetMembership {
   status: 'NONE' | 'REQUESTED' | 'MEMBER';
   fleetId: string | null;
   companyName: string | null;
+  requestedAt: string | null;
+}
+
+/**
+ * True ONLY when fuel type is confirmed ELECTRIC (via RTO RC lookup or admin approval).
+ * Driver-typed `ELECTRIC` appears in `unconfirmed_details` and still requires a PUC (§12.5).
+ */
+export function isConfirmedElectric(
+  fuelType: string | null | undefined,
+  unconfirmedDetails?: readonly string[] | null,
+): boolean {
+  if (String(fuelType ?? '').toUpperCase() !== 'ELECTRIC') return false;
+  return !(unconfirmedDetails ?? []).some((field) => field.toLowerCase() === 'fuel_type');
+}
+
+/** Editable vehicle fields accepted by `PATCH /partner/vehicles/{id}` and `PATCH /fleet/vehicles/{id}`. */
+export interface VehicleDetailsPatch {
+  color?: string | null;
+  make?: string | null;
+  model?: string | null;
+  fuel_type?: FuelType | null;
 }
 
 export interface OnboardingStatus {
@@ -272,8 +293,11 @@ export interface PartnerVehicle {
   make: string | null;
   model: string | null;
   fuel_type: string | null;
+  color?: string | null;
   /** make / model / fuel_type not known yet; Ryno fills them before approval. */
   missing_details?: string[];
+  /** Driver-typed make / model / fuel_type awaiting RC lookup or admin confirmation (§12.5). */
+  unconfirmed_details?: string[];
   /** Vehicle status (e.g. PENDING_VERIFICATION, ACTIVE, INACTIVE). */
   status: string;
   /** "OWNER_DRIVER", "AUTHORIZED_DRIVER" or "FLEET_DRIVER". */
@@ -318,6 +342,7 @@ export const onboardingApi = {
               rawFm.status === 'REQUESTED' || rawFm.status === 'MEMBER' ? rawFm.status : 'NONE',
             fleetId: typeof rawFm.fleet_id === 'string' ? rawFm.fleet_id : null,
             companyName: typeof rawFm.company_name === 'string' ? rawFm.company_name : null,
+            requestedAt: typeof rawFm.requested_at === 'string' ? rawFm.requested_at : null,
           }
         : undefined;
     const rawVehicleReq = res.vehicle_requirement;
@@ -351,6 +376,20 @@ export const onboardingApi = {
       reasons: Array.isArray(res.reasons) ? res.reasons.map(String) : [],
       warnings: Array.isArray(res.warnings) ? res.warnings.map(String) : [],
       vehicleId: typeof res.vehicle_id === 'string' ? res.vehicle_id : null,
+    };
+  },
+
+  /** Withdraws the driver's pending fleet join request (`DELETE /partner/fleet-membership/request`, §12.9). */
+  withdrawFleetRequest: async (): Promise<OnboardingFleetMembership> => {
+    const res = await request<any>({
+      method: 'DELETE',
+      url: '/partner/fleet-membership/request',
+    });
+    return {
+      status: res?.status === 'REQUESTED' || res?.status === 'MEMBER' ? res.status : 'NONE',
+      fleetId: typeof res?.fleet_id === 'string' ? res.fleet_id : null,
+      companyName: typeof res?.company_name === 'string' ? res.company_name : null,
+      requestedAt: typeof res?.requested_at === 'string' ? res.requested_at : null,
     };
   },
 
@@ -421,7 +460,11 @@ export const onboardingApi = {
         make: v.make ?? null,
         model: v.model ?? null,
         fuel_type: v.fuel_type ?? null,
+        color: typeof v.color === 'string' && v.color.trim() ? v.color.trim() : null,
         missing_details: Array.isArray(v.missing_details) ? v.missing_details.map(String) : [],
+        unconfirmed_details: Array.isArray(v.unconfirmed_details)
+          ? v.unconfirmed_details.map(String)
+          : [],
         status: String(v.status ?? 'PENDING_VERIFICATION'),
         relationship_type: String(v.relationship_type ?? ''),
         assignment_status: String(v.assignment_status ?? ''),
@@ -443,6 +486,14 @@ export const onboardingApi = {
         owner_authorization: v.owner_authorization ?? null,
       }));
   },
+
+  /** Updates owner-editable vehicle details (`PATCH /partner/vehicles/{id}`, §12.5). */
+  updateVehicle: (vehicleId: string, patch: VehicleDetailsPatch) =>
+    request<PartnerVehicle>({
+      method: 'PATCH',
+      url: `/partner/vehicles/${vehicleId}`,
+      data: patch,
+    }),
 
   /** Makes this the driver's primary vehicle: the one onboarding checks and driver mode uses. */
   setActiveVehicle: (vehicleId: string) =>
@@ -532,9 +583,14 @@ export const onboardingApi = {
         fileUri: input.insurancePhotoUri,
       });
     }
-    const resolvedFuel = (vehicle.fuel_type ?? input.fuelType ?? '').toUpperCase();
+    const resolvedFuel = vehicle.fuel_type ?? input.fuelType ?? null;
+    const unconfirmedDetails: string[] = Array.isArray(vehicle.unconfirmed_details)
+      ? vehicle.unconfirmed_details.map(String)
+      : input.rcLookupId
+        ? []
+        : ['fuel_type'];
     if (
-      resolvedFuel !== 'ELECTRIC' &&
+      !isConfirmedElectric(resolvedFuel, unconfirmedDetails) &&
       !isSatisfied('PUC', true) &&
       input.pucPhotoUri &&
       input.pucExpiry

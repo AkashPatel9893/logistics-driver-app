@@ -1,3 +1,6 @@
+import { registerSessionCleanup } from '@/lib/session-cleanup';
+import { kvStorage, STORAGE_KEYS } from '@/lib/storage';
+
 import { request } from './client';
 import type { WalletSource } from './models';
 
@@ -6,6 +9,9 @@ import type { WalletSource } from './models';
  * calls (`initiateLink` + `initiate_seamless_payment`), so payment calls need >40s headroom.
  */
 const PAYMENT_TIMEOUT_MS = 45_000;
+
+/** Open dues top-ups stay recoverable across sheet close / app restarts for 35 minutes. */
+const PENDING_TOPUP_TTL_MS = 35 * 60_000;
 
 /** Deep link the backend's Easebuzz return page redirects back to. */
 export const PAYMENT_RETURN_URL = 'ryno://payments/return';
@@ -154,6 +160,142 @@ function startMethodBody(method: WalletTopupMethod): Record<string, string> {
 export function makePaymentIdempotencyKey(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+// ─── Persisted pending dues top-up (per wallet source, 35-min TTL) ──────────
+
+export interface PendingWalletTopup {
+  paymentId: string;
+  amount: number;
+  methodKind: WalletTopupMethodKind;
+  createdAt: number;
+}
+
+const VALID_METHOD_KINDS: ReadonlySet<string> = new Set<WalletTopupMethodKind>([
+  'UPI_INTENT',
+  'UPI_COLLECT',
+  'CARD',
+  'NETBANKING',
+  'WALLET',
+]);
+
+const pendingMemoryCache: Partial<Record<WalletSource, PendingWalletTopup | null>> = {};
+const pendingListeners = new Set<() => void>();
+
+function pendingKey(source: WalletSource): string {
+  return `${STORAGE_KEYS.PENDING_WALLET_TOPUP_PREFIX}${source}`;
+}
+
+function emitPendingChange(): void {
+  for (const listener of pendingListeners) {
+    listener();
+  }
+}
+
+function isExpiredPending(entry: PendingWalletTopup): boolean {
+  return Date.now() - entry.createdAt > PENDING_TOPUP_TTL_MS;
+}
+
+function parsePendingEntry(raw: string): PendingWalletTopup | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<PendingWalletTopup>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.paymentId !== 'string' ||
+      parsed.paymentId.trim().length === 0 ||
+      typeof parsed.amount !== 'number' ||
+      !Number.isFinite(parsed.amount) ||
+      parsed.amount <= 0 ||
+      typeof parsed.methodKind !== 'string' ||
+      !VALID_METHOD_KINDS.has(parsed.methodKind) ||
+      typeof parsed.createdAt !== 'number' ||
+      !Number.isFinite(parsed.createdAt)
+    ) {
+      return null;
+    }
+    return {
+      paymentId: parsed.paymentId.trim(),
+      amount: parsed.amount,
+      methodKind: parsed.methodKind as WalletTopupMethodKind,
+      createdAt: parsed.createdAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the persisted open dues payment for `source` (`driver` | `fleet`).
+ * Automatically purges corrupt or >35-minute expired entries and returns a stable reference
+ * when unchanged so it is safe to pass to `useSyncExternalStore`.
+ */
+export function getPendingWalletTopup(source: WalletSource): PendingWalletTopup | null {
+  let cached = pendingMemoryCache[source];
+  if (cached === undefined) {
+    const raw = kvStorage.getString(pendingKey(source));
+    if (!raw) {
+      pendingMemoryCache[source] = null;
+      return null;
+    }
+    const parsed = parsePendingEntry(raw);
+    if (!parsed || isExpiredPending(parsed)) {
+      kvStorage.delete(pendingKey(source));
+      pendingMemoryCache[source] = null;
+      return null;
+    }
+    cached = parsed;
+    pendingMemoryCache[source] = cached;
+    return cached;
+  }
+  if (cached && isExpiredPending(cached)) {
+    kvStorage.delete(pendingKey(source));
+    pendingMemoryCache[source] = null;
+    return null;
+  }
+  return cached;
+}
+
+/** Persists an open wallet top-up so closing the sheet or app never triggers a 30-min lockout. */
+export function savePendingWalletTopup(source: WalletSource, entry: PendingWalletTopup): void {
+  const normalized: PendingWalletTopup = {
+    paymentId: entry.paymentId,
+    amount: entry.amount,
+    methodKind: entry.methodKind,
+    createdAt: entry.createdAt,
+  };
+  pendingMemoryCache[source] = normalized;
+  kvStorage.setString(pendingKey(source), JSON.stringify(normalized));
+  emitPendingChange();
+}
+
+/** Clears the persisted pending dues payment for `source` once paid, failed, or no longer due. */
+export function clearPendingWalletTopup(source: WalletSource): void {
+  const hadEntry =
+    pendingMemoryCache[source] != null || kvStorage.getString(pendingKey(source)) !== null;
+  pendingMemoryCache[source] = null;
+  kvStorage.delete(pendingKey(source));
+  if (hadEntry) emitPendingChange();
+}
+
+/** Clears all persisted pending dues payments across both wallet sources on sign-out. */
+export function clearAllPendingWalletTopups(): void {
+  pendingMemoryCache.driver = null;
+  pendingMemoryCache.fleet = null;
+  for (const key of kvStorage.getAllKeys()) {
+    if (key.startsWith(STORAGE_KEYS.PENDING_WALLET_TOPUP_PREFIX)) {
+      kvStorage.delete(key);
+    }
+  }
+  emitPendingChange();
+}
+
+/** Subscribes to persisted pending top-up saves/clears (for `useSyncExternalStore`). */
+export function subscribePendingWalletTopup(listener: () => void): () => void {
+  pendingListeners.add(listener);
+  return () => pendingListeners.delete(listener);
+}
+
+registerSessionCleanup(clearAllPendingWalletTopups);
 
 export const walletTopupApi = {
   getOptions: async (signal?: AbortSignal): Promise<CheckoutOptions> => {

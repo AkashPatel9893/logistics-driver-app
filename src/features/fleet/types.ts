@@ -1,4 +1,5 @@
 import type { CompanyResponse, FleetVehicleResponse } from '@/lib/api/fleet';
+import { isConfirmedElectric } from '@/lib/api/onboarding';
 
 import { FLEET_VEHICLE_DOCUMENTS_ENABLED } from './config';
 
@@ -31,11 +32,17 @@ export interface FleetVehicle {
   vehicleTypeName: string;
   make: string;
   model: string;
+  /** Raw backend model name (null when not yet populated). */
+  modelName?: string | null;
   plateNumber: string;
   capacityKg: number;
   fuelType?: string;
+  /** Vehicle paint colour (owner-editable via PATCH /fleet/vehicles/{id}). */
+  color?: string | null;
   /** make / model / fuel_type Ryno still has to fill from the RC. */
   missingDetails: string[];
+  /** Owner-typed make / model / fuel_type not yet confirmed via RC lookup or admin. */
+  unconfirmedDetails: string[];
   status?: string;
   imageUrl?: string | null;
   driver: FleetDriver | null;
@@ -68,10 +75,13 @@ export function toFleetVehicle(res: FleetVehicleResponse): FleetVehicle {
     make: res.make ?? '',
     // Until Ryno fills the details from the RC, the type name stands in for the model.
     model: res.model ?? res.vehicle_type_name,
+    modelName: res.model ?? null,
     plateNumber: res.registration_number,
     capacityKg: Number(res.capacity_kg),
     fuelType: res.fuel_type ?? undefined,
+    color: res.color ?? null,
     missingDetails: res.missing_details ?? [],
+    unconfirmedDetails: res.unconfirmed_details ?? [],
     status: res.status,
     driver: res.driver
       ? {
@@ -130,6 +140,7 @@ export function vehicleDocumentsReady(vehicle: FleetVehicle): boolean {
   return (
     rc.verified === true &&
     insurance.verified === true &&
-    (vehicle.fuelType === 'ELECTRIC' || pollution.verified === true)
+    (isConfirmedElectric(vehicle.fuelType, vehicle.unconfirmedDetails) ||
+      pollution.verified === true)
   );
 }

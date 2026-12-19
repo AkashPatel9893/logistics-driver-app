@@ -40,7 +40,8 @@ export interface SupportChatAction {
 }
 
 export interface TicketMessage {
-  id: string;
+  /** Null for ephemeral draft greeting messages before the chat is materialized (§12.4). */
+  id: string | null;
   /** True ONLY when the driver/partner wrote it — never BOT, AGENT, or SYSTEM. */
   mine: boolean;
   senderType: SupportSenderType;
@@ -51,8 +52,9 @@ export interface TicketMessage {
 }
 
 export interface SupportChatSession {
-  id: string;
-  ticketNumber: string;
+  /** Null when `status === 'DRAFT'` (no ticket created until the first message or topic tap). */
+  id: string | null;
+  ticketNumber: string | null;
   channel: 'LIVE_CHAT' | 'TICKET';
   status: string;
   orderId: string | null;
@@ -74,7 +76,7 @@ interface RawSupportAction {
 }
 
 interface RawSupportMessage {
-  id: string | number;
+  id?: string | number | null;
   sender_type?: string | null;
   message?: string | null;
   is_internal?: boolean;
@@ -84,7 +86,7 @@ interface RawSupportMessage {
 }
 
 interface RawSupportChat {
-  id: string | number;
+  id?: string | number | null;
   ticket_number?: string | null;
   channel?: string | null;
   status?: string | null;
@@ -119,6 +121,21 @@ export function isPartnerMessage(senderType: string | null | undefined): boolean
 export function isSupportChatClosed(status: string | null | undefined): boolean {
   const upper = String(status ?? '').toUpperCase();
   return upper === 'RESOLVED' || upper === 'CLOSED';
+}
+
+/** True while a support chat is an unmaterialized draft (`id === null` or `status === 'DRAFT'`). */
+export function isSupportChatDraft(
+  session: Pick<SupportChatSession, 'id' | 'status'> | null | undefined,
+): boolean {
+  if (!session) return false;
+  return session.id === null || session.status.toUpperCase() === 'DRAFT';
+}
+
+function normalizeNullableId(raw: string | number | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!text || text.toLowerCase() === 'null' || text.toLowerCase() === 'undefined') return null;
+  return text;
 }
 
 /** Support tickets are only read-only when CLOSED; RESOLVED tickets can be reopened by replying. */
@@ -164,7 +181,7 @@ export function mapTicketMessage(
     .map(mapAction)
     .filter((item): item is SupportChatAction => item !== null);
   return {
-    id: String(raw.id),
+    id: normalizeNullableId(raw.id),
     mine: isPartnerMessage(senderType),
     senderType,
     text: String(raw.message ?? ''),
@@ -178,11 +195,12 @@ export function mapSupportChat(raw: RawSupportChat): SupportChatSession {
   const messages = (Array.isArray(raw.messages) ? raw.messages : [])
     .filter((m) => !m.is_internal)
     .map((m) => mapTicketMessage(m));
+  const id = normalizeNullableId(raw.id);
   return {
-    id: String(raw.id),
-    ticketNumber: String(raw.ticket_number ?? ''),
+    id,
+    ticketNumber: raw.ticket_number ? String(raw.ticket_number) : null,
     channel: raw.channel === 'TICKET' ? 'TICKET' : 'LIVE_CHAT',
-    status: String(raw.status ?? 'OPEN'),
+    status: String(raw.status ?? (id === null ? 'DRAFT' : 'OPEN')),
     orderId: raw.order_id ? String(raw.order_id) : null,
     handedOff: Boolean(raw.handed_off),
     agentJoined: Boolean(raw.agent_joined),
@@ -207,60 +225,72 @@ function mapTicket(raw: any): SupportTicket {
   };
 }
 
+/** Stable deduplication key for a message, including ephemeral draft greeting messages (`id === null`). */
+export function supportMessageKey(msg: TicketMessage, fallbackIndex?: number): string {
+  if (msg.id) return msg.id;
+  if (msg.clientMessageId) return `client:${msg.clientMessageId}`;
+  return `draft:${msg.senderType}:${msg.createdAt}:${fallbackIndex ?? msg.text.slice(0, 32)}`;
+}
+
 /** Merges support messages chronologically, deduplicating by `id` and `clientMessageId`. */
 export function mergeSupportMessages(
   existing: TicketMessage[],
   incoming: TicketMessage[],
 ): TicketMessage[] {
-  const byId = new Map<string, TicketMessage>();
-  const clientIdToId = new Map<string, string>();
+  const byKey = new Map<string, TicketMessage>();
+  const clientIdToKey = new Map<string, string>();
 
   const upsert = (msg: TicketMessage) => {
+    const key = supportMessageKey(msg);
     let prev: TicketMessage | undefined;
     if (msg.clientMessageId) {
-      const existingId = clientIdToId.get(msg.clientMessageId);
-      if (existingId && existingId !== msg.id) {
-        prev = byId.get(existingId);
-        byId.delete(existingId);
+      const existingKey = clientIdToKey.get(msg.clientMessageId);
+      if (existingKey && existingKey !== key) {
+        prev = byKey.get(existingKey);
+        byKey.delete(existingKey);
       }
     }
-    const existingSameId = byId.get(msg.id);
+    const existingSameKey = byKey.get(key);
     const merged: TicketMessage = {
-      ...(prev ?? existingSameId ?? msg),
+      ...(prev ?? existingSameKey ?? msg),
       ...msg,
       actions:
-        msg.actions.length > 0 ? msg.actions : (existingSameId?.actions ?? prev?.actions ?? []),
+        msg.actions.length > 0 ? msg.actions : (existingSameKey?.actions ?? prev?.actions ?? []),
       clientMessageId:
-        msg.clientMessageId ?? existingSameId?.clientMessageId ?? prev?.clientMessageId ?? null,
+        msg.clientMessageId ?? existingSameKey?.clientMessageId ?? prev?.clientMessageId ?? null,
     };
-    byId.set(merged.id, merged);
+    const mergedKey = supportMessageKey(merged);
+    byKey.set(mergedKey, merged);
     if (merged.clientMessageId) {
-      clientIdToId.set(merged.clientMessageId, merged.id);
+      clientIdToKey.set(merged.clientMessageId, mergedKey);
     }
   };
 
   for (const msg of existing) upsert(msg);
   for (const msg of incoming) upsert(msg);
 
-  return [...byId.values()].sort((a, b) => {
+  return [...byKey.values()].sort((a, b) => {
     const aTime = Date.parse(a.createdAt);
     const bTime = Date.parse(b.createdAt);
     if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
       return aTime - bTime;
     }
-    return a.id.localeCompare(b.id);
+    return supportMessageKey(a).localeCompare(supportMessageKey(b));
   });
 }
 
 /**
  * Subscribes to live support chat or ticket messages on `WS /ws/support/chats/{ticketId}`.
+ * Never opens a socket for a draft (`null` / empty id).
  * Closes cleanly and triggers `onClosed` when `chat_closed` arrives (or a closed snapshot lands).
  */
 export function subscribeSupportChat(
   ticketId: string,
   handlers: SupportChatSocketHandlers,
 ): () => void {
-  return subscribeAuthedSocket<SupportChatSocketEvent>(`/support/chats/${ticketId}`, {
+  const validId = normalizeNullableId(ticketId);
+  if (!validId) return () => {};
+  return subscribeAuthedSocket<SupportChatSocketEvent>(`/support/chats/${validId}`, {
     onEvent: (event) => {
       if (event.type === 'snapshot') {
         handlers.onSnapshot?.(mapSupportChat(event));
@@ -334,6 +364,34 @@ export const supportApi = {
         method: 'POST',
         url: '/support/chats',
         data: { order_id: orderId ?? null },
+      }),
+    ),
+
+  /** Materializes a draft chat by sending the first message (`POST /support/chats/messages`, §12.4). */
+  sendDraftMessage: async (input: {
+    body: string;
+    clientMessageId: string;
+    orderId?: string | null;
+  }): Promise<SupportChatSession> =>
+    mapSupportChat(
+      await request<RawSupportChat>({
+        method: 'POST',
+        url: '/support/chats/messages',
+        data: {
+          body: input.body.trim(),
+          client_message_id: input.clientMessageId,
+          ...(input.orderId ? { order_id: input.orderId } : {}),
+        },
+      }),
+    ),
+
+  /** Materializes a draft chat by tapping a greeting topic (`POST /support/chats/topics/{code}`, §12.4). */
+  selectDraftTopic: async (code: string, orderId?: string | null): Promise<SupportChatSession> =>
+    mapSupportChat(
+      await request<RawSupportChat>({
+        method: 'POST',
+        url: `/support/chats/topics/${encodeURIComponent(code)}`,
+        ...(orderId ? { data: { order_id: orderId } } : {}),
       }),
     ),
 

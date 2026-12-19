@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
@@ -54,6 +54,19 @@ import {
 type IdType = 'AADHAAR' | 'PAN';
 
 const DIGILOCKER_SESSION_KEY = 'draft:aadhaar.digilockerSessionId';
+const DIGILOCKER_POLL_INTERVAL_MS = 3_000;
+const DIGILOCKER_MAX_POLL_ATTEMPTS = 10;
+const DIGILOCKER_FINAL_STATUSES: ReadonlySet<string> = new Set([
+  'VERIFIED',
+  'MANUAL_REVIEW',
+  'FAILED',
+  'EXPIRED',
+]);
+
+function isDigilockerPendingStatus(status: string | null | undefined): boolean {
+  if (!status) return false;
+  return !DIGILOCKER_FINAL_STATUSES.has(status.toUpperCase());
+}
 
 /** Small line on a tab: what to upload, or where it stands. */
 function tabSub(state: ReturnType<typeof documentState>, todo: string) {
@@ -113,7 +126,13 @@ export function IdentityScreen() {
   );
   const [digilockerError, setDigilockerError] = useState<string>();
   const [showManualAadhaar, setShowManualAadhaar] = useState(() => Boolean(aadhaarFront.uri));
+  const [autoPollingDigilocker, setAutoPollingDigilocker] = useState(false);
   const checkingDigilockerRef = useRef(false);
+  const mountedRef = useRef(true);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollGenerationRef = useRef(0);
+  const pollAttemptRef = useRef(0);
+  const activePollSessionIdRef = useRef<string | null>(null);
 
   // Strict on-device OCR state for PAN & manual Aadhaar front photos (derived scanning state avoids cascading renders)
   const [panScanEntry, setPanScanEntry] = useState<{ uri: string; result: OcrScanResult } | null>(
@@ -185,19 +204,52 @@ export function IdentityScreen() {
     }
   };
 
-  const checkDigilockerSession = async (sessionId: string) => {
-    if (checkingDigilockerRef.current) return;
+  const stopDigilockerPolling = useCallback(() => {
+    pollGenerationRef.current += 1;
+    pollAttemptRef.current = 0;
+    activePollSessionIdRef.current = null;
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (mountedRef.current) {
+      setAutoPollingDigilocker(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      pollGenerationRef.current += 1;
+      activePollSessionIdRef.current = null;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const checkDigilockerSession = async (
+    sessionId: string,
+  ): Promise<'settled' | 'pending' | 'error' | 'busy'> => {
+    if (checkingDigilockerRef.current) return 'busy';
     checkingDigilockerRef.current = true;
-    setDigilockerError(undefined);
+    if (mountedRef.current) setDigilockerError(undefined);
     try {
       const result = await completeDigilocker.mutateAsync(sessionId);
+      if (!mountedRef.current) return 'settled';
       setDigilockerSession(result);
       if (result.status === 'VERIFIED' || result.status === 'MANUAL_REVIEW') {
         kvStorage.delete(DIGILOCKER_SESSION_KEY);
         setPendingSessionId(null);
-      } else if (result.status === 'FAILED' || result.status === 'EXPIRED') {
+        stopDigilockerPolling();
+        return 'settled';
+      }
+      if (result.status === 'FAILED' || result.status === 'EXPIRED') {
         kvStorage.delete(DIGILOCKER_SESSION_KEY);
         setPendingSessionId(null);
+        stopDigilockerPolling();
         setDigilockerError(
           result.failure_reason ||
             (result.status === 'EXPIRED'
@@ -205,12 +257,18 @@ export function IdentityScreen() {
               : 'DigiLocker verification could not be completed. Retry or upload your Aadhaar photo manually.'),
         );
         setShowManualAadhaar(true);
+        return 'settled';
       }
+      return isDigilockerPendingStatus(result.status) ? 'pending' : 'settled';
     } catch (err) {
+      if (!mountedRef.current) return 'error';
       const apiErr = err instanceof ApiError ? err : null;
       if (apiErr?.code === 'DIGILOCKER_SESSION_NOT_FOUND') {
         kvStorage.delete(DIGILOCKER_SESSION_KEY);
         setPendingSessionId(null);
+        stopDigilockerPolling();
+        setDigilockerError(getErrorMessage(err));
+        return 'settled';
       }
       setDigilockerError(getErrorMessage(err));
       if (
@@ -220,23 +278,76 @@ export function IdentityScreen() {
       ) {
         setShowManualAadhaar(true);
       }
+      return 'error';
     } finally {
       checkingDigilockerRef.current = false;
     }
   };
 
+  /**
+   * Checks a DigiLocker session immediately on return from the browser, and if it is still
+   * PENDING / INITIATED, retries every 3s (up to 10 attempts / ~30s) until it settles or unmounts.
+   */
+  const startDigilockerReturnPoll = (sessionId: string) => {
+    const runAttempt = (gen: number) => {
+      void checkDigilockerSession(sessionId).then((outcome) => {
+        if (!mountedRef.current || pollGenerationRef.current !== gen) return;
+        if (outcome === 'pending' && pollAttemptRef.current < DIGILOCKER_MAX_POLL_ATTEMPTS) {
+          pollAttemptRef.current += 1;
+          setAutoPollingDigilocker(true);
+          pollTimerRef.current = setTimeout(() => {
+            pollTimerRef.current = null;
+            if (!mountedRef.current || pollGenerationRef.current !== gen) return;
+            runAttempt(gen);
+          }, DIGILOCKER_POLL_INTERVAL_MS);
+          return;
+        }
+        activePollSessionIdRef.current = null;
+        setAutoPollingDigilocker(false);
+      });
+    };
+
+    if (activePollSessionIdRef.current === sessionId) {
+      pollAttemptRef.current = 0;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+        const currentGen = pollGenerationRef.current;
+        runAttempt(currentGen);
+      }
+      return;
+    }
+
+    stopDigilockerPolling();
+    const gen = pollGenerationRef.current;
+    activePollSessionIdRef.current = sessionId;
+    pollAttemptRef.current = 0;
+    runAttempt(gen);
+  };
+
+  const handleManualCheckDigilocker = (sessionId: string) => {
+    stopDigilockerPolling();
+    void checkDigilockerSession(sessionId);
+  };
+
   // On Android Chrome Custom Tabs, openBrowserAsync resolves immediately with { type: 'opened' }.
-  // Auto-check the DigiLocker session the moment the partner returns to the app.
+  // Auto-check (and short-poll if still pending) the moment the partner returns to the app.
   useEffect(() => {
-    if (!pendingSessionId) return;
+    if (!pendingSessionId) {
+      stopDigilockerPolling();
+      return;
+    }
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        void checkDigilockerSession(pendingSessionId);
+        startDigilockerReturnPoll(pendingSessionId);
       }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      stopDigilockerPolling();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingSessionId]);
+  }, [pendingSessionId, stopDigilockerPolling]);
 
   const handleStartDigilocker = async () => {
     if (startDigilocker.isPending || completeDigilocker.isPending) return;
@@ -245,6 +356,7 @@ export function IdentityScreen() {
       return;
     }
     KeyboardController.dismiss();
+    stopDigilockerPolling();
     setDigilockerError(undefined);
     try {
       const session = await startDigilocker.mutateAsync();
@@ -269,7 +381,7 @@ export function IdentityScreen() {
       await WebBrowser.openBrowserAsync(session.url);
       // On iOS SFSafariViewController, openBrowserAsync resolves when the browser closes.
       if (Platform.OS === 'ios') {
-        await checkDigilockerSession(session.session_id);
+        startDigilockerReturnPoll(session.session_id);
       }
     } catch (err) {
       const apiErr = err instanceof ApiError ? err : null;
@@ -552,19 +664,26 @@ export function IdentityScreen() {
                   />
 
                   {pendingSessionId ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      label={
-                        completeDigilocker.isPending
-                          ? 'Checking DigiLocker status…'
-                          : 'Finished in DigiLocker? Check status'
-                      }
-                      leftIcon={<Icon name="arrow.clockwise" size={15} />}
-                      loading={completeDigilocker.isPending}
-                      disabled={completeDigilocker.isPending}
-                      onPress={() => void checkDigilockerSession(pendingSessionId)}
-                    />
+                    <AppView className="gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        label={
+                          completeDigilocker.isPending
+                            ? 'Checking DigiLocker status…'
+                            : 'Finished in DigiLocker? Check status'
+                        }
+                        leftIcon={<Icon name="arrow.clockwise" size={15} />}
+                        loading={completeDigilocker.isPending}
+                        disabled={completeDigilocker.isPending}
+                        onPress={() => handleManualCheckDigilocker(pendingSessionId)}
+                      />
+                      {autoPollingDigilocker ? (
+                        <AppText className="text-center text-label-xs text-muted">
+                          Waiting for DigiLocker confirmation… checking automatically.
+                        </AppText>
+                      ) : null}
+                    </AppView>
                   ) : null}
                 </>
               )}

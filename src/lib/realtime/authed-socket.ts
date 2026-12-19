@@ -1,3 +1,5 @@
+import { AppState } from 'react-native';
+
 import { onTokenRefreshed, renewSession } from '@/lib/api/client';
 import { WS_URL } from '@/lib/api/config';
 import { getToken } from '@/lib/auth/utils';
@@ -34,6 +36,8 @@ export function subscribeAuthedSocket<E extends { type: string }>(
   let authRetried = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let appStateSub: { remove: () => void } | null = null;
+  let stopTokenListening: (() => void) | null = null;
 
   const setLive = (next: boolean) => {
     if (live === next) return;
@@ -44,6 +48,13 @@ export function subscribeAuthedSocket<E extends { type: string }>(
   const clearPing = () => {
     if (pingTimer) clearInterval(pingTimer);
     pingTimer = null;
+  };
+
+  const clearExternalListeners = () => {
+    stopTokenListening?.();
+    stopTokenListening = null;
+    appStateSub?.remove();
+    appStateSub = null;
   };
 
   const scheduleReconnect = () => {
@@ -96,6 +107,7 @@ export function subscribeAuthedSocket<E extends { type: string }>(
       authRetried = false;
       if (handlers.isFinal?.(event)) {
         stopped = true;
+        clearExternalListeners();
         clearPing();
         if (reconnectTimer) {
           clearTimeout(reconnectTimer);
@@ -134,18 +146,56 @@ export function subscribeAuthedSocket<E extends { type: string }>(
     };
   };
 
-  const stopListening = onTokenRefreshed(({ accessToken }) => {
+  stopTokenListening = onTokenRefreshed(({ accessToken }) => {
     const ws = socket;
     if (!stopped && ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'auth', token: accessToken }));
     }
   });
 
+  if (typeof AppState?.addEventListener === 'function') {
+    appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active' || stopped) return;
+      retries = 0;
+      authRetried = false;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        connect();
+        return;
+      }
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        try {
+          socket.send(JSON.stringify({ type: 'ping' }));
+        } catch {
+          const dead = socket;
+          socket = null;
+          clearPing();
+          setLive(false);
+          try {
+            dead.close();
+          } catch {}
+          connect();
+        }
+        return;
+      }
+      if (
+        !socket ||
+        socket.readyState === WebSocket.CLOSING ||
+        socket.readyState === WebSocket.CLOSED
+      ) {
+        socket = null;
+        clearPing();
+        connect();
+      }
+    });
+  }
+
   connect();
 
   return () => {
     stopped = true;
-    stopListening();
+    clearExternalListeners();
     if (reconnectTimer) clearTimeout(reconnectTimer);
     reconnectTimer = null;
     clearPing();

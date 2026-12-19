@@ -74,15 +74,33 @@ function sync(): void {
   state.pendingAutoExpand = false;
 
   const formattedOffers: BubbleOfferItem[] = activeOffers.map((offer) => {
+    const isWalletOnly = offer.paymentSplitMode === 'wallet';
+    const isSplit = offer.paymentSplitMode === 'split' && offer.walletPart > 0;
     const isCash = offer.paymentMode === 'cash';
     const paysByUpi = isCash && offer.chosenPaymentMethod === 'UPI';
-    const paymentModeLabel = paysByUpi ? 'UPI' : isCash ? 'Cash' : 'Paid online';
+    const totalFare = offer.totalFare > 0 ? offer.totalFare : offer.fare + offer.tipAmount;
+    const paymentModeLabel = isWalletOnly
+      ? 'RYNO Wallet'
+      : isSplit
+        ? paysByUpi
+          ? 'Wallet + UPI'
+          : 'Wallet + Cash'
+        : paysByUpi
+          ? 'UPI'
+          : isCash
+            ? 'Cash'
+            : 'Paid online';
+    const paymentSplitNote = isSplit
+      ? `Total ${formatRupees(totalFare)} · Paid from wallet ${formatRupees(offer.walletPart)} · Collect ${formatRupees(offer.cashToCollect)}`
+      : isWalletOnly
+        ? 'Paid via RYNO Wallet'
+        : undefined;
     return {
       id: offer.id,
       orderNumber: offer.orderNumber,
       vehicleName: offer.vehicle.name,
       // Single clean Total fare shown on all delivery offer surfaces.
-      earning: formatRupees(offer.fare + offer.tipAmount),
+      earning: formatRupees(totalFare),
       pickupAddress: areaLabel(offer.pickupAreaLabel, offer.pickup.label),
       dropAddress: areaLabel(offer.dropAreaLabel, offer.drop.label),
       pickupDistance:
@@ -92,6 +110,7 @@ function sync(): void {
       tripDistance: `${formatDistance(offer.tripDistanceKm)} · ${formatMinutes(offer.estimatedMinutes)}`,
       estimatedTime: formatMinutes(offer.estimatedMinutes),
       paymentModeLabel,
+      ...(paymentSplitNote ? { paymentSplitNote } : {}),
       deepLink: `${SCHEME}incoming-job?offerId=${offer.id}`,
       isPriority: offer.isPriority,
     };
@@ -103,13 +122,26 @@ function sync(): void {
       state.job.status === 'heading_to_pickup' || state.job.status === 'arrived_at_pickup'
         ? state.job.pickup
         : state.job.drop;
+    const jobTotalFare =
+      state.job.payment.totalFare > 0
+        ? state.job.payment.totalFare
+        : state.job.payment.hasFinalAmount
+          ? state.job.fare
+          : state.job.fare + state.job.tipTotal;
+    const jobSplitNote =
+      state.job.payment.paymentSplitMode === 'split' && state.job.payment.walletPart > 0
+        ? `Total ${formatRupees(jobTotalFare)} · Paid from wallet ${formatRupees(state.job.payment.walletPart)} · Collect ${formatRupees(state.job.payment.cashToCollect)}`
+        : state.job.payment.paymentSplitMode === 'wallet'
+          ? 'Paid via RYNO Wallet'
+          : undefined;
     formattedJob = {
       id: state.job.id,
       orderNumber: state.job.number,
       stageTitle: STAGE[state.job.status] ?? 'On a trip',
       targetAddress: placeName(target.label),
       customerName: state.job.sender.name,
-      earning: formatRupees(state.job.fare + state.job.tipTotal),
+      earning: formatRupees(jobTotalFare),
+      ...(jobSplitNote ? { paymentSplitNote: jobSplitNote } : {}),
       deepLink: `${SCHEME}active-delivery`,
     };
   }

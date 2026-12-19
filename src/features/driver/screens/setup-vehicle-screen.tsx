@@ -30,22 +30,25 @@ import {
   useLookupFleetVehicleRc,
   useLookupVehicleRc,
   useOnboardingStatus,
+  useWithdrawFleetRequest,
 } from '@/features/registration/use-registration';
 import { useRegistrationStore } from '@/features/registration/use-registration-store';
 import {
   useDriverProfile,
   useMyVehicles,
   useSubmitVehicleDocument,
+  useUpdatePartnerVehicle,
   useVehicleDocuments,
   useVehicleTypes,
   type VehicleDocumentInfo,
 } from '@/hooks/use-driver';
 import { useAddFleetVehicle, useFleetVehicles, useRequestFleetLink } from '@/hooks/use-fleet';
-import { ApiError, getErrorMessage } from '@/lib/api/api-error';
+import { ApiError, getErrorMessage, toApiError } from '@/lib/api/api-error';
 import type { DriverProfile, FuelType, VehicleTypeOption } from '@/lib/api/models';
 import {
   documentSentMessage,
   formatDateInput,
+  isConfirmedElectric,
   onboardingApi,
   toIsoDate,
   type BackendDocumentRecord,
@@ -61,11 +64,12 @@ import {
   scanDocumentPhoto,
   type OcrScanResult,
 } from '@/lib/document-ocr';
-import { normalizePhoneInput, vehicleName } from '@/lib/format';
+import { formatDayTime, normalizePhoneInput, vehicleName } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 import { useTranslation } from '@/lib/i18n';
 import { queryKeys } from '@/lib/queries/keys';
 
+import { EditVehicleDetailsSheet } from '../components/edit-vehicle-details-sheet';
 import { OtherVehiclePapers } from '../components/other-vehicle-papers';
 import { OtherVehiclesCard } from '../components/other-vehicles-card';
 import { PhotoUploadBox } from '../components/photo-upload-box';
@@ -172,6 +176,9 @@ function SetupVehicleForm({
   const addFleetVehicle = useAddFleetVehicle();
   const driverRcLookup = useLookupVehicleRc();
   const fleetRcLookup = useLookupFleetVehicleRc();
+  const withdrawFleetRequest = useWithdrawFleetRequest();
+  const updateVehicle = useUpdatePartnerVehicle();
+  const [editingDetails, setEditingDetails] = useState(false);
   const isFleetOwner = useFleetStore((s) => s.dashboardRole) === 'owner';
 
   // A driver's half-filled vehicle form is kept on the phone until saved (fleet owners adding
@@ -242,7 +249,11 @@ function SetupVehicleForm({
   const fuelType: FuelType | null = asksFuel
     ? ((fuelChoice || activeRcLookup?.fuel_type || null) as FuelType | null)
     : (saved?.fuelType ?? null);
-  const needsPuc = fuelType !== 'ELECTRIC';
+  // Backend §12.5: only RC-lookup or admin-confirmed ELECTRIC skips PUC; driver-typed ELECTRIC still requires PUC.
+  const confirmedElectric = asksFuel
+    ? rcLookupAccepted && activeRcLookup?.fuel_type === 'ELECTRIC'
+    : isConfirmedElectric(saved?.fuelType, saved?.unconfirmedDetails);
+  const needsPuc = !confirmedElectric;
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const rcCoveredByLookup = rcLookupAccepted;
@@ -468,7 +479,81 @@ function SetupVehicleForm({
     }
   };
 
-  const linkRequestCard = linkRequest ? (
+  const pendingMembership =
+    onboardingStatus?.fleetMembership?.status === 'REQUESTED'
+      ? onboardingStatus.fleetMembership
+      : null;
+
+  const handleWithdrawFleetRequest = () => {
+    if (withdrawFleetRequest.isPending) return;
+    const companyLabel = pendingMembership?.companyName || linkRequest?.to || 'the fleet owner';
+    Alert.alert(
+      'Withdraw join request?',
+      `Your pending request to join ${companyLabel} will be cancelled.`,
+      [
+        { text: 'Keep request', style: 'cancel' },
+        {
+          text: 'Withdraw',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await withdrawFleetRequest.mutateAsync();
+              useRegistrationStore.getState().setFleetLinkRequest(null);
+              Alert.alert('Request withdrawn', 'Your fleet join request has been withdrawn.');
+            } catch (err) {
+              const apiErr = toApiError(err);
+              if (apiErr.status === 404 || apiErr.code === 'LINK_REQUEST_NOT_FOUND') {
+                useRegistrationStore.getState().setFleetLinkRequest(null);
+                void queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+                return;
+              }
+              if (apiErr.status === 409 && apiErr.code === 'LINK_REQUEST_NOT_PENDING') {
+                const decided =
+                  typeof apiErr.details?.status === 'string' ? apiErr.details.status : null;
+                useRegistrationStore.getState().setFleetLinkRequest(null);
+                void queryClient.invalidateQueries({ queryKey: queryKeys.onboardingStatus });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                Alert.alert(
+                  'Request already decided',
+                  decided === 'APPROVED'
+                    ? 'Good news — the fleet owner already approved your request.'
+                    : decided === 'REJECTED'
+                      ? 'The fleet owner already declined this request.'
+                      : 'This join request is no longer pending. Your status has been refreshed.',
+                );
+                return;
+              }
+              Alert.alert('Could not withdraw request', getErrorMessage(err));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const linkRequestCard = pendingMembership ? (
+    <AppView className="gap-2 rounded-2xl border border-brand-border bg-surface p-4 shadow-card-subtle">
+      <AppView row className="items-center justify-between gap-2">
+        <AppText className="flex-1 text-label-sm font-bold text-foreground">
+          Join request sent to {pendingMembership.companyName}
+        </AppText>
+        <StatusTag label="Pending" tone="warning" />
+      </AppView>
+      <AppText className="text-paragraph-sm text-muted">
+        {pendingMembership.requestedAt
+          ? `Requested on ${formatDayTime(pendingMembership.requestedAt)}. The fleet owner approves it in their Ryno app, then assigns you a vehicle.`
+          : 'The fleet owner approves it in their Ryno app, then assigns you a vehicle.'}
+      </AppText>
+      <Button
+        variant="outline"
+        size="sm"
+        label={withdrawFleetRequest.isPending ? 'Withdrawing…' : 'Withdraw request'}
+        loading={withdrawFleetRequest.isPending}
+        disabled={withdrawFleetRequest.isPending}
+        onPress={handleWithdrawFleetRequest}
+      />
+    </AppView>
+  ) : linkRequest ? (
     <AppView className="gap-1 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
       <AppText className="text-label-sm font-bold text-foreground">
         Join request sent to {linkRequest.to}
@@ -476,14 +561,20 @@ function SetupVehicleForm({
       <AppText className="text-paragraph-sm text-muted">
         {`Sent ${formatSentDate(linkRequest.sentAt)}. The fleet owner approves it in their Ryno app, then assigns you a vehicle. If nothing happens, call them.`}
       </AppText>
-      <AppPressable
-        onPress={() => useRegistrationStore.getState().setFleetLinkRequest(null)}
-        accessibilityRole="button"
-        hitSlop={8}
-        className="mt-1 self-start"
-      >
-        <AppText className="text-label-sm font-bold text-muted underline">Hide</AppText>
-      </AppPressable>
+      <AppView row className="mt-1 items-center gap-4">
+        <AppPressable onPress={handleWithdrawFleetRequest} accessibilityRole="button" hitSlop={8}>
+          <AppText className="text-label-sm font-bold text-danger underline">
+            Withdraw request
+          </AppText>
+        </AppPressable>
+        <AppPressable
+          onPress={() => useRegistrationStore.getState().setFleetLinkRequest(null)}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <AppText className="text-label-sm font-bold text-muted underline">Hide</AppText>
+        </AppPressable>
+      </AppView>
     </AppView>
   ) : null;
 
@@ -757,9 +848,21 @@ function SetupVehicleForm({
       <AppKeyboardAwareScrollView contentContainerClassName="gap-5 px-5 pb-16 pt-3">
         {saved ? (
           <AppView className="gap-3 rounded-3xl border border-divider bg-surface p-4 shadow-card-subtle">
-            <AppText className="text-label-md font-extrabold text-foreground">
-              {saved.isFleet ? (saved.fleetName ?? 'Fleet vehicle') : 'Saved vehicle'}
-            </AppText>
+            <AppView row className="items-center justify-between gap-2">
+              <AppText className="text-label-md font-extrabold text-foreground">
+                {saved.isFleet ? (saved.fleetName ?? 'Fleet vehicle') : 'Saved vehicle'}
+              </AppText>
+              {!isFleetVehicle ? (
+                <AppPressable
+                  onPress={() => setEditingDetails(true)}
+                  className="flex-row items-center gap-1 rounded-xl bg-brand-soft px-2.5 py-1"
+                  accessibilityRole="button"
+                >
+                  <Icon name="pencil" size={13} tone="brand" />
+                  <AppText className="text-label-xs font-bold text-brand">Edit details</AppText>
+                </AppPressable>
+              ) : null}
+            </AppView>
             <AppView row className="items-center gap-3">
               <VehicleImage
                 imageUrl={null}
@@ -770,20 +873,33 @@ function SetupVehicleForm({
                 className="h-12 w-16"
               />
               <AppView className="flex-1">
-                <AppText className="text-label-md font-bold text-foreground">
-                  {saved.plateNumber}
-                </AppText>
+                <AppView row className="flex-wrap items-center gap-2">
+                  <AppText className="text-label-md font-bold text-foreground">
+                    {saved.plateNumber}
+                  </AppText>
+                  {saved.unconfirmedDetails.length > 0 ? (
+                    <StatusTag label="Unconfirmed" tone="warning" />
+                  ) : null}
+                </AppView>
                 <AppText className="text-label-xs text-muted">
                   {[
                     saved.vehicleTypeName,
                     saved.model !== saved.vehicleTypeName ? vehicleName(saved.model) : null,
                     saved.fuelType,
+                    saved.color,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
                 </AppText>
               </AppView>
             </AppView>
+            {saved.unconfirmedDetails.length > 0 ? (
+              <AppText className="text-paragraph-xs text-muted">
+                {saved.fuelType === 'ELECTRIC' && saved.unconfirmedDetails.includes('fuel_type')
+                  ? 'Fuel type is unconfirmed — a PUC certificate is still required until RTO or RYNO confirms Electric.'
+                  : 'Some entered vehicle details are awaiting RTO or RYNO confirmation.'}
+              </AppText>
+            ) : null}
             {enrichedPapers
               .filter((d) => d.type in DOC_LABEL)
               .map((d) => {
@@ -1257,9 +1373,11 @@ function SetupVehicleForm({
                   >
                     {missing.includes('fuel') && !fuelType
                       ? 'Choose what fuel the vehicle runs on.'
-                      : fuelType === 'ELECTRIC'
-                        ? 'Electric vehicles need no pollution certificate (PUC).'
-                        : 'As written on your RC.'}
+                      : fuelType === 'ELECTRIC' && confirmedElectric
+                        ? 'Electric vehicle confirmed by RTO — no pollution certificate (PUC) required.'
+                        : fuelType === 'ELECTRIC'
+                          ? 'Electric typed manually still requires a pollution certificate (PUC) until confirmed by RTO or RYNO.'
+                          : 'As written on your RC.'}
                   </AppText>
                 </AppView>
               ) : null}
@@ -1569,6 +1687,23 @@ function SetupVehicleForm({
         onAddDriver={handleAddDriver}
         onLater={finishAfterSave}
       />
+
+      {saved && !isFleetVehicle && editingDetails ? (
+        <EditVehicleDetailsSheet
+          visible
+          plateNumber={saved.plateNumber}
+          make={saved.makeName || null}
+          model={saved.modelName || null}
+          fuelType={saved.fuelType ?? null}
+          color={saved.color ?? null}
+          unconfirmedDetails={saved.unconfirmedDetails}
+          submitting={updateVehicle.isPending}
+          onSave={async (patch) => {
+            await updateVehicle.mutateAsync({ vehicleId: saved.id, patch });
+          }}
+          onClose={() => setEditingDetails(false)}
+        />
+      ) : null}
     </SetupScreenLayout>
   );
 }

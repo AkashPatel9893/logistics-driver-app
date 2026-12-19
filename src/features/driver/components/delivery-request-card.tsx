@@ -6,6 +6,8 @@ import type { JobOffer } from '@/lib/api/models';
 import { formatDistance, formatMinutes, formatRupees, placeName } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
 
+import { formatWalletSplitLine, paymentBadgeInfo } from '../payment-split';
+
 export interface DeliveryRequestCardProps {
   offer: JobOffer;
   onOpen?: (offer: JobOffer) => void;
@@ -73,12 +75,18 @@ export function DeliveryRequestCard({
   if (secondsLeft <= 0 && !accepting) return null;
 
   const isUrgent = secondsLeft <= 5;
-  const totalFare = offer.fare + offer.tipAmount;
+  const totalFare = offer.totalFare > 0 ? offer.totalFare : offer.fare + offer.tipAmount;
   const pickupArea = offerAreaLabel(offer.pickupAreaLabel, offer.pickup.label);
   const dropArea = offerAreaLabel(offer.dropAreaLabel, offer.drop.label);
-  const isCash = offer.paymentMode === 'cash';
-  const paysByUpi = isCash && offer.chosenPaymentMethod === 'UPI';
-  const paymentLabel = paysByUpi ? 'UPI' : isCash ? 'Cash' : 'Paid online';
+  const isSplit = offer.paymentSplitMode === 'split' && offer.walletPart > 0;
+  const badge = paymentBadgeInfo({
+    totalFare,
+    walletPart: offer.walletPart,
+    cashToCollect: offer.cashToCollect,
+    paymentSplitMode: offer.paymentSplitMode,
+    paymentMode: offer.paymentMode,
+    chosenMethod: offer.chosenPaymentMethod,
+  });
   const progressPct = Math.min(100, Math.max(0, (secondsLeft / windowSeconds) * 100));
 
   const cardBody = (
@@ -161,7 +169,7 @@ export function DeliveryRequestCard({
               .filter(Boolean)
               .join(' · ')}
           </AppText>
-          <StatusTag label={paymentLabel} tone={isCash ? 'warning' : 'success'} />
+          <StatusTag label={badge.label} tone={badge.tone} />
           {!onAccept && onOpen ? (
             <AppView row className="items-center gap-0.5">
               <AppText className="text-label-xs font-bold text-brand">View</AppText>
@@ -169,6 +177,14 @@ export function DeliveryRequestCard({
             </AppView>
           ) : null}
         </AppView>
+
+        {isSplit ? (
+          <AppView className="mt-2 rounded-xl bg-warning-soft px-2.5 py-1.5">
+            <AppText className="text-label-xs font-semibold text-warning">
+              {formatWalletSplitLine(totalFare, offer.walletPart, offer.cashToCollect)}
+            </AppText>
+          </AppView>
+        ) : null}
 
         {/* Direct queue actions when rendered inside IncomingJobScreen */}
         {onAccept && onDecline ? (

@@ -9,6 +9,8 @@ export interface BubbleOfferItem {
   tripDistance: string;
   estimatedTime: string;
   paymentModeLabel: string;
+  /** Optional wallet-split summary line (e.g. "Total ₹450 · Paid from wallet ₹300 · Collect ₹150"). */
+  paymentSplitNote?: string;
   deepLink: string;
   isPriority?: boolean;
 }
@@ -20,6 +22,7 @@ export interface BubbleActiveJobItem {
   targetAddress: string;
   customerName?: string;
   earning?: string;
+  paymentSplitNote?: string;
   deepLink: string;
 }
 

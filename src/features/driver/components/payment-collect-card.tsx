@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { AppPressable, AppText, AppView, Button, Icon } from '@/components/ui';
 import { useCollectCash } from '@/hooks/use-jobs';
-import { getErrorMessage } from '@/lib/api/api-error';
+import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import { jobsApi } from '@/lib/api/jobs';
 import type { DriverJob } from '@/lib/api/models';
 import { Alert } from '@/lib/app-alert';
@@ -30,19 +30,28 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
   const queryClient = useQueryClient();
   const collectCash = useCollectCash();
   const { payment } = job;
+  const collectAmount = payment.cashToCollect > 0 ? payment.cashToCollect : payment.amount;
   const upiFirst = payment.chosenMethod === 'UPI';
+  const customerPayingInApp = payment.pendingVia === 'app';
   // If a dynamic UPI QR was already opened before an app restart, reopen it automatically.
   const [showQr, setShowQr] = useState(() => payment.pendingVia === 'upi_qr');
   const [checkingStatus, setCheckingStatus] = useState(false);
 
   if (payment.status === 'collected') {
     const isOnline = payment.collectedVia === 'online' || payment.collectedVia === 'upi';
-    const paidAmount = payment.amount > 0 ? payment.amount : job.fare;
-    const methodText = isOnline
-      ? payment.methodLabel && payment.methodLabel.toUpperCase() !== 'NONE'
-        ? payment.methodLabel
-        : 'UPI'
-      : 'cash';
+    const isWalletOnly = payment.paymentSplitMode === 'wallet';
+    const paidAmount = isWalletOnly
+      ? payment.totalFare
+      : collectAmount > 0
+        ? collectAmount
+        : job.fare;
+    const methodText = isWalletOnly
+      ? 'RYNO Wallet'
+      : isOnline
+        ? payment.methodLabel && payment.methodLabel.toUpperCase() !== 'NONE'
+          ? payment.methodLabel
+          : 'UPI'
+        : 'cash';
     return (
       <AppView row className="items-center gap-2 rounded-2xl bg-success-soft p-3.5">
         <Icon name="checkmark.circle.fill" size={18} tone="success" />
@@ -52,6 +61,32 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
       </AppView>
     );
   }
+
+  /** Settles cleanly when backend responds `409 ALREADY_PAID` (customer already paid online or via wallet, §15.2). */
+  const settleAlreadyPaid = async () => {
+    setCheckingStatus(true);
+    try {
+      const fresh = await jobsApi.getJob(job.id);
+      queryClient.setQueryData(queryKeys.job(job.id), fresh);
+      queryClient.setQueryData(queryKeys.activeJob, null);
+      haptics.success();
+      onCollected?.({
+        ...fresh,
+        status: 'delivered',
+        payment: { ...fresh.payment, status: 'collected' },
+      });
+    } catch {
+      queryClient.setQueryData(queryKeys.activeJob, null);
+      haptics.success();
+      onCollected?.({
+        ...job,
+        status: 'delivered',
+        payment: { ...job.payment, status: 'collected', collectedVia: 'online' },
+      });
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
 
   const handleCheckStatus = async () => {
     if (checkingStatus) return;
@@ -78,7 +113,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
 
   const confirmCash = () =>
     Alert.alert(
-      t('trip.cashConfirmTitle', { amount: formatRupees(payment.amount) }),
+      t('trip.cashConfirmTitle', { amount: formatRupees(collectAmount) }),
       t('trip.cashConfirmBody'),
       [
         { text: 'Not yet', style: 'cancel' },
@@ -87,11 +122,45 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
           onPress: () =>
             collectCash.mutate(job, {
               onSuccess: onCollected,
-              onError: (error) => Alert.alert('Could not record payment', getErrorMessage(error)),
+              onError: (error) => {
+                const apiErr = toApiError(error);
+                if (apiErr.status === 409 && apiErr.code === 'ALREADY_PAID') {
+                  void settleAlreadyPaid();
+                  return;
+                }
+                if (apiErr.status === 503 && apiErr.code === 'PAYMENT_PROVIDER_UNAVAILABLE') {
+                  Alert.alert(
+                    'Payment service busy',
+                    apiErr.message ||
+                      'We could not verify the open QR with the payment provider right now. Try again or check payment status.',
+                    [
+                      { text: t('common.ok'), style: 'cancel' },
+                      {
+                        text: t('trip.checkPaymentStatus'),
+                        onPress: () => void handleCheckStatus(),
+                      },
+                    ],
+                  );
+                  return;
+                }
+                Alert.alert('Could not record payment', getErrorMessage(error));
+              },
             }),
         },
       ],
     );
+
+  const inAppPaymentBanner = customerPayingInApp ? (
+    <AppView
+      row
+      className="items-start gap-2.5 rounded-2xl border border-brand-border bg-brand-soft px-3.5 py-3"
+    >
+      <Icon name="info.circle" size={17} tone="brand" />
+      <AppText className="flex-1 text-label-xs font-semibold text-brand-strong">
+        {t('trip.customerPayingInApp')}
+      </AppText>
+    </AppView>
+  ) : null;
 
   const cashButton = (
     <Button
@@ -100,7 +169,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
       label={
         collectCash.isPending
           ? 'Saving…'
-          : `${t('trip.markCashCollected')} · ${formatRupees(payment.amount)}`
+          : `${t('trip.markCashCollected')} · ${formatRupees(collectAmount)}`
       }
       leftIcon={
         <Icon name="banknote" size={18} tone={upiFirst ? 'foreground' : 'brand-foreground'} />
@@ -114,6 +183,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
   if (!upiFirst) {
     return (
       <AppView className="gap-3">
+        {inAppPaymentBanner}
         {cashButton}
         {showQr ? (
           <PaymentQrPanel job={job} onSettled={onCollected} />
@@ -147,6 +217,7 @@ export function PaymentCollectCard({ job, onCollected }: PaymentCollectCardProps
 
   return (
     <AppView className="gap-3">
+      {inAppPaymentBanner}
       <PaymentQrPanel job={job} onSettled={onCollected} />
       <AppView row className="items-center gap-3 px-2">
         <AppView className="h-hairline flex-1 bg-divider" />

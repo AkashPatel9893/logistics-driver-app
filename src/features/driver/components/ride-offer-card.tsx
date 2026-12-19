@@ -9,6 +9,7 @@ import { formatDistance, formatMinutes, formatRupees } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
 
 import { PriorityBadge, TipBadge, offerAreaLabel } from './delivery-request-card';
+import { formatWalletSplitLine, paymentBadgeInfo } from '../payment-split';
 
 const RING_SIZE = 56;
 const RING_STROKE = 4;
@@ -147,11 +148,25 @@ export function RideOfferCard({
 
   if (secondsLeft <= 0 && !accepting) return null;
 
-  const totalFare = offer.fare + offer.tipAmount;
-  const collectAmount = offer.amountToCollect ?? totalFare;
+  const totalFare = offer.totalFare > 0 ? offer.totalFare : offer.fare + offer.tipAmount;
+  const collectAmount =
+    offer.paymentSplitMode === 'wallet'
+      ? 0
+      : offer.cashToCollect > 0 || offer.paymentSplitMode === 'split'
+        ? offer.cashToCollect
+        : (offer.amountToCollect ?? totalFare);
+  const isWalletOnly = offer.paymentSplitMode === 'wallet';
+  const isSplit = offer.paymentSplitMode === 'split' && offer.walletPart > 0;
   const isCash = offer.paymentMode === 'cash';
   const paysByUpi = isCash && offer.chosenPaymentMethod === 'UPI';
-  const paymentLabel = paysByUpi ? 'UPI' : isCash ? 'Cash' : 'Paid online';
+  const badge = paymentBadgeInfo({
+    totalFare,
+    walletPart: offer.walletPart,
+    cashToCollect: collectAmount,
+    paymentSplitMode: offer.paymentSplitMode,
+    paymentMode: offer.paymentMode,
+    chosenMethod: offer.chosenPaymentMethod,
+  });
   const pickupArea = offerAreaLabel(offer.pickupAreaLabel, offer.pickup.label);
   const dropArea = offerAreaLabel(offer.dropAreaLabel, offer.drop.label);
 
@@ -178,7 +193,7 @@ export function RideOfferCard({
           </AppText>
         </AppView>
         <AppView className="items-end gap-1.5">
-          <StatusTag label={paymentLabel} tone={isCash ? 'warning' : 'success'} />
+          <StatusTag label={badge.label} tone={badge.tone} />
           {offer.isPriority ? <PriorityBadge /> : null}
           {offer.tipAmount > 0 ? <TipBadge /> : null}
         </AppView>
@@ -213,10 +228,24 @@ export function RideOfferCard({
         </AppView>
       </AppView>
 
-      {/* The fare and the Cash tag already say "collect this at drop": the note only shows when it
-          adds something (collect at pickup, a different amount, or show the UPI QR). */}
-      {isCash &&
-      (offer.paymentTiming === 'on-pickup' || collectAmount !== totalFare || paysByUpi) ? (
+      {/* Wallet split, full-wallet, or special collection note */}
+      {isWalletOnly ? (
+        <AppView row className="mt-4 items-center gap-2 rounded-2xl bg-success-soft px-3 py-2.5">
+          <Icon name="wallet.pass.fill" size={15} tone="success" />
+          <AppText className="flex-1 text-paragraph-xs font-semibold text-success">
+            Paid via RYNO Wallet · nothing to collect
+          </AppText>
+        </AppView>
+      ) : isSplit ? (
+        <AppView row className="mt-4 items-center gap-2 rounded-2xl bg-warning-soft px-3 py-2.5">
+          <Icon name="wallet.pass.fill" size={15} tone="warning" />
+          <AppText className="flex-1 text-paragraph-xs font-semibold text-warning">
+            {formatWalletSplitLine(totalFare, offer.walletPart, collectAmount)}
+            {paysByUpi ? ' · show your UPI QR' : ''}
+          </AppText>
+        </AppView>
+      ) : isCash &&
+        (offer.paymentTiming === 'on-pickup' || collectAmount !== totalFare || paysByUpi) ? (
         <AppView row className="mt-4 items-center gap-2 rounded-2xl bg-warning-soft px-3 py-2.5">
           <Icon name="banknote" size={15} tone="warning" />
           <AppText className="flex-1 text-paragraph-xs font-semibold text-warning">

@@ -264,10 +264,11 @@ function TicketThread({ ticket }: { ticket: SupportTicket }) {
   return (
     <AppView className="mt-3 gap-2.5 border-t border-divider pt-3">
       {messages.isLoading ? <AppSpinner /> : null}
-      {messages.data?.map((m) => {
+      {messages.data?.map((m, index) => {
+        const msgKey = m.id ?? `msg-${index}`;
         if (m.senderType === 'SYSTEM') {
           return (
-            <AppView key={m.id} className="my-0.5 items-center">
+            <AppView key={msgKey} className="my-0.5 items-center">
               <AppView className="rounded-full bg-surface-muted px-3 py-1">
                 <AppText className="text-center text-label-xs font-medium text-muted">
                   {m.text}
@@ -281,7 +282,7 @@ function TicketThread({ ticket }: { ticket: SupportTicket }) {
         const isAgent = m.senderType === 'AGENT' || m.senderType === 'ADMIN';
 
         return (
-          <AppView key={m.id} className={cn('max-w-[85%]', m.mine ? 'self-end' : 'self-start')}>
+          <AppView key={msgKey} className={cn('max-w-[85%]', m.mine ? 'self-end' : 'self-start')}>
             {!m.mine ? (
               <AppView row className="mb-1 ml-1 items-center gap-1">
                 <Icon

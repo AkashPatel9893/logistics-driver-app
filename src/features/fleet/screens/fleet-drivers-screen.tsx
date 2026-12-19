@@ -27,7 +27,7 @@ import {
   useRemoveFleetDriver,
 } from '@/hooks/use-fleet';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { getErrorMessage } from '@/lib/api/api-error';
+import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import type { FleetMemberResponse, LinkRequestResponse } from '@/lib/api/fleet';
 import { goBack } from '@/lib/go-back';
 
@@ -78,6 +78,19 @@ export function FleetDriversScreen() {
     ]);
   };
 
+  const handleLinkDecisionError = (title: string, error: unknown) => {
+    const apiErr = toApiError(error);
+    if (apiErr.status === 409 && apiErr.code === 'LINK_REQUEST_NOT_PENDING') {
+      void reload();
+      Alert.alert(
+        'Request already updated',
+        'This join request is no longer pending — the driver may have withdrawn it or it was already decided. Your list has been refreshed.',
+      );
+      return;
+    }
+    Alert.alert(title, getErrorMessage(error));
+  };
+
   const handleApprove = (request: LinkRequestResponse) =>
     approve.mutate(request.request_id, {
       onSuccess: () =>
@@ -88,7 +101,7 @@ export function FleetDriversScreen() {
             onPress: () => startAssigning({ id: request.driver.id, name: request.driver.name }),
           },
         ]),
-      onError: (error) => Alert.alert('Could not approve', getErrorMessage(error)),
+      onError: (error) => handleLinkDecisionError('Could not approve', error),
     });
 
   const handleDecline = (request: LinkRequestResponse) =>
@@ -99,7 +112,7 @@ export function FleetDriversScreen() {
         style: 'destructive',
         onPress: () =>
           reject.mutate(request.request_id, {
-            onError: (error) => Alert.alert('Could not decline', getErrorMessage(error)),
+            onError: (error) => handleLinkDecisionError('Could not decline', error),
           }),
       },
     ]);

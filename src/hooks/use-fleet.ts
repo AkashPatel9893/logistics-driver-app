@@ -9,7 +9,7 @@ import {
   type FleetVehicleCreateRequest,
   type LinkRequestCreate,
 } from '@/lib/api/fleet';
-import { onboardingApi, type DocumentInput } from '@/lib/api/onboarding';
+import { onboardingApi, type DocumentInput, type VehicleDetailsPatch } from '@/lib/api/onboarding';
 import { queryKeys } from '@/lib/queries/keys';
 import { toCompanyDetails, toFleetVehicle } from '@/features/fleet/types';
 
@@ -124,6 +124,18 @@ export function useAddFleetVehicle() {
     onSuccess: async () => {
       invalidateFleetRoster(queryClient);
       await queryClient.refetchQueries({ queryKey: queryKeys.fleet.vehicles });
+    },
+  });
+}
+
+/** Updates fleet-owner editable vehicle fields (`PATCH /fleet/vehicles/{id}`, §12.5). */
+export function useUpdateFleetVehicle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ vehicleId, patch }: { vehicleId: string; patch: VehicleDetailsPatch }) =>
+      fleetApi.updateVehicle(vehicleId, patch),
+    onSuccess: () => {
+      invalidateFleetRoster(queryClient);
     },
   });
 }

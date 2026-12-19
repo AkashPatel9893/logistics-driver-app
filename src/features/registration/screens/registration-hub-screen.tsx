@@ -16,6 +16,7 @@ import {
   FocusAwareStatusBar,
   Icon,
   SectionLabel,
+  StatusTag,
   type IconName,
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
@@ -27,8 +28,9 @@ import {
 import { useFleetCompany } from '@/hooks/use-fleet';
 import { SetupScreenLayout } from '@/features/driver/components/setup-screen-layout';
 import { useSubmitOnboarding, useVehicleTypes } from '@/hooks/use-driver';
-import { ApiError, getErrorMessage } from '@/lib/api/api-error';
+import { ApiError, getErrorMessage, toApiError } from '@/lib/api/api-error';
 import { eligibilityMessages } from '@/lib/api/eligibility-reason';
+import { formatDayTime } from '@/lib/format';
 
 import { StepRow } from '../components';
 import {
@@ -43,6 +45,7 @@ import {
   useFleetAssignedVehicle,
   useOnboardingStatus,
   usePartnerEligibility,
+  useWithdrawFleetRequest,
 } from '../use-registration';
 import { usePermissionStatus } from '../use-permission-status';
 import { useRegistrationStore } from '../use-registration-store';
@@ -81,6 +84,7 @@ export function RegistrationHubScreen() {
   const pickedTypeId = useRegistrationStore((s) => s.vehicleTypeId);
   const fleetDriver = useRegistrationStore((s) => s.fleetDriver);
   const submit = useSubmitOnboarding();
+  const withdrawFleetRequest = useWithdrawFleetRequest();
   const permissionStatus = usePermissionStatus();
   // A fleet owner who switched to Rider lands here (their own driver application isn't approved):
   // give them a way back to the fleet dashboard instead of trapping them in driver onboarding.
@@ -260,6 +264,59 @@ export function RegistrationHubScreen() {
       },
     ]);
 
+  const pendingFleetMembership =
+    statusQuery.data?.fleetMembership?.status === 'REQUESTED'
+      ? statusQuery.data.fleetMembership
+      : null;
+
+  const handleWithdrawFleetRequest = () => {
+    if (!pendingFleetMembership || withdrawFleetRequest.isPending) return;
+    Alert.alert(
+      'Withdraw join request?',
+      `Your request to join ${pendingFleetMembership.companyName} will be cancelled.`,
+      [
+        { text: 'Keep request', style: 'cancel' },
+        {
+          text: 'Withdraw',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await withdrawFleetRequest.mutateAsync();
+              useRegistrationStore.getState().setFleetLinkRequest(null);
+              Alert.alert(
+                'Request withdrawn',
+                'You can send another request or add your own vehicle.',
+              );
+            } catch (err) {
+              const apiErr = toApiError(err);
+              if (apiErr.status === 404 || apiErr.code === 'LINK_REQUEST_NOT_FOUND') {
+                useRegistrationStore.getState().setFleetLinkRequest(null);
+                await statusQuery.refetch();
+                return;
+              }
+              if (apiErr.status === 409 && apiErr.code === 'LINK_REQUEST_NOT_PENDING') {
+                const decided =
+                  typeof apiErr.details?.status === 'string' ? apiErr.details.status : null;
+                useRegistrationStore.getState().setFleetLinkRequest(null);
+                await statusQuery.refetch();
+                Alert.alert(
+                  'Request already decided',
+                  decided === 'APPROVED'
+                    ? 'Good news — the fleet owner already approved your request.'
+                    : decided === 'REJECTED'
+                      ? 'The fleet owner already declined this request.'
+                      : 'This join request is no longer pending. Your status has been refreshed.',
+                );
+                return;
+              }
+              Alert.alert('Could not withdraw request', getErrorMessage(err));
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const helpButton = (
     <ActionPill
       label="Help"
@@ -333,6 +390,36 @@ export function RegistrationHubScreen() {
             </AppView>
           ) : null}
         </AppView>
+
+        {pendingFleetMembership ? (
+          <AppView className="gap-2.5 rounded-3xl border border-brand-border bg-surface p-4 shadow-card-subtle">
+            <AppView row className="items-center justify-between gap-2">
+              <AppView row className="min-w-0 flex-1 items-center gap-2">
+                <Icon name="building.2" size={18} tone="brand" />
+                <AppText
+                  className="flex-1 text-label-sm font-extrabold text-foreground"
+                  numberOfLines={1}
+                >
+                  {pendingFleetMembership.companyName}
+                </AppText>
+              </AppView>
+              <StatusTag label="Pending approval" tone="warning" />
+            </AppView>
+            <AppText className="text-paragraph-xs text-muted">
+              {pendingFleetMembership.requestedAt
+                ? `Requested on ${formatDayTime(pendingFleetMembership.requestedAt)}. Waiting for the fleet owner to approve.`
+                : 'Waiting for the fleet owner to approve your join request.'}
+            </AppText>
+            <Button
+              variant="outline"
+              size="sm"
+              label={withdrawFleetRequest.isPending ? 'Withdrawing…' : 'Withdraw request'}
+              loading={withdrawFleetRequest.isPending}
+              disabled={withdrawFleetRequest.isPending}
+              onPress={handleWithdrawFleetRequest}
+            />
+          </AppView>
+        ) : null}
 
         {warningMessages.length > 0 ? (
           <AppView className="gap-2 rounded-2xl border border-warning/30 bg-warning-soft p-4">

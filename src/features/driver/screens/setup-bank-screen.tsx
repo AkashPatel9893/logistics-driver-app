@@ -19,6 +19,7 @@ import { goToNextStep } from '@/features/registration/next-step';
 import { useDriverProfile, useSaveBank } from '@/hooks/use-driver';
 import { getErrorMessage } from '@/lib/api/api-error';
 import type { DriverProfile } from '@/lib/api/models';
+import { rejectionMessage } from '@/lib/api/rejection-reason';
 import { Alert } from '@/lib/app-alert';
 
 import { SetupScreenLayout } from '../components/setup-screen-layout';
@@ -108,8 +109,10 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
           const last4 = updated.bank?.accountLast4 ?? '';
           // Saved but refused by the bank check: stay here so it can be corrected.
           if (updated.bank?.status === 'rejected') {
+            const reason = rejectionMessage(updated.bank.rejectionReason);
             setError(
-              `The account ending ${last4} could not be verified. Check the account number and IFSC code, then submit again.`,
+              reason ??
+                `The account ending ${last4} could not be verified. Check the account number and IFSC code, then submit again.`,
             );
             return;
           }
@@ -150,8 +153,8 @@ function SetupBankForm({ profile }: { profile: DriverProfile }) {
               >
                 <Icon name="exclamationmark.circle.fill" size={16} tone="danger" />
                 <AppText className="flex-1 text-paragraph-xs text-danger">
-                  This bank account could not be verified. Check the account number and IFSC code,
-                  then submit again below.
+                  {rejectionMessage(current.rejectionReason) ??
+                    'This bank account could not be verified. Check the account number and IFSC code, then submit again below.'}
                 </AppText>
               </AppView>
             ) : null}

@@ -98,6 +98,8 @@ export const en = {
     'Confirm once you have the full amount in cash or in your own UPI account (not RYNO UPI).',
   'trip.cashHint': 'Collect in cash or to your own UPI (not RYNO UPI) before you confirm.',
   'trip.upiQrHint': 'Customer chose RYNO UPI: the QR is below.',
+  'trip.customerPayingInApp':
+    'Customer is paying in their app — you can wait, show QR, or collect cash.',
   'trip.checkPaymentStatus': 'Check payment status',
   'trip.waitingForPayment': 'Waiting for customer UPI payment…',
   'trip.paymentReceived': 'Payment received',
@@ -185,6 +187,7 @@ export const en = {
   'support.liveChatSubtitle': 'Instant help for trips, payouts, documents & account issues.',
   'support.startLiveChat': 'Start live chat',
   'support.myTickets': 'My support tickets',
+  'support.myIncidents': 'My incident reports',
   'support.typeMessage': 'Type a message…',
   'support.chatClosed': 'This conversation is closed.',
   'support.reopenTicket': 'Reopen ticket',

@@ -1,11 +1,15 @@
-import { useMapOverlayInset } from '@/components/layout';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useMapOverlayInset } from '@/components/layout';
+
 import {
   AppPressable,
+  AppScrollView,
+  AppSheetModal,
   AppSpinner,
   AppText,
   AppView,
@@ -14,32 +18,45 @@ import {
   FocusAwareStatusBar,
   Icon,
   LiquidGlassBackButton,
+  RadioIndicator,
+  TextField,
 } from '@/components/ui';
-import { OptionSheet } from '@/components/ui/option-sheet';
 import { useAppRules } from '@/hooks/use-content';
-import { useActiveJob, useArriveAtDrop, useArriveAtPickup, useCancelJob } from '@/hooks/use-jobs';
+import {
+  useActiveJob,
+  useArriveAtDrop,
+  useArriveAtPickup,
+  useCancelJob,
+  useCancelReasons,
+  useClearFinishedJob,
+} from '@/hooks/use-jobs';
 import { useSos } from '@/hooks/use-support';
 import { getErrorMessage } from '@/lib/api/api-error';
-import type { DriverJob } from '@/lib/api/models';
+import { jobsApi } from '@/lib/api/jobs';
+import type { CancelReasonOption, DriverJob } from '@/lib/api/models';
 import type { Incident } from '@/lib/api/safety';
 import { Alert } from '@/lib/app-alert';
+import { cn } from '@/lib/cn';
 import { formatDistance, formatRupees } from '@/lib/format';
 import { distanceKm } from '@/lib/geo';
 import { haptics } from '@/lib/haptics';
 import { useTranslation } from '@/lib/i18n';
 import { openGoogleMapsDirections } from '@/lib/navigation-apps';
+import { queryKeys } from '@/lib/queries/keys';
 import { useLocationStore } from '@/stores/location-store';
 
 import { ReportProblemSheet } from '../components/report-problem-sheet';
 import { RouteMap } from '../components/route-map';
 import { useLiveChatUnread } from '../hooks/use-live-chat-unread';
 import { currentStop, hasPaidWaiting } from '../job-stage';
+import { formatWalletSplitLine } from '../payment-split';
 
-const CANCEL_REASONS = [
-  'Customer not reachable',
-  'Parcel not ready',
-  'Parcel too large for my vehicle',
-  'Vehicle breakdown',
+const FALLBACK_CANCEL_REASONS: CancelReasonOption[] = [
+  { code: 'CUSTOMER_NOT_REACHABLE', label: 'Customer not reachable', party: 'CUSTOMER' },
+  { code: 'GOODS_NOT_READY', label: 'Parcel not ready', party: 'CUSTOMER' },
+  { code: 'VEHICLE_TOO_SMALL', label: 'Parcel too large for my vehicle', party: 'CUSTOMER' },
+  { code: 'VEHICLE_BREAKDOWN', label: 'Vehicle breakdown', party: 'DRIVER' },
+  { code: 'OTHER', label: 'Other', party: 'OTHER' },
 ];
 
 function useLeg(job: DriverJob) {
@@ -110,8 +127,16 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
   const cancelJob = useCancelJob();
   const sos = useSos();
   const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [selectedCancelCode, setSelectedCancelCode] = useState<string | null>(null);
+  const [otherCancelReason, setOtherCancelReason] = useState('');
+  const [cancelFormError, setCancelFormError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [activeSos, setActiveSos] = useState<Incident | null>(null);
+  const cancelReasonsQuery = useCancelReasons(cancelSheetOpen);
+  const cancelReasons =
+    cancelReasonsQuery.data && cancelReasonsQuery.data.length > 0
+      ? cancelReasonsQuery.data
+      : FALLBACK_CANCEL_REASONS;
 
   const isPickup = leg.stop === 'pickup';
   const contact = isPickup ? job.sender : (job.drop.contact ?? job.sender);
@@ -215,7 +240,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
     isPickup &&
     (job.status === 'heading_to_pickup' || job.status === 'arrived_at_pickup');
 
-  const cancelWithReason = async (reason: string) => {
+  const handleConfirmCancel = async () => {
     if (!canCancel) {
       Alert.alert(
         'Cannot cancel order',
@@ -223,8 +248,24 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
       );
       return;
     }
+    if (!selectedCancelCode) {
+      setCancelFormError('Choose a reason to cancel this trip.');
+      return;
+    }
+    const isOther = selectedCancelCode.toUpperCase() === 'OTHER';
+    const trimmedOther = otherCancelReason.trim();
+    if (isOther && (trimmedOther.length < 3 || trimmedOther.length > 500)) {
+      setCancelFormError('Please describe the reason in 3 to 500 characters.');
+      return;
+    }
+    setCancelFormError(null);
     try {
-      await cancelJob.mutateAsync({ id: job.id, reason });
+      await cancelJob.mutateAsync({
+        id: job.id,
+        reasonCode: selectedCancelCode,
+        ...(isOther ? { reason: trimmedOther } : {}),
+      });
+      setCancelSheetOpen(false);
       router.replace('/home');
     } catch (error) {
       Alert.alert('Could not cancel', getErrorMessage(error));
@@ -248,6 +289,9 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
   const payment = job.payment;
   const cleanMethod = normalizeMethodLabel(payment.methodLabel);
   const collectedOnline = payment.collectedVia === 'online' || payment.collectedVia === 'upi';
+  const isWalletOnly = payment.paymentSplitMode === 'wallet';
+  const isSplit = payment.paymentSplitMode === 'split' && payment.walletPart > 0;
+  const collectAmount = payment.cashToCollect > 0 ? payment.cashToCollect : payment.amount;
   const showCollectAmount =
     payment.mode === 'cash' &&
     payment.status !== 'collected' &&
@@ -255,10 +299,16 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
     ((isPickup && payment.timing === 'on-pickup') ||
       (!isPickup && payment.timing === 'on-delivery'));
   // Once finalized (`hasFinalAmount`), `job.fare` already includes `job.tipTotal`.
-  const totalFare = payment.hasFinalAmount ? job.fare : job.fare + job.tipTotal;
+  const totalFare =
+    payment.totalFare > 0
+      ? payment.totalFare
+      : payment.hasFinalAmount
+        ? job.fare
+        : job.fare + job.tipTotal;
 
-  const paymentNote =
-    payment.mode === 'prepaid'
+  const paymentNote = isWalletOnly
+    ? 'Paid via RYNO Wallet · nothing to collect'
+    : payment.mode === 'prepaid'
       ? cleanMethod
         ? `Paid online · ${cleanMethod}`
         : 'Prepaid · Online'
@@ -266,9 +316,13 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
         ? `Collected via ${collectedOnline ? cleanMethod || 'UPI' : 'cash'}`
         : isMiddleDrop
           ? 'No payment at this stop · collect at the final drop'
-          : `Collect ${payment.chosenMethod === 'UPI' ? 'by UPI' : 'cash'} ${
-              payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'
-            }${!payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''}`;
+          : isSplit
+            ? `${formatWalletSplitLine(totalFare, payment.walletPart, collectAmount)}${
+                !payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''
+              }`
+            : `Collect ${payment.chosenMethod === 'UPI' ? 'by UPI' : 'cash'} ${
+                payment.timing === 'on-pickup' ? 'at pickup' : 'at drop'
+              }${!payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''}`;
 
   const stopStepTitle = isPickup
     ? 'Pickup address'
@@ -465,7 +519,7 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
               style={{ fontVariant: ['tabular-nums'] }}
               className="text-label-md font-extrabold text-foreground"
             >
-              {showCollectAmount ? formatRupees(payment.amount) : formatRupees(totalFare)}
+              {showCollectAmount ? formatRupees(collectAmount) : formatRupees(totalFare)}
             </AppText>
           )}
         </AppView>
@@ -504,44 +558,201 @@ function ActiveDelivery({ job }: { job: DriverJob }) {
         />
       ) : null}
 
-      <OptionSheet
-        isPresented={cancelSheetOpen}
+      <AppSheetModal
+        visible={cancelSheetOpen}
+        onClose={() => {
+          if (!cancelJob.isPending) {
+            setCancelSheetOpen(false);
+            setCancelFormError(null);
+          }
+        }}
         title="Cancel this trip?"
-        message="Choose a reason. Frequent cancellations lower your priority."
-        options={CANCEL_REASONS}
-        cancelLabel="Keep trip"
-        destructive
-        onSelect={cancelWithReason}
-        onDismiss={() => setCancelSheetOpen(false)}
-      />
+        subtitle="Choose a reason. Frequent cancellations lower your priority."
+        keyboardAware
+        className="max-h-[85%]"
+      >
+        <AppScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerClassName="gap-2.5 pb-2"
+        >
+          {cancelReasonsQuery.isLoading ? (
+            <AppView className="items-center py-4">
+              <AppSpinner size="small" />
+            </AppView>
+          ) : (
+            cancelReasons.map((option) => {
+              const selected = selectedCancelCode === option.code;
+              return (
+                <AppPressable
+                  key={option.code}
+                  onPress={() => {
+                    setSelectedCancelCode(option.code);
+                    setCancelFormError(null);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  className={cn(
+                    'flex-row items-center justify-between gap-3 rounded-2xl border px-3.5 py-3',
+                    selected ? 'border-brand bg-brand-soft' : 'border-divider bg-surface-muted',
+                  )}
+                >
+                  <AppText
+                    className={cn(
+                      'flex-1 text-label-sm',
+                      selected ? 'font-bold text-brand-strong' : 'font-medium text-foreground',
+                    )}
+                  >
+                    {option.label}
+                  </AppText>
+                  <RadioIndicator selected={selected} />
+                </AppPressable>
+              );
+            })
+          )}
+
+          {selectedCancelCode?.toUpperCase() === 'OTHER' ? (
+            <AppView className="mt-1">
+              <TextField
+                variant="outlined"
+                label="Tell us why"
+                required
+                placeholder="Briefly explain why you need to cancel (3–500 chars)"
+                value={otherCancelReason}
+                onChangeText={(text) => {
+                  setOtherCancelReason(text.slice(0, 500));
+                  setCancelFormError(null);
+                }}
+                multiline
+                maxLength={500}
+                textAlignVertical="top"
+                inputClassName="min-h-20 text-paragraph-sm"
+              />
+            </AppView>
+          ) : null}
+
+          {cancelFormError ? (
+            <AppText className="text-label-xs font-medium text-danger">{cancelFormError}</AppText>
+          ) : null}
+
+          <AppView className="mt-2 gap-2.5">
+            <Button
+              variant="destructive"
+              size="lg"
+              label={cancelJob.isPending ? 'Cancelling…' : 'Cancel trip'}
+              loading={cancelJob.isPending}
+              disabled={cancelJob.isPending || !selectedCancelCode}
+              onPress={() => void handleConfirmCancel()}
+            />
+            <Button
+              variant="outline"
+              label="Keep trip"
+              disabled={cancelJob.isPending}
+              onPress={() => {
+                setCancelSheetOpen(false);
+                setCancelFormError(null);
+              }}
+            />
+          </AppView>
+        </AppScrollView>
+      </AppSheetModal>
     </AppView>
   );
 }
 
 export function ActiveDeliveryScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: job, isLoading } = useActiveJob();
+  const clearFinishedJob = useClearFinishedJob();
+  const clearFinishedJobRef = useRef(clearFinishedJob);
   useLiveChatUnread(job?.id ?? null);
-  // The trip was open on this screen and is gone: the customer (or Ryno) cancelled it. Say so
-  // instead of a bare "No trip in progress".
-  const [hadJob, setHadJob] = useState(false);
-  if (job && !hadJob) setHadJob(true);
-  const wasCancelled = !job && hadJob;
+
+  // Track the last active job ID so when `/partner/jobs/active` returns `null`, we fetch the
+  // authoritative job outcome via `GET /partner/jobs/{id}` instead of assuming cancellation
+  // (UPI QR / online payment settlement also clears `/active` as soon as the order becomes DELIVERED).
+  const lastJobIdRef = useRef<string | null>(null);
+  const [lastJobId, setLastJobId] = useState<string | null>(null);
+  const [resolvedJob, setResolvedJob] = useState<DriverJob | null>(null);
+  const [checkFailedForId, setCheckFailedForId] = useState<string | null>(null);
+  const redirectedIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    clearFinishedJobRef.current = clearFinishedJob;
+  }, [clearFinishedJob]);
+
+  if (job?.id && lastJobId !== job.id) {
+    setLastJobId(job.id);
+    setResolvedJob(null);
+    setCheckFailedForId(null);
+  }
+
+  useEffect(() => {
+    if (!job?.id) return;
+    lastJobIdRef.current = job.id;
+    redirectedIdRef.current = null;
+  }, [job?.id]);
+
+  const clearedJobId = !job ? lastJobId : null;
+  const resolvedForCleared = clearedJobId && resolvedJob?.id === clearedJobId ? resolvedJob : null;
+  const isCheckingClearedJob =
+    Boolean(clearedJobId) && !resolvedForCleared && checkFailedForId !== clearedJobId;
+
+  useEffect(() => {
+    const id = clearedJobId ?? lastJobIdRef.current;
+    if (!clearedJobId || !id) return;
+    let active = true;
+    const controller = new AbortController();
+    void jobsApi
+      .getJob(id, controller.signal)
+      .then((fresh) => {
+        if (!active) return;
+        queryClient.setQueryData(queryKeys.job(id), fresh);
+        if (fresh.status === 'delivered' || fresh.payment.status === 'collected') {
+          if (redirectedIdRef.current !== id) {
+            redirectedIdRef.current = id;
+            clearFinishedJobRef.current(id);
+            router.replace({ pathname: '/trip-complete', params: { id } });
+          }
+          return;
+        }
+        setResolvedJob(fresh);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCheckFailedForId(id);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [clearedJobId, queryClient, router]);
 
   if (!job) {
+    const isDeliveryFailed = resolvedForCleared?.tripStatus?.toUpperCase() === 'FAILED';
+    const isCancelled = resolvedForCleared?.status === 'cancelled' && !isDeliveryFailed;
+    const emptyTitle = isDeliveryFailed
+      ? 'Delivery failed'
+      : isCancelled
+        ? 'Trip cancelled'
+        : 'No trip in progress';
+    const emptyDescription = isDeliveryFailed
+      ? 'This delivery could not be completed. You stay online for new requests.'
+      : isCancelled
+        ? resolvedForCleared.pickedUpAt
+          ? 'This trip was cancelled after pickup. You stay online for new requests.'
+          : 'This trip was cancelled before pickup. You stay online for new requests.'
+        : undefined;
+
     return (
       <AppView className="flex-1 items-center justify-center bg-background p-6">
-        {isLoading ? (
+        {isLoading || isCheckingClearedJob ? (
           <AppSpinner size="large" />
         ) : (
           <EmptyState
             icon="box.truck"
-            title={wasCancelled ? 'Trip cancelled' : 'No trip in progress'}
-            description={
-              wasCancelled
-                ? 'This trip was cancelled before pickup. You stay online for new requests.'
-                : undefined
-            }
+            title={emptyTitle}
+            description={emptyDescription}
             actionLabel="Go to home"
             onAction={() => router.replace('/home')}
           />

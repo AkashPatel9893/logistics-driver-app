@@ -33,11 +33,46 @@ function paymentSummary(
   isFleetSettlement: boolean,
 ): { title: string; detail: string; icon: IconName } {
   const { payment } = job;
-  const totalFare = payment.hasFinalAmount ? job.fare : job.fare + job.tipTotal;
-  const paidAmount = payment.amount > 0 ? payment.amount : totalFare;
+  const totalFare =
+    payment.totalFare > 0
+      ? payment.totalFare
+      : payment.hasFinalAmount
+        ? job.fare
+        : job.fare + job.tipTotal;
+  const walletPart = payment.walletPart;
+  const cashPart = payment.cashToCollect > 0 ? payment.cashToCollect : payment.amount;
+  const isWalletOnly = payment.paymentSplitMode === 'wallet' || (walletPart > 0 && cashPart === 0);
+  const isSplit = payment.paymentSplitMode === 'split' && walletPart > 0;
+  const paidAmount = isSplit ? cashPart : payment.amount > 0 ? payment.amount : totalFare;
   const amount = formatRupees(paidAmount);
   const method = cleanMethodLabel(payment.methodLabel);
   const collectedOnline = payment.collectedVia === 'online' || payment.collectedVia === 'upi';
+
+  if (isWalletOnly) {
+    return {
+      title: `${formatRupees(totalFare)} paid via RYNO Wallet`,
+      detail: 'Paid from customer wallet · nothing to collect',
+      icon: 'wallet.pass.fill',
+    };
+  }
+  if (isSplit) {
+    const splitPrefix = `Total ${formatRupees(totalFare)} · Paid from wallet ${formatRupees(walletPart)}`;
+    if (collectedOnline) {
+      const isUpi = payment.collectedVia === 'upi' || method.toUpperCase() === 'UPI';
+      return {
+        title: isUpi ? `${amount} received by UPI` : `${amount} paid online`,
+        detail: `${splitPrefix} · nothing to hand over`,
+        icon: isUpi ? 'qrcode' : 'creditcard',
+      };
+    }
+    return {
+      title: `${amount} collected in cash`,
+      detail: isFleetSettlement
+        ? `${splitPrefix} · cash settled via fleet wallet`
+        : `${splitPrefix} · cash settled in your wallet`,
+      icon: 'banknote',
+    };
+  }
 
   if (collectedOnline) {
     const isUpi = payment.collectedVia === 'upi' || method.toUpperCase() === 'UPI';
@@ -104,7 +139,11 @@ export function TripCompleteScreen() {
     Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
       ? (endMs - startMs) / 60_000
       : null;
-  const middleStops = (job.stops ?? []).filter((stop) => stop.stopType === 'WAYPOINT');
+  // Include intermediate DROP stops as well as WAYPOINT stops (excluding the final drop shown below).
+  const deliveryStops = (job.stops ?? []).filter(
+    (stop) => stop.stopType === 'WAYPOINT' || stop.stopType === 'DROP',
+  );
+  const middleStops = deliveryStops.slice(0, -1);
   const routeRows = [
     { key: 'pickup', label: 'Pickup', tone: 'bg-pickup', place: job.pickup.label },
     ...middleStops.map((stop, index) => ({

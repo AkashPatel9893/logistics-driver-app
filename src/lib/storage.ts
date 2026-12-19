@@ -361,4 +361,5 @@ export const STORAGE_KEYS = {
   USER: 'auth_user',
   DASHBOARD_ROLE: 'dashboard_role',
   OFFER_SOUND_ENABLED: 'offer_sound_enabled',
+  PENDING_WALLET_TOPUP_PREFIX: 'pending_wallet_topup:',
 } as const;

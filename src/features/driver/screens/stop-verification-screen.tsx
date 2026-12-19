@@ -1,6 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,19 +31,21 @@ import {
   useVerifyDrop,
   useVerifyPickup,
 } from '@/hooks/use-jobs';
-import { getErrorMessage } from '@/lib/api/api-error';
+import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import { getPersistedTripId } from '@/lib/api/jobs';
 import type { DriverJob } from '@/lib/api/models';
 import { Alert } from '@/lib/app-alert';
 import { formatRupees } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
 import { useTranslation } from '@/lib/i18n';
+import { queryKeys } from '@/lib/queries/keys';
 import { useLocationStore } from '@/stores/location-store';
 
 import { PaymentCollectCard } from '../components/payment-collect-card';
 import { PhotoUploadBox } from '../components/photo-upload-box';
 import { WaitingBar } from '../components/waiting-bar';
 import { hasPaidWaiting } from '../job-stage';
+import { formatWalletSplitLine } from '../payment-split';
 import { usePhotoUpload } from '../hooks/use-photo-upload';
 
 type Stop = 'pickup' | 'drop';
@@ -83,11 +86,10 @@ const COPY: Record<
   },
 };
 
-/** Whether the driver collects this job's fare at the given stop. */
+/** Whether the driver is expected to collect cash/UPI at the given stop (hint before verify-code). */
 function isPaymentDueAt(job: DriverJob, stop: Stop): boolean {
   const { payment } = job;
   if (payment.status !== 'pending') return false;
-  if (payment.mode !== 'cash') return false;
   if (payment.timing !== (stop === 'pickup' ? 'on-pickup' : 'on-delivery')) return false;
   // Multi-stop: the fare is collected at the final drop only — never at waypoints or middle drops.
   if (stop === 'drop') {
@@ -99,7 +101,19 @@ function isPaymentDueAt(job: DriverJob, stop: Stop): boolean {
     const finalDrop = deliveryStops.at(-1);
     if (finalDrop && job.currentStopId && finalDrop.stopId !== job.currentStopId) return false;
   }
-  return true;
+  return payment.mode === 'cash' && (payment.cashToCollect > 0 || payment.amount > 0);
+}
+
+/** True when this is the final drop of a full-wallet order (`paymentSplitMode === 'wallet'`). */
+function isFullWalletFinalDrop(job: DriverJob, stop: Stop): boolean {
+  if (stop !== 'drop' || job.payment.paymentSplitMode !== 'wallet') return false;
+  const current = job.stops?.find((s) => s.stopId === job.currentStopId);
+  if (current?.stopType === 'WAYPOINT') return false;
+  const deliveryStops = (job.stops ?? []).filter(
+    (s) => s.stopType === 'DROP' || s.stopType === 'WAYPOINT',
+  );
+  const finalDrop = deliveryStops.at(-1);
+  return !(finalDrop && job.currentStopId && finalDrop.stopId !== job.currentStopId);
 }
 
 function leaveStop(router: ReturnType<typeof useRouter>, stop: Stop, jobId: string) {
@@ -138,6 +152,9 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
   const arrivedAt =
     waitingStop?.arrivedAt ?? (stop === 'pickup' ? job.arrivedAtPickupAt : job.arrivedAtDropAt);
   const paymentDue = isPaymentDueAt(job, stop);
+  const fullWalletDrop = isFullWalletFinalDrop(job, stop);
+  const preVerifyCollectAmount =
+    job.payment.cashToCollect > 0 ? job.payment.cashToCollect : job.payment.amount;
 
   /** `code` comes straight from the boxes on the fourth digit, before `otp` state catches up. */
   const handleConfirm = (code: string = otp) => {
@@ -162,12 +179,26 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
         photoUploadId: photo.uploadId ?? undefined,
       })
       .then((updated) => {
-        if (paymentDue && updated.payment.status !== 'collected') {
+        // Re-evaluate payment requirement strictly from the POST-VERIFY response (§16.2):
+        // - Full wallet covered fare (`status === 'delivered'` / `cashToCollect === 0`) -> straight to `/trip-complete`.
+        // - Waiting charges pushed full-wallet over hold (`status === 'awaiting_payment'` & `cashToCollect > 0`) -> open `PaymentStep`!
+        const postVerifyCollect =
+          updated.payment.cashToCollect > 0
+            ? updated.payment.cashToCollect
+            : updated.payment.amount;
+        const needsPaymentAfterVerify =
+          updated.status !== 'delivered' &&
+          updated.payment.status !== 'collected' &&
+          ((stop === 'drop' && updated.status === 'awaiting_payment' && postVerifyCollect > 0) ||
+            (stop === 'pickup' &&
+              updated.payment.timing === 'on-pickup' &&
+              updated.payment.mode === 'cash' &&
+              postVerifyCollect > 0));
+        if (needsPaymentAfterVerify) {
           onPaymentDue({
             ...job,
+            ...updated,
             tripId: updated.tripId ?? job.tripId,
-            status: updated.status,
-            payment: updated.payment,
           });
           return;
         }
@@ -179,6 +210,15 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
         leaveStop(router, stop, updated.id);
       })
       .catch((error: unknown) => {
+        const apiErr = toApiError(error);
+        if (apiErr.code === 'UPLOAD_NOT_FOUND' || apiErr.code === 'INVALID_UPLOAD_KIND') {
+          photo.reset();
+          Alert.alert(
+            'Proof photo expired',
+            'Your proof photo could not be used. Retake the photo or confirm without it, then enter the code again.',
+          );
+          return;
+        }
         const message = getErrorMessage(error);
         if (/invalid/i.test(message) && /otp|code/i.test(message)) {
           setOtp('');
@@ -399,16 +439,39 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
           className="gap-2 border-t border-divider bg-background px-5 pt-3"
         >
           {paymentDue ? (
+            <AppView className="items-center gap-0.5">
+              {job.payment.paymentSplitMode === 'split' && job.payment.walletPart > 0 ? (
+                <AppText className="text-center text-label-xs font-semibold text-muted">
+                  {formatWalletSplitLine(
+                    job.payment.totalFare,
+                    job.payment.walletPart,
+                    preVerifyCollectAmount,
+                  )}
+                </AppText>
+              ) : null}
+              <AppView row className="items-center justify-center gap-1.5">
+                <Icon
+                  name={job.payment.chosenMethod === 'UPI' ? 'qrcode' : 'banknote'}
+                  size={14}
+                  tone="icon-subtle"
+                />
+                <AppText className="text-label-xs font-semibold text-muted">
+                  Next: collect {formatRupees(preVerifyCollectAmount)}
+                  {!job.payment.hasFinalAmount && hasPaidWaiting(job)
+                    ? ' + waiting charge'
+                    : ''}{' '}
+                  {job.payment.chosenMethod === 'UPI' ? 'via RYNO UPI' : 'in cash or own UPI'}
+                </AppText>
+              </AppView>
+            </AppView>
+          ) : fullWalletDrop ? (
             <AppView row className="items-center justify-center gap-1.5">
-              <Icon
-                name={job.payment.chosenMethod === 'UPI' ? 'qrcode' : 'banknote'}
-                size={14}
-                tone="icon-subtle"
-              />
-              <AppText className="text-label-xs font-semibold text-muted">
-                Next: collect {formatRupees(job.payment.amount)}
-                {!job.payment.hasFinalAmount && hasPaidWaiting(job) ? ' + waiting charge' : ''}{' '}
-                {job.payment.chosenMethod === 'UPI' ? 'via RYNO UPI' : 'in cash or own UPI'}
+              <Icon name="wallet.pass.fill" size={14} tone="success" />
+              <AppText className="text-label-xs font-semibold text-success">
+                Paid via RYNO Wallet
+                {!job.payment.hasFinalAmount && hasPaidWaiting(job)
+                  ? ' · waiting charges settle on verify'
+                  : ' · nothing to collect'}
               </AppText>
             </AppView>
           ) : null}
@@ -446,6 +509,7 @@ function StopVerification({ job, stop, onPaymentDue }: StopVerificationProps) {
 function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const clearFinishedJob = useClearFinishedJob();
   const storeTripId = useLocationStore((s) => s.activeTripId);
@@ -478,6 +542,18 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
   const isCollected = current.payment.status === 'collected' || current.status === 'delivered';
   const isCancelled = polledJob?.status === 'cancelled';
 
+  // Immediately verify payment status when returning to foreground, bypassing 30s default staleTime.
+  useEffect(() => {
+    if (isCollected || isCancelled) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void refetchOrder();
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activeJob });
+      }
+    });
+    return () => sub.remove();
+  }, [isCollected, isCancelled, refetchOrder, queryClient]);
+
   const left = useRef(false);
   useEffect(() => {
     if (left.current) return;
@@ -498,7 +574,14 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
   const payerName = payer.name.split(' ')[0] || 'the customer';
   const collectedOnline =
     current.payment.collectedVia === 'online' || current.payment.collectedVia === 'upi';
-  const displayAmount = current.payment.amount > 0 ? current.payment.amount : current.fare;
+  const displayAmount =
+    current.payment.cashToCollect > 0
+      ? current.payment.cashToCollect
+      : current.payment.amount > 0
+        ? current.payment.amount
+        : current.fare;
+  const isSplitOrder =
+    current.payment.paymentSplitMode === 'split' && current.payment.walletPart > 0;
 
   return (
     <AppView className="flex-1 bg-background">
@@ -539,6 +622,17 @@ function PaymentStep({ job, stop }: { job: DriverJob; stop: Stop }) {
           >
             {formatRupees(displayAmount)}
           </AppText>
+          {isSplitOrder ? (
+            <AppView className="mt-2.5 rounded-xl bg-brand-soft px-3 py-1.5">
+              <AppText className="text-center text-label-xs font-semibold text-brand-strong">
+                {formatWalletSplitLine(
+                  current.payment.totalFare,
+                  current.payment.walletPart,
+                  displayAmount,
+                )}
+              </AppText>
+            </AppView>
+          ) : null}
           {isCollected ? null : (
             <AppText className="mt-2 text-center text-paragraph-xs text-muted">
               {current.payment.chosenMethod === 'UPI' ? t('trip.upiQrHint') : t('trip.cashHint')}

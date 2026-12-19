@@ -5,11 +5,14 @@ import { useLocationStore } from '@/stores/location-store';
 import { ApiError, toApiError } from './api-error';
 import { request } from './client';
 import type {
+  CancelReasonOption,
   ChosenPaymentMethod,
   DriverJob,
   JobOffer,
+  JobPayment,
   JobStop,
   PaymentQr,
+  PaymentSplitMode,
   VerifyStopInput,
 } from './models';
 import { toDeviceTime } from './server-clock';
@@ -31,8 +34,28 @@ function normalizeChosenMethod(raw: unknown): ChosenPaymentMethod {
     .trim()
     .toUpperCase();
   if (normalized === 'UPI') return 'UPI';
+  if (normalized === 'WALLET') return 'WALLET';
   if (normalized === 'NONE') return 'NONE';
   return 'CASH';
+}
+
+function normalizeSplitMode(raw: unknown): PaymentSplitMode {
+  const normalized = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'wallet') return 'wallet';
+  if (normalized === 'split') return 'split';
+  return null;
+}
+
+function normalizePendingVia(raw: unknown): JobPayment['pendingVia'] {
+  const normalized = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'upi_qr') return 'upi_qr';
+  if (normalized === 'app') return 'app';
+  if (normalized === 'cash') return 'cash';
+  return null;
 }
 
 function normalizeMethodLabel(raw: unknown): string {
@@ -254,6 +277,18 @@ export function mapJobOffer(o: any): JobOffer {
     isPriority: Boolean(o.is_priority ?? o.isPriority),
     tipAmount: toNumber(o.tip_amount ?? o.tipAmount, 0),
     amountToCollect: toNullableNumber(o.amount_to_collect ?? o.amountToCollect),
+    ...(() => {
+      const tipAmount = toNumber(o.tip_amount ?? o.tipAmount, 0);
+      const totalFare = toNullableNumber(o.total_fare ?? o.totalFare) ?? fare + tipAmount;
+      const walletPart = toNumber(o.wallet_part ?? o.walletPart, 0);
+      const explicitCollect = toNullableNumber(
+        o.cash_to_collect ?? o.cashToCollect ?? o.amount_to_collect ?? o.amountToCollect,
+      );
+      const cashToCollect =
+        explicitCollect ?? (o.payment_mode === 'cash' ? Math.max(0, totalFare - walletPart) : 0);
+      const paymentSplitMode = normalizeSplitMode(o.payment_split_mode ?? o.paymentSplitMode);
+      return { totalFare, walletPart, cashToCollect, paymentSplitMode };
+    })(),
     pickupAreaLabel:
       typeof pickupAreaRaw === 'string' && pickupAreaRaw.trim() ? pickupAreaRaw.trim() : null,
     dropAreaLabel:
@@ -262,13 +297,13 @@ export function mapJobOffer(o: any): JobOffer {
 }
 
 /**
- * Sorts live offers: priority bookings pinned at the top, then newest first.
+ * Sorts live offers matching backend §11.3: priority bookings pinned at the top, then oldest first.
  */
 export function sortOffers(offers: JobOffer[]): JobOffer[] {
   return [...offers].sort(
     (a, b) =>
       Number(b.isPriority) - Number(a.isPriority) ||
-      Date.parse(b.createdAt) - Date.parse(a.createdAt),
+      Date.parse(a.createdAt) - Date.parse(b.createdAt),
   );
 }
 
@@ -279,6 +314,10 @@ const JOB_CACHE_PREFIX = 'job_collect_cache:';
 interface PersistedJobCache {
   tripId?: string;
   amountToCollect?: number;
+  totalFare?: number;
+  walletPart?: number;
+  cashToCollect?: number;
+  paymentSplitMode?: PaymentSplitMode;
 }
 
 /** In-memory mirror of MMKV entries so hot reads avoid JSON.parse on every query tick. */
@@ -315,6 +354,10 @@ function writeJobCache(orderId: string, patch: Partial<PersistedJobCache>): void
     ...existing,
     ...(patch.tripId ? { tripId: patch.tripId } : {}),
     ...(patch.amountToCollect !== undefined ? { amountToCollect: patch.amountToCollect } : {}),
+    ...(patch.totalFare !== undefined ? { totalFare: patch.totalFare } : {}),
+    ...(patch.walletPart !== undefined ? { walletPart: patch.walletPart } : {}),
+    ...(patch.cashToCollect !== undefined ? { cashToCollect: patch.cashToCollect } : {}),
+    ...(patch.paymentSplitMode !== undefined ? { paymentSplitMode: patch.paymentSplitMode } : {}),
   };
   jobCacheMemory.set(orderId, next);
   kvStorage.setString(`${JOB_CACHE_PREFIX}${orderId}`, JSON.stringify(next));
@@ -414,9 +457,32 @@ function mapDriverJob(raw: any): DriverJob {
       }))
     : undefined;
 
+  const fare = toNumber(raw.fare, 0);
+  const tipTotal = toNumber(raw.tip_total ?? raw.tipTotal, 0);
+  const hasFinalAmount =
+    raw.final_amount != null ||
+    raw.payment.has_final_amount === true ||
+    raw.status === 'awaiting_payment' ||
+    raw.status === 'delivered';
+  const fallbackTotalFare = hasFinalAmount ? fare : fare + tipTotal;
+  const paymentAmount = toNumber(raw.payment.amount, 0);
+  const totalFare =
+    toNullableNumber(raw.payment.total_fare ?? raw.payment.totalFare) ?? fallbackTotalFare;
+  const walletPart = toNumber(raw.payment.wallet_part ?? raw.payment.walletPart, 0);
+  const cashToCollect =
+    toNullableNumber(raw.payment.cash_to_collect ?? raw.payment.cashToCollect) ??
+    (raw.payment.mode === 'cash' ? paymentAmount : 0);
+  const paymentSplitMode = normalizeSplitMode(
+    raw.payment.payment_split_mode ?? raw.payment.paymentSplitMode,
+  );
+
   return {
     id: orderId,
     tripId,
+    tripStatus:
+      typeof (raw.trip_status ?? raw.tripStatus) === 'string'
+        ? String(raw.trip_status ?? raw.tripStatus)
+        : null,
     number:
       raw.number ??
       raw.order_number ??
@@ -453,13 +519,13 @@ function mapDriverJob(raw: any): DriverJob {
       : [],
     tripDistanceKm: toNumber(raw.trip_distance_km ?? raw.tripDistanceKm, 0),
     estimatedMinutes: toNumber(raw.estimated_minutes ?? raw.estimatedMinutes, 0),
-    fare: toNumber(raw.fare, 0),
+    fare,
     driverEarning: toNullableNumber(raw.driver_earning ?? raw.driverEarning),
     commission: toNullableNumber(raw.commission),
     payment: {
       mode: raw.payment.mode,
       timing: raw.payment.timing,
-      amount: toNumber(raw.payment.amount, 0),
+      amount: paymentAmount,
       methodLabel: normalizeMethodLabel(raw.payment.method_label ?? raw.payment.methodLabel),
       status: raw.payment.status,
       collectedVia: raw.payment.collected_via ?? raw.payment.collectedVia ?? null,
@@ -467,17 +533,17 @@ function mapDriverJob(raw: any): DriverJob {
       chosenMethod: normalizeChosenMethod(
         raw.chosen_payment_method ?? raw.payment.chosen_payment_method ?? raw.payment.chosenMethod,
       ),
-      pendingVia: raw.payment.pending_via ?? raw.payment.pendingVia ?? null,
+      pendingVia: normalizePendingVia(raw.payment.pending_via ?? raw.payment.pendingVia),
       qrExpiresAt: raw.payment.qr_expires_at
         ? toDeviceTime(raw.payment.qr_expires_at)
         : (raw.payment.qrExpiresAt ?? null),
       // Backend sets `order.final_amount` (which already includes `tip_total`) once the drop code
       // is verified (`awaiting_payment`) or completed (`delivered`), or when `final_amount` is sent.
-      hasFinalAmount:
-        raw.final_amount != null ||
-        raw.payment.has_final_amount === true ||
-        raw.status === 'awaiting_payment' ||
-        raw.status === 'delivered',
+      hasFinalAmount,
+      totalFare,
+      walletPart,
+      cashToCollect,
+      paymentSplitMode,
     },
     pickupPhotoUrl: raw.pickup_photo_url ?? raw.pickupPhotoUrl ?? null,
     dropPhotoUrl: raw.drop_photo_url ?? raw.dropPhotoUrl ?? null,
@@ -488,7 +554,7 @@ function mapDriverJob(raw: any): DriverJob {
     cancelledAt: raw.cancelled_at ?? raw.cancelledAt ?? null,
     cancelReason: raw.cancel_reason ?? raw.cancelReason ?? null,
     unreadMessages: toNumber(raw.unread_messages ?? raw.unreadMessages, 0),
-    tipTotal: toNumber(raw.tip_total ?? raw.tipTotal, 0),
+    tipTotal,
     stops: mappedStops,
     currentStopId: raw.current_stop_id ?? raw.currentStopId ?? null,
     items: mapJobItems(raw.items),
@@ -505,8 +571,20 @@ function withPersistedJobState(job: DriverJob): DriverJob {
   const storeTripId = useLocationStore.getState().activeTripId;
   const resolvedTripId = job.tripId ?? cached?.tripId ?? storeTripId ?? null;
   const amount = job.payment.status !== 'collected' ? cached?.amountToCollect : undefined;
+  const cashToCollect =
+    job.payment.status !== 'collected' ? (cached?.cashToCollect ?? amount) : undefined;
+  const totalFare = job.payment.status !== 'collected' ? cached?.totalFare : undefined;
+  const walletPart = job.payment.status !== 'collected' ? cached?.walletPart : undefined;
+  const paymentSplitMode =
+    job.payment.status !== 'collected' ? cached?.paymentSplitMode : undefined;
 
-  if (resolvedTripId === job.tripId && amount === undefined) {
+  if (
+    resolvedTripId === job.tripId &&
+    amount === undefined &&
+    totalFare === undefined &&
+    walletPart === undefined &&
+    paymentSplitMode === undefined
+  ) {
     return job;
   }
   return {
@@ -515,6 +593,10 @@ function withPersistedJobState(job: DriverJob): DriverJob {
     payment: {
       ...job.payment,
       ...(amount === undefined ? {} : { amount, hasFinalAmount: true }),
+      ...(cashToCollect === undefined ? {} : { cashToCollect }),
+      ...(totalFare === undefined ? {} : { totalFare }),
+      ...(walletPart === undefined ? {} : { walletPart }),
+      ...(paymentSplitMode === undefined ? {} : { paymentSplitMode }),
     },
   };
 }
@@ -835,7 +917,9 @@ export const jobsApi = {
   },
 
   verifyDrop: async (id: string, input: VerifyStopInput): Promise<DriverJob> => {
-    const before = await jobsApi.getActiveJob().catch(() => null);
+    const before =
+      (await jobsApi.getActiveJob().catch(() => null)) ??
+      (await jobsApi.getJob(id).catch(() => null));
     const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
     const isWaypoint = trip.currentDrop?.stopType === 'WAYPOINT';
@@ -851,11 +935,13 @@ export const jobsApi = {
       ...devicePosition(),
     };
 
-    const collectsAtDrop =
+    // PR #34 §16.2: EVERY final drop on a POST_DELIVERY (`timing === 'on-delivery'`) order —
+    // including full-wallet bookings where `payment.mode === 'prepaid'` and `amount === 0` —
+    // MUST call `verify-code` so the server captures the wallet hold and decides DELIVERED vs AWAITING_PAYMENT.
+    const isPostDeliveryFinalDrop =
       !isWaypoint &&
       before?.payment.timing === 'on-delivery' &&
-      before.payment.status === 'pending' &&
-      before.payment.mode === 'cash';
+      before.payment.status === 'pending';
     const isMiddleStop = trip.currentDrop != null && !trip.currentDrop.isFinal;
 
     if ((isWaypoint || isMiddleStop) && trip.currentDrop) {
@@ -864,18 +950,111 @@ export const jobsApi = {
         url: `/trips/${trip.tripId}/stops/${trip.currentDrop.stopId}/complete`,
         data: body,
       });
-    } else if (collectsAtDrop && trip.currentDrop) {
+    } else if (isPostDeliveryFinalDrop && trip.currentDrop) {
       const verified = await request<any>({
         method: 'POST',
         url: `/trips/${trip.tripId}/stops/${trip.currentDrop.stopId}/verify-code`,
         data: body,
       });
+      const verifiedStatus = String(verified?.status ?? '').toUpperCase();
       const verifiedTripId = verified?.id ? String(verified.id) : trip.tripId;
-      const verifiedAmount = toNullableNumber(verified?.amount_to_collect);
+      const verifiedCashToCollect = toNullableNumber(
+        verified?.cash_to_collect ?? verified?.amount_to_collect,
+      );
+      const verifiedTotalFare = toNullableNumber(verified?.total_fare ?? verified?.final_amount);
+      const verifiedWalletPart = toNullableNumber(verified?.wallet_part);
+      const verifiedSplitMode = normalizeSplitMode(verified?.payment_split_mode);
+
+      if (verifiedStatus === 'DELIVERED' || verifiedCashToCollect === 0) {
+        clearJobCache(id);
+        const finished = await jobsApi.getJob(id).catch(() => null);
+        if (finished) {
+          return {
+            ...finished,
+            status: 'delivered',
+            tripStatus: verifiedStatus || finished.tripStatus,
+            payment: {
+              ...finished.payment,
+              status: 'collected',
+              amount: 0,
+              cashToCollect: 0,
+              ...(verifiedTotalFare !== null ? { totalFare: verifiedTotalFare } : {}),
+              ...(verifiedWalletPart !== null ? { walletPart: verifiedWalletPart } : {}),
+              ...(verifiedSplitMode !== null ? { paymentSplitMode: verifiedSplitMode } : {}),
+              hasFinalAmount: true,
+            },
+          };
+        }
+        return before
+          ? {
+              ...before,
+              tripId: verifiedTripId,
+              tripStatus: verifiedStatus || 'DELIVERED',
+              status: 'delivered',
+              deliveredAt: verified?.completed_at ?? new Date().toISOString(),
+              payment: {
+                ...before.payment,
+                status: 'collected',
+                amount: 0,
+                cashToCollect: 0,
+                ...(verifiedTotalFare !== null ? { totalFare: verifiedTotalFare } : {}),
+                ...(verifiedWalletPart !== null ? { walletPart: verifiedWalletPart } : {}),
+                ...(verifiedSplitMode !== null ? { paymentSplitMode: verifiedSplitMode } : {}),
+                hasFinalAmount: true,
+              },
+            }
+          : mapDriverJob({ id, status: 'delivered' });
+      }
+
+      const dueAmount = verifiedCashToCollect ?? before?.payment.amount ?? 0;
       writeJobCache(id, {
         tripId: verifiedTripId,
-        ...(verifiedAmount !== null ? { amountToCollect: verifiedAmount } : {}),
+        amountToCollect: dueAmount,
+        cashToCollect: dueAmount,
+        ...(verifiedTotalFare !== null ? { totalFare: verifiedTotalFare } : {}),
+        ...(verifiedWalletPart !== null ? { walletPart: verifiedWalletPart } : {}),
+        ...(verifiedSplitMode !== null ? { paymentSplitMode: verifiedSplitMode } : {}),
       });
+
+      const active = await jobsApi.getActiveJob().catch(() => null);
+      if (active) {
+        return {
+          ...active,
+          tripId: verifiedTripId,
+          tripStatus: verifiedStatus || active.tripStatus,
+          status: verifiedStatus === 'AWAITING_PAYMENT' ? 'awaiting_payment' : active.status,
+          payment: {
+            ...active.payment,
+            mode: dueAmount > 0 ? 'cash' : active.payment.mode,
+            amount: dueAmount,
+            cashToCollect: dueAmount,
+            ...(verifiedTotalFare !== null ? { totalFare: verifiedTotalFare } : {}),
+            ...(verifiedWalletPart !== null ? { walletPart: verifiedWalletPart } : {}),
+            ...(verifiedSplitMode !== null ? { paymentSplitMode: verifiedSplitMode } : {}),
+            hasFinalAmount: true,
+          },
+        };
+      }
+
+      if (before) {
+        return {
+          ...before,
+          tripId: verifiedTripId,
+          tripStatus: verifiedStatus || 'AWAITING_PAYMENT',
+          status: 'awaiting_payment',
+          payment: {
+            ...before.payment,
+            mode: dueAmount > 0 ? 'cash' : before.payment.mode,
+            status: 'pending',
+            amount: dueAmount,
+            cashToCollect: dueAmount,
+            ...(verifiedTotalFare !== null ? { totalFare: verifiedTotalFare } : {}),
+            ...(verifiedWalletPart !== null ? { walletPart: verifiedWalletPart } : {}),
+            ...(verifiedSplitMode !== null ? { paymentSplitMode: verifiedSplitMode } : {}),
+            hasFinalAmount: true,
+          },
+        };
+      }
     } else {
       await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/complete`, data: body });
     }
@@ -892,7 +1071,22 @@ export const jobsApi = {
       : mapDriverJob({ id, status: 'delivered' });
   },
 
-  cancel: async (id: string, reason: string): Promise<DriverJob> => {
+  /** Fetches structured cancel reasons (`GET /api/v1/trips/cancel-reasons`, §12.5). */
+  getCancelReasons: async (signal?: AbortSignal): Promise<CancelReasonOption[]> => {
+    const res = await request<any[]>({ url: '/trips/cancel-reasons', signal });
+    return (Array.isArray(res) ? res : [])
+      .map((item) => ({
+        code: String(item?.code ?? '').trim(),
+        label: String(item?.label ?? '').trim(),
+        party: String(item?.party ?? 'OTHER').trim(),
+      }))
+      .filter((item) => item.code.length > 0 && item.label.length > 0);
+  },
+
+  cancel: async (
+    id: string,
+    input: string | { reasonCode?: string | null; reason?: string | null },
+  ): Promise<DriverJob> => {
     const before = await jobsApi.getActiveJob();
     if (
       before?.pickedUpAt ||
@@ -904,14 +1098,24 @@ export const jobsApi = {
     }
     const trip = await getActiveTripDetails(id);
     if (!trip?.tripId) throw new ApiError(TRIP_UNREACHABLE, 'unknown');
-    await request<any>({ method: 'POST', url: `/trips/${trip.tripId}/cancel`, data: { reason } });
+    const reasonCode =
+      typeof input === 'string' ? undefined : input.reasonCode?.trim() || undefined;
+    const reason = (typeof input === 'string' ? input : input.reason)?.trim() || undefined;
+    await request<any>({
+      method: 'POST',
+      url: `/trips/${trip.tripId}/cancel`,
+      data: {
+        ...(reasonCode ? { reason_code: reasonCode } : {}),
+        ...(reason ? { reason } : {}),
+      },
+    });
     clearJobCache(id);
     return before
       ? {
           ...before,
           status: 'cancelled',
           cancelledAt: new Date().toISOString(),
-          cancelReason: reason,
+          cancelReason: reason ?? reasonCode ?? null,
         }
       : mapDriverJob({ id, status: 'cancelled' });
   },

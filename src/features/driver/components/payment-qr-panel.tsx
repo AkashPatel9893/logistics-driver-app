@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'react-native-qrcode-svg';
 
 import { AppSpinner, AppText, AppView, Button, Icon } from '@/components/ui';
 import { useCountdown } from '@/hooks/use-countdown';
 import { usePaymentQr } from '@/hooks/use-jobs';
-import { getErrorMessage } from '@/lib/api/api-error';
+import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import { jobsApi } from '@/lib/api/jobs';
 import type { DriverJob } from '@/lib/api/models';
 import { haptics } from '@/lib/haptics';
@@ -31,9 +31,90 @@ export function PaymentQrPanel({ job, onSettled }: PaymentQrPanelProps) {
   const qr = qrQuery.data;
   const secondsLeft = useCountdown(qr?.expiresAt);
   const expired = qr != null && secondsLeft <= 0;
+  const qrKey = qr ? `${job.id}:${qr.reference}:${qr.expiresAt}` : null;
 
   const [checking, setChecking] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [armedQrKey, setArmedQrKey] = useState<string | null>(null);
+  const [checkedExpiredKey, setCheckedExpiredKey] = useState<string | null>(null);
+  const handledAlreadyPaidRef = useRef(false);
+  const onSettledRef = useRef(onSettled);
+
+  useEffect(() => {
+    onSettledRef.current = onSettled;
+  }, [onSettled]);
+
+  // Arm once a QR is observed live (`expired === false`) so flipping `false -> true` triggers an
+  // automatic payment status check before settling on "QR expired".
+  if (qrKey && !expired && armedQrKey !== qrKey) {
+    setArmedQrKey(qrKey);
+  }
+
+  const awaitingExpiryCheck = Boolean(
+    qrKey && expired && armedQrKey === qrKey && checkedExpiredKey !== qrKey,
+  );
+
+  useEffect(() => {
+    if (!awaitingExpiryCheck || !qrKey || handledAlreadyPaidRef.current) return;
+    let active = true;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const fresh = await jobsApi.getJob(job.id, controller.signal);
+        if (!active) return;
+        queryClient.setQueryData(queryKeys.job(job.id), fresh);
+        if (fresh.status === 'delivered' || fresh.payment.status === 'collected') {
+          handledAlreadyPaidRef.current = true;
+          queryClient.setQueryData(queryKeys.activeJob, null);
+          haptics.success();
+          onSettledRef.current?.(fresh);
+          return;
+        }
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activeJob });
+        setCheckedExpiredKey(qrKey);
+      } catch {
+        if (!active) return;
+        setCheckedExpiredKey(qrKey);
+      }
+    })();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [awaitingExpiryCheck, qrKey, job.id, queryClient]);
+
+  const qrApiError = qrQuery.isError ? toApiError(qrQuery.error) : null;
+  const isAlreadyPaidError = qrApiError?.status === 409 && qrApiError.code === 'ALREADY_PAID';
+  const isProviderUnavailable =
+    qrApiError?.status === 503 && qrApiError.code === 'PAYMENT_PROVIDER_UNAVAILABLE';
+
+  // PR #34 §15.2 / §16.2: when the customer already paid online/wallet while opening the QR,
+  // refetch the job and complete cleanly instead of showing a scary error.
+  useEffect(() => {
+    if (!isAlreadyPaidError || handledAlreadyPaidRef.current) return;
+    handledAlreadyPaidRef.current = true;
+    void (async () => {
+      try {
+        const fresh = await jobsApi.getJob(job.id);
+        queryClient.setQueryData(queryKeys.job(job.id), fresh);
+        queryClient.setQueryData(queryKeys.activeJob, null);
+        haptics.success();
+        onSettled?.({
+          ...fresh,
+          status: 'delivered',
+          payment: { ...fresh.payment, status: 'collected' },
+        });
+      } catch {
+        queryClient.setQueryData(queryKeys.activeJob, null);
+        haptics.success();
+        onSettled?.({
+          ...job,
+          status: 'delivered',
+          payment: { ...job.payment, status: 'collected', collectedVia: 'online' },
+        });
+      }
+    })();
+  }, [isAlreadyPaidError, job, onSettled, queryClient]);
 
   const handleCheckStatus = async () => {
     if (checking) return;
@@ -81,10 +162,29 @@ export function PaymentQrPanel({ job, onSettled }: PaymentQrPanelProps) {
             backgroundColor={BRAND_COLORS.qrBackground}
             color={BRAND_COLORS.qrForeground}
           />
+        ) : isAlreadyPaidError ? (
+          <AppView className="items-center gap-2 px-3">
+            <AppSpinner size="large" />
+            <AppText className="text-center text-paragraph-xs font-medium text-muted">
+              Payment confirmed, completing trip…
+            </AppText>
+          </AppView>
+        ) : isProviderUnavailable ? (
+          <AppText className="px-2 text-center text-paragraph-sm text-muted">
+            {qrApiError?.message ||
+              'Payment service is temporarily unavailable. Retry or check payment status below.'}
+          </AppText>
         ) : qrQuery.isError ? (
           <AppText className="text-center text-paragraph-sm text-muted">
             {getErrorMessage(qrQuery.error)}
           </AppText>
+        ) : awaitingExpiryCheck ? (
+          <AppView className="items-center gap-2 px-3">
+            <AppSpinner size="large" />
+            <AppText className="text-center text-paragraph-xs font-medium text-muted">
+              Checking payment status…
+            </AppText>
+          </AppView>
         ) : expired ? (
           <AppText className="text-center text-paragraph-sm text-muted">QR expired</AppText>
         ) : (
@@ -103,7 +203,7 @@ export function PaymentQrPanel({ job, onSettled }: PaymentQrPanelProps) {
         </AppText>
       ) : null}
 
-      {qrQuery.isError || expired ? (
+      {(qrQuery.isError && !isAlreadyPaidError) || (expired && !awaitingExpiryCheck) ? (
         <Button
           variant="outline"
           shape="pill"

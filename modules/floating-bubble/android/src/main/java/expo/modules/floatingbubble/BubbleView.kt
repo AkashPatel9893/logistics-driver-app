@@ -52,6 +52,9 @@ private const val INK_MUTED = 0xFF9C948A.toInt()
 private const val HEAD_DP = 52
 private const val PANEL_WIDTH_DP = 312
 private const val MAX_SCROLL_HEIGHT_DP = 340
+private const val SHADOW_PAD_H_DP = 16
+private const val SHADOW_PAD_TOP_DP = 14
+private const val SHADOW_PAD_BOTTOM_DP = 20
 
 /**
  * A draggable floating bubble drawn over other apps, styled with the RYNO Design System.
@@ -90,7 +93,7 @@ internal class BubbleView(
 
     val avatarCircle = FrameLayout(context).apply {
       background = ring
-      elevation = dp(8).toFloat()
+      elevation = dp(4).toFloat()
       val icon = ImageView(context).apply {
         setImageDrawable(context.packageManager.getApplicationIcon(context.packageName))
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -105,7 +108,7 @@ internal class BubbleView(
     // Live green online dot anchored to bottom-right of the bubble head
     val onlineDot = View(context).apply {
       background = circle(GREEN, dp(2), Color.WHITE)
-      elevation = dp(9).toFloat()
+      elevation = dp(5).toFloat()
     }
     addView(
       onlineDot,
@@ -138,7 +141,7 @@ internal class BubbleView(
     gravity = Gravity.CENTER_VERTICAL
     setPadding(dp(12), dp(6), dp(12), dp(6))
     background = roundRect(BG_PANEL, dp(16).toFloat(), dp(1), BORDER_WARM)
-    elevation = dp(6).toFloat()
+    elevation = dp(4).toFloat()
     addView(pillTitle)
     addView(pillSubtitle)
   }
@@ -190,7 +193,11 @@ internal class BubbleView(
     visibility = View.GONE
     setPadding(dp(16), dp(14), dp(16), dp(16))
     background = roundRect(BG_PANEL, dp(22).toFloat(), dp(1), BORDER_WARM)
-    elevation = dp(14).toFloat()
+    elevation = dp(6).toFloat()
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+      outlineAmbientShadowColor = 0x38141210
+      outlineSpotShadowColor = 0x4D141210
+    }
 
     // Panel Header: Brand Icon + RYNO Partner + ONLINE Pill + Close Button
     panelHeaderBar = LinearLayout(context).apply {
@@ -314,7 +321,8 @@ internal class BubbleView(
     gravity = Gravity.START
     clipChildren = false
     clipToPadding = false
-    setPadding(dp(6), dp(6), dp(6), dp(6))
+    // Give hardware elevation shadows room to fade out cleanly inside the overlay surface bounds
+    setPadding(dp(SHADOW_PAD_H_DP), dp(SHADOW_PAD_TOP_DP), dp(SHADOW_PAD_H_DP), dp(SHADOW_PAD_BOTTOM_DP))
     addView(headRow)
     addView(
       panel,
@@ -332,7 +340,7 @@ internal class BubbleView(
     PixelFormat.TRANSLUCENT,
   ).apply {
     gravity = Gravity.TOP or Gravity.START
-    x = 0
+    x = dp(6) - dp(SHADOW_PAD_H_DP)
     y = (context.resources.displayMetrics.heightPixels * 0.3).toInt()
   }
 
@@ -415,12 +423,16 @@ internal class BubbleView(
     val screenWidth = context.resources.displayMetrics.widthPixels
     val screenHeight = context.resources.displayMetrics.heightPixels
     val panelWidth = min(dp(PANEL_WIDTH_DP), screenWidth - dp(24))
+    panel.layoutParams = (panel.layoutParams as LinearLayout.LayoutParams).apply {
+      width = panelWidth
+    }
 
     lastCollapsedX = params.x
-    if (lastCollapsedX + dp(HEAD_DP) / 2 < screenWidth / 2) {
-      params.x = dp(12)
+    val padH = dp(SHADOW_PAD_H_DP)
+    if (lastCollapsedX + padH + dp(HEAD_DP) / 2 < screenWidth / 2) {
+      params.x = dp(12) - padH
     } else {
-      params.x = max(dp(12), screenWidth - panelWidth - dp(12))
+      params.x = max(dp(12), screenWidth - panelWidth - dp(12)) - padH
     }
 
     val maxY = screenHeight - dp(MAX_SCROLL_HEIGHT_DP + 100)
@@ -578,6 +590,7 @@ internal class BubbleView(
     val pickupDistance = offer.optString("pickupDistance", "")
     val tripDistance = offer.optString("tripDistance", "")
     val paymentModeLabel = offer.optString("paymentModeLabel", "")
+    val paymentSplitNote = offer.optString("paymentSplitNote", "")
     val isPriority = offer.optBoolean("isPriority", false)
 
     fun label(text: String, sp: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -643,7 +656,9 @@ internal class BubbleView(
           })
           addView(label("#$orderNumber", 10f, INK_SECONDARY))
           if (paymentModeLabel.isNotEmpty()) {
-            val isPaidOnline = paymentModeLabel.equals("Paid online", ignoreCase = true)
+            val isPaidOnline =
+              paymentModeLabel.equals("Paid online", ignoreCase = true) ||
+                paymentModeLabel.equals("RYNO Wallet", ignoreCase = true)
             val pillBg = if (isPaidOnline) GREEN_SOFT else AMBER_SOFT
             val pillBorder = if (isPaidOnline) GREEN_BORDER else AMBER_BORDER
             val pillTextColor = if (isPaidOnline) GREEN_TEXT else AMBER_TEXT
@@ -663,6 +678,31 @@ internal class BubbleView(
         addView(meta)
       }
       addView(top)
+
+      if (paymentSplitNote.isNotEmpty()) {
+        val isWalletOnly = paymentModeLabel.equals("RYNO Wallet", ignoreCase = true)
+        val splitPill = label(
+          paymentSplitNote,
+          10.5f,
+          if (isWalletOnly) GREEN_TEXT else AMBER_TEXT,
+          true,
+        ).apply {
+          setPadding(dp(9), dp(5), dp(9), dp(5))
+          background = roundRect(
+            if (isWalletOnly) GREEN_SOFT else AMBER_SOFT,
+            dp(10).toFloat(),
+            dp(1),
+            if (isWalletOnly) GREEN_BORDER else AMBER_BORDER,
+          )
+        }
+        addView(
+          splitPill,
+          LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+          ).apply { topMargin = dp(8) },
+        )
+      }
 
       // Pickup → drop route
       val route = LinearLayout(context).apply {
@@ -728,6 +768,7 @@ internal class BubbleView(
     val stageTitle = job.optString("stageTitle", "On a trip")
     val targetAddress = job.optString("targetAddress", "")
     val orderNumber = job.optString("orderNumber", "")
+    val paymentSplitNote = job.optString("paymentSplitNote", "")
 
     val card = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
@@ -753,6 +794,17 @@ internal class BubbleView(
           setPadding(0, dp(3), 0, 0)
         }
         addView(dest)
+      }
+
+      if (paymentSplitNote.isNotEmpty()) {
+        val splitView = TextView(context).apply {
+          text = paymentSplitNote
+          setTextColor(INK_PRIMARY)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+          typeface = Typeface.DEFAULT_BOLD
+          setPadding(0, dp(4), 0, 0)
+        }
+        addView(splitView)
       }
 
       val actionBtn = TextView(context).apply {
@@ -810,8 +862,13 @@ internal class BubbleView(
 
   private fun snapToEdge() {
     val screenWidth = context.resources.displayMetrics.widthPixels
-    val headWidth = dp(HEAD_DP + 12)
-    val targetX = if (params.x + headWidth / 2 < screenWidth / 2) 0 else screenWidth - headWidth
+    val padH = dp(SHADOW_PAD_H_DP)
+    val headCenter = params.x + padH + dp(HEAD_DP) / 2
+    val targetX = if (headCenter < screenWidth / 2) {
+      dp(6) - padH
+    } else {
+      screenWidth - dp(HEAD_DP + 6) - padH
+    }
     ValueAnimator.ofInt(params.x, targetX).apply {
       duration = 220
       interpolator = DecelerateInterpolator()

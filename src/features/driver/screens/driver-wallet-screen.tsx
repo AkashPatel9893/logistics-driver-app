@@ -1,11 +1,12 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import {
   AppPressable,
   AppRefreshControl,
   AppScrollView,
   AppSheetModal,
+  AppSpinner,
   AppText,
   AppView,
   Button,
@@ -24,8 +25,14 @@ import { useDriverProfile } from '@/hooks/use-driver';
 import { usePayoutLimits, usePayouts, useRequestPayout, useWallet } from '@/hooks/use-earnings';
 import { useFleetStats } from '@/hooks/use-fleet';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
-import { getErrorMessage } from '@/lib/api/api-error';
+import { getErrorMessage, toApiError } from '@/lib/api/api-error';
 import type { DriverTransaction } from '@/lib/api/models';
+import {
+  clearPendingWalletTopup,
+  getPendingWalletTopup,
+  subscribePendingWalletTopup,
+  walletTopupApi,
+} from '@/lib/api/wallet-topup';
 import { Alert } from '@/lib/app-alert';
 import { formatDayTime, formatRupees, formatShortDate } from '@/lib/format';
 import { useTranslation } from '@/lib/i18n';
@@ -360,6 +367,18 @@ export function WalletContent() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [payDuesOpen, setPayDuesOpen] = useState(false);
 
+  const readPendingTopup = useCallback(() => getPendingWalletTopup(source), [source]);
+  const pendingTopup = useSyncExternalStore(subscribePendingWalletTopup, readPendingTopup);
+
+  const refetchWallet = walletQuery.refetch;
+  const refetchPayouts = payouts.refetch;
+  useFocusEffect(
+    useCallback(() => {
+      void refetchWallet();
+      void refetchPayouts();
+    }, [refetchWallet, refetchPayouts]),
+  );
+
   const handleOpenWithdraw = () => {
     if (!wallet) return;
     if (!bankVerified) {
@@ -433,6 +452,41 @@ export function WalletContent() {
     : 'To your verified bank account';
 
   const belowMinimum = wallet?.minimumBalance != null && wallet.balance <= wallet.minimumBalance;
+  const amountDue = wallet
+    ? wallet.amountDue > 0
+      ? wallet.amountDue
+      : Math.max(0, -wallet.balance)
+    : 0;
+  const hasDues = amountDue > 0;
+  const payableNow = Math.min(Math.floor(amountDue), 10_000);
+  const pendingTopupId = pendingTopup?.paymentId ?? null;
+
+  // If the wallet cleared dues in the background (e.g. via webhook while minimized), confirm and
+  // dismiss any stale pending dues banner cleanly.
+  useEffect(() => {
+    if (!wallet || hasDues || !pendingTopupId || payDuesOpen) return;
+    let active = true;
+    const controller = new AbortController();
+    void walletTopupApi
+      .getPayment(pendingTopupId, controller.signal)
+      .then((record) => {
+        if (!active) return;
+        if (record.state === 'paid' || record.state === 'failed') {
+          clearPendingWalletTopup(source);
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        const apiErr = toApiError(error);
+        if ((apiErr.status === 409 && apiErr.code === 'PAYMENT_NOT_DUE') || apiErr.status === 404) {
+          clearPendingWalletTopup(source);
+        }
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [wallet, hasDues, pendingTopupId, payDuesOpen, source]);
 
   const fleetEarnings = fleetStatsQuery.data?.earnings;
 
@@ -525,7 +579,7 @@ export function WalletContent() {
           </AppText>
         </AppPressable>
 
-        {wallet && wallet.balance < 0 ? (
+        {wallet && hasDues ? (
           <AppView
             row
             className="mt-1 w-full items-start gap-2 rounded-2xl bg-warning-soft px-3.5 py-2.5"
@@ -533,8 +587,8 @@ export function WalletContent() {
             <Icon name="exclamationmark.triangle.fill" size={15} tone="warning" />
             <AppText className="flex-1 text-label-xs font-medium text-warning">
               {isFleet
-                ? `${t('wallet.cashDue')}. Settled automatically from your fleet's next online-paid trips.`
-                : `${t('wallet.cashDue')}. Settled automatically from your next online-paid trips.`}
+                ? `${t('wallet.cashDue')}. Pay dues online below or settle automatically from your fleet's next online-paid trips.`
+                : `${t('wallet.cashDue')}. Pay dues online below or settle automatically from your next online-paid trips.`}
             </AppText>
           </AppView>
         ) : null}
@@ -558,7 +612,30 @@ export function WalletContent() {
         ) : null}
       </AppView>
 
-      {wallet && wallet.balance < 0 ? (
+      {pendingTopup && !payDuesOpen ? (
+        <AppPressable
+          onPress={() => setPayDuesOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Verifying ${formatRupees(pendingTopup.amount)} dues payment — Tap to check status`}
+          pressScale={0.98}
+          className="flex-row items-center gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4 shadow-card-subtle"
+        >
+          <AppView center className="size-10 rounded-xl bg-surface">
+            <AppSpinner size="small" />
+          </AppView>
+          <AppView className="min-w-0 flex-1 gap-0.5">
+            <AppText className="text-label-sm font-bold text-brand-strong">
+              Verifying {formatRupees(pendingTopup.amount)} dues payment — Tap to check status
+            </AppText>
+            <AppText className="text-paragraph-xs text-foreground-secondary">
+              Resume verification or change payment method
+            </AppText>
+          </AppView>
+          <Icon name="chevron.right" size={16} tone="brand" />
+        </AppPressable>
+      ) : null}
+
+      {wallet && hasDues ? (
         <AppView className="gap-3 rounded-2xl border border-divider bg-surface p-4 shadow-card-subtle">
           <AppView row className="items-start gap-3">
             <AppView center className="size-10 rounded-xl bg-brand-soft">
@@ -569,18 +646,18 @@ export function WalletContent() {
                 {t('wallet.payDuesOnline')}
               </AppText>
               <AppText className="text-paragraph-sm text-muted">
-                {Math.floor(Math.abs(wallet.balance)) >= 1
-                  ? `Settle ${formatRupees(Math.abs(wallet.balance))} owed via UPI, card, netbanking, or wallets.`
+                {payableNow >= 1
+                  ? `Settle ${formatRupees(amountDue)} owed via UPI, card, netbanking, or wallets.`
                   : 'Dues under ₹1 will be adjusted automatically from your next online-paid trip.'}
               </AppText>
             </AppView>
           </AppView>
-          {Math.floor(Math.abs(wallet.balance)) >= 1 ? (
+          {payableNow >= 1 ? (
             <Button
               variant="primary"
               size="md"
               shape="pill"
-              label={`${t('wallet.payDuesOnline')} · ${formatRupees(Math.floor(Math.abs(wallet.balance)))}`}
+              label={`${t('wallet.payDuesOnline')} · ${formatRupees(payableNow)}`}
               leftIcon={<Icon name="creditcard.fill" size={16} tone="brand-foreground" />}
               onPress={() => setPayDuesOpen(true)}
             />
@@ -696,11 +773,12 @@ export function WalletContent() {
         />
       ) : null}
 
-      {payDuesOpen && wallet && wallet.balance < 0 ? (
+      {payDuesOpen && ((wallet && hasDues) || pendingTopup) ? (
         <PayDuesSheet
           visible
           source={source}
-          balance={wallet.balance}
+          balance={wallet?.balance ?? 0}
+          amountDue={wallet ? amountDue : (pendingTopup?.amount ?? 0)}
           onPaid={(amount) => {
             setPayDuesOpen(false);
             Alert.alert(

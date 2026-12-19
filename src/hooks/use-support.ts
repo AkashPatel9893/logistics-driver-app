@@ -125,7 +125,39 @@ export function useOpenSupportChat() {
   return useMutation({
     mutationFn: (orderId?: string | null) => supportApi.openChat(orderId),
     onSuccess: (session) => {
-      queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(session.id), session);
+      if (session.id) {
+        queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(session.id), session);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+      }
+    },
+  });
+}
+
+/** Materializes a draft chat with the driver's first typed message (§12.4). */
+export function useSendDraftSupportMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { body: string; clientMessageId: string; orderId?: string | null }) =>
+      supportApi.sendDraftMessage(input),
+    onSuccess: (session) => {
+      if (session.id) {
+        queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(session.id), session);
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
+    },
+  });
+}
+
+/** Materializes a draft chat by tapping a greeting topic (§12.4). */
+export function useSelectDraftSupportTopic() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, orderId }: { code: string; orderId?: string | null }) =>
+      supportApi.selectDraftTopic(code, orderId),
+    onSuccess: (session) => {
+      if (session.id) {
+        queryClient.setQueryData<SupportChatSession>(queryKeys.supportChat(session.id), session);
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.tickets });
     },
   });
@@ -133,28 +165,30 @@ export function useOpenSupportChat() {
 
 /**
  * Live 24×7 support chat session synced via `WS /ws/support/chats/{chatId}`.
+ * Never polls or opens a socket while `chatId` is null/empty (draft state, §12.4).
  * Tears down permanently on `chat_closed` (`isFinal`) so fallback polling stops completely.
  */
-export function useSupportChat(chatId: string | undefined) {
+export function useSupportChat(chatId: string | null | undefined) {
   const queryClient = useQueryClient();
   const isFocused = useIsFocused();
+  const validChatId = chatId && chatId !== 'null' ? chatId : null;
   const [wsLive, setWsLive] = useState(false);
   const [socketClosed, setSocketClosed] = useState(false);
-  const [trackedId, setTrackedId] = useState(chatId);
+  const [trackedId, setTrackedId] = useState<string | null>(validChatId);
 
-  if (chatId !== trackedId) {
-    setTrackedId(chatId);
+  if (validChatId !== trackedId) {
+    setTrackedId(validChatId);
     setSocketClosed(false);
     setWsLive(false);
   }
 
   const query = useQuery({
-    queryKey: queryKeys.supportChat(chatId ?? ''),
-    queryFn: ({ signal }) => supportApi.getChat(chatId!, signal),
-    enabled: Boolean(chatId),
+    queryKey: queryKeys.supportChat(validChatId ?? 'draft'),
+    queryFn: ({ signal }) => supportApi.getChat(validChatId!, signal),
+    enabled: Boolean(validChatId),
     subscribed: isFocused,
     refetchInterval: (q) => {
-      if (wsLive || socketClosed || isSupportChatClosed(q.state.data?.status)) {
+      if (!validChatId || wsLive || socketClosed || isSupportChatClosed(q.state.data?.status)) {
         return false;
       }
       return SUPPORT_FALLBACK_POLL_MS;
@@ -164,9 +198,9 @@ export function useSupportChat(chatId: string | undefined) {
   const isClosed = socketClosed || isSupportChatClosed(query.data?.status);
 
   useEffect(() => {
-    if (!chatId || !isFocused || isClosed) return;
-    const key = queryKeys.supportChat(chatId);
-    const unsubscribe = subscribeSupportChat(chatId, {
+    if (!validChatId || !isFocused || isClosed) return;
+    const key = queryKeys.supportChat(validChatId);
+    const unsubscribe = subscribeSupportChat(validChatId, {
       onSnapshot: (session) => {
         queryClient.setQueryData<SupportChatSession>(key, session);
         if (isSupportChatClosed(session.status)) {
@@ -204,7 +238,7 @@ export function useSupportChat(chatId: string | undefined) {
       unsubscribe();
       setWsLive(false);
     };
-  }, [chatId, isFocused, isClosed, queryClient]);
+  }, [validChatId, isFocused, isClosed, queryClient]);
 
   return { ...query, isLive: wsLive, isClosed };
 }
@@ -271,7 +305,16 @@ export function useSos() {
       ),
     onSuccess: (incident) => {
       queryClient.setQueryData<Incident>(queryKeys.incidentStatus(incident.id), incident);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents });
     },
+  });
+}
+
+export function useSafetyIncidents(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.incidents,
+    queryFn: ({ signal }) => safetyApi.listIncidents({ limit: 20 }, signal),
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -304,8 +347,12 @@ export function useIncidentStatus(incidentId: string | null | undefined) {
 }
 
 export function useReportIncident() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { orderId: string; type: IncidentType; description: string }) =>
       safetyApi.reportIncident(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents });
+    },
   });
 }

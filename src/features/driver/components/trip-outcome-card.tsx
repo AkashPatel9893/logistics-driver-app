@@ -20,21 +20,30 @@ function readableReason(reason: string): string {
 export function TripOutcomeCard({ trip }: { trip: TripOutcome }) {
   const title =
     trip.kind === 'missed'
-      ? // The server lists declined and timed-out offers together, without saying which.
-        'Not accepted'
+      ? trip.offerOutcome === 'REJECTED'
+        ? 'Declined by you'
+        : trip.offerOutcome === 'EXPIRED'
+          ? 'Offer timed out'
+          : 'Not accepted'
       : trip.result
         ? RESULT_TEXT[trip.result]
         : 'Cancelled';
 
   const statusTone: StatusTagTone =
     trip.kind === 'missed'
-      ? 'warning'
+      ? trip.offerOutcome === 'REJECTED'
+        ? 'neutral'
+        : 'warning'
       : trip.result === 'FAILED_DELIVERY' || trip.result === 'CANCELLED_BY_DRIVER'
         ? 'danger'
         : 'neutral';
   const statusLabel =
     trip.kind === 'missed'
-      ? 'Declined or missed'
+      ? trip.offerOutcome === 'REJECTED'
+        ? 'Declined'
+        : trip.offerOutcome === 'EXPIRED'
+          ? 'Missed'
+          : 'Declined or missed'
       : trip.result === 'FAILED_DELIVERY'
         ? 'Failed'
         : 'Cancelled';

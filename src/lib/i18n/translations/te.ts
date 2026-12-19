@@ -99,6 +99,8 @@ export const te: Record<TranslationKey, string> = {
   'trip.cashConfirmBody': 'పూర్తి మొత్తాన్ని నగదుగా లేదా మీ సొంత UPI ఖాతాలో (RYNO UPI కాదు) పొందిన తర్వాతే నిర్ధారించండి.',
   'trip.cashHint': 'నిర్ధారించే ముందు నగదుగా లేదా మీ సొంత UPI (RYNO UPI కాదు) లో వసూలు చేయండి.',
   'trip.upiQrHint': 'కస్టమర్ RYNO UPI ఎంచుకున్నారు: QR క్రింద ఉంది.',
+  'trip.customerPayingInApp':
+    'కస్టమర్ తమ యాప్‌లో చెల్లిస్తున్నారు — మీరు వేచి ఉండవచ్చు, QR చూపవచ్చు లేదా నగదు వసూలు చేయవచ్చు.',
   'trip.checkPaymentStatus': 'చెల్లింపు స్థితిని తనిఖీ చేయండి',
   'trip.waitingForPayment': 'కస్టమర్ UPI చెల్లింపు కోసం వేచి ఉంది…',
   'trip.paymentReceived': 'చెల్లింపు స్వీకరించబడింది',
@@ -183,6 +185,7 @@ export const te: Record<TranslationKey, string> = {
   'support.liveChatSubtitle': 'ట్రిప్పులు, చెల్లింపులు, పత్రాలు & ఖాతా సమస్యలకు తక్షణ సహాయం.',
   'support.startLiveChat': 'లైవ్ చాట్ ప్రారంభించండి',
   'support.myTickets': 'నా సహాయ టికెట్లు',
+  'support.myIncidents': 'నా సంఘటన నివేదికలు',
   'support.typeMessage': 'సందేశం టైప్ చేయండి…',
   'support.chatClosed': 'ఈ సంభాషణ మూసివేయబడింది.',
   'support.reopenTicket': 'టికెట్ మళ్ళీ తెరవండి',

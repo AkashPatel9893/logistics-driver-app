@@ -5,7 +5,12 @@ import { ApiError } from './api-error';
 import { request } from './client';
 import { shouldClearPendingPayoutKey, type OrderWallet } from './earnings';
 import type { FleetSetupStatus, FuelType } from './models';
-import { submitDocument, type DocumentInput } from './onboarding';
+import {
+  isConfirmedElectric,
+  submitDocument,
+  type DocumentInput,
+  type VehicleDetailsPatch,
+} from './onboarding';
 
 export interface CompanyCreateRequest {
   company_name: string;
@@ -141,8 +146,11 @@ export interface FleetVehicleResponse {
   model: string | null;
   capacity_kg: number;
   fuel_type: string | null;
+  color?: string | null;
   /** make / model / fuel_type not known yet; information only, never blocks approval. */
   missing_details?: string[];
+  /** Driver-typed make / model / fuel_type not yet confirmed via RC lookup or admin (§12.5). */
+  unconfirmed_details?: string[];
   status: string;
   driver: FleetVehicleDriver | null;
   documents: FleetVehicleDocuments;
@@ -215,6 +223,7 @@ export interface FleetWalletResponse {
   balance: number | string;
   currency: string;
   minimum_balance: number | string;
+  amount_due?: number | string;
 }
 
 export interface FleetWalletTransactionResponse {
@@ -353,7 +362,8 @@ export const fleetApi = {
           const rcOk = v.documents?.rc?.verified === true;
           const insOk = v.documents?.insurance?.verified === true;
           const pucOk =
-            v.fuel_type?.toUpperCase() === 'ELECTRIC' || v.documents?.pollution?.verified === true;
+            isConfirmedElectric(v.fuel_type, v.unconfirmed_details) ||
+            v.documents?.pollution?.verified === true;
           return rcOk && insOk && pucOk;
         });
         hasDriver = vehicles.some((v) => v.driver != null);
@@ -407,6 +417,14 @@ export const fleetApi = {
       url: '/fleet/vehicles',
       method: 'POST',
       data: body,
+    }),
+
+  /** Updates fleet-owner editable vehicle details (`PATCH /fleet/vehicles/{id}`, §12.5). */
+  updateVehicle: (vehicleId: string, patch: VehicleDetailsPatch) =>
+    request<FleetVehicleResponse>({
+      url: `/fleet/vehicles/${vehicleId}`,
+      method: 'PATCH',
+      data: patch,
     }),
 
   listDrivers: (signal?: AbortSignal) =>

@@ -12,6 +12,11 @@ export interface Incident extends SafetyIncident {
   closedAt: string | null;
 }
 
+export interface IncidentListPage {
+  items: Incident[];
+  nextCursor: string | null;
+}
+
 /** What a driver can report after the fact; emergencies go through SOS. */
 export type IncidentType = 'ACCIDENT' | 'RUDE_BEHAVIOUR' | 'OTHER';
 
@@ -102,6 +107,26 @@ export const safetyApi = {
         signal,
       }),
     ),
+
+  /** Lists this driver's past safety incidents, newest first (`GET /partner/safety/incidents`, §12.5). */
+  listIncidents: async (
+    params?: { cursor?: string | null; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<IncidentListPage> => {
+    const res = await request<any>({
+      url: '/partner/safety/incidents',
+      params: {
+        limit: params?.limit ?? 20,
+        ...(params?.cursor ? { cursor: params.cursor } : {}),
+      },
+      signal,
+    });
+    const rawItems = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+    return {
+      items: rawItems.map(mapIncident),
+      nextCursor: typeof res?.next_cursor === 'string' && res.next_cursor ? res.next_cursor : null,
+    };
+  },
 
   /**
    * Reports a problem on one of the driver's orders, in any state. Not for emergencies. Fails with

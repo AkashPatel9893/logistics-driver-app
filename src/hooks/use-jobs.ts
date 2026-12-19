@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 import { dismissOffer, withoutDismissed } from '@/lib/realtime/dismissed-offers';
 
+import { toApiError } from '@/lib/api/api-error';
 import { clearJobCache, jobsApi } from '@/lib/api/jobs';
 import type { DriverJob, JobOffer, VerifyStopInput } from '@/lib/api/models';
 import { queryKeys } from '@/lib/queries/keys';
@@ -132,7 +133,18 @@ export function useAcceptOffer() {
       queryClient.setQueryData<JobOffer[]>(queryKeys.offers, []);
       cacheJob(job);
     },
-    onError: (_error, offer) => removeOffer(queryClient, offer.id),
+    onError: (error, offer) => {
+      const apiErr = toApiError(error);
+      // Only blacklist the offer on definitive terminal responses (gone/taken/expired).
+      // Transient network/timeout errors must NOT hide a still-open offer.
+      if (apiErr.status === 404 || apiErr.status === 409 || apiErr.status === 410) {
+        removeOffer(queryClient, offer.id);
+      }
+      if (apiErr.status === 409 && apiErr.code === 'DRIVER_NOT_AVAILABLE') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activeJob });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.offers });
+      }
+    },
   });
 }
 
@@ -174,9 +186,26 @@ export function useResendDeliveryCode() {
   return useMutation({ mutationFn: (jobId: string) => jobsApi.resendDeliveryCode(jobId) });
 }
 
+export function useCancelReasons(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.cancelReasons,
+    queryFn: ({ signal }) => jobsApi.getCancelReasons(signal),
+    enabled,
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
 export function useCancelJob() {
-  return useJobMutation(({ id, reason }: { id: string; reason: string }) =>
-    jobsApi.cancel(id, reason),
+  return useJobMutation(
+    ({
+      id,
+      reasonCode,
+      reason,
+    }: {
+      id: string;
+      reasonCode?: string | null;
+      reason?: string | null;
+    }) => jobsApi.cancel(id, { reasonCode, reason }),
   );
 }
 
@@ -209,5 +238,11 @@ export function usePaymentQr(jobId: string | undefined) {
     enabled: Boolean(jobId),
     staleTime: Infinity,
     gcTime: 0,
+    retry: (failureCount, error) => {
+      const apiErr = toApiError(error);
+      if (apiErr.status === 409 && apiErr.code === 'ALREADY_PAID') return false;
+      if (apiErr.status === 503 && apiErr.code === 'PAYMENT_PROVIDER_UNAVAILABLE') return false;
+      return failureCount < 1;
+    },
   });
 }
